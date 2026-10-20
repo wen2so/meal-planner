@@ -16,6 +16,7 @@ export function seedSession(): Session {
   return { schema: 1, actorId: 'local-me', activeSpaceId: s.id, spaces: [s] }
 }
 export class LocalClient {
+  readonly mode='local' as const
   private session: Session
   private storage: StoragePort
   private environment: () => Env
@@ -30,6 +31,9 @@ export class LocalClient {
     } else { this.session = seedSession(); storage.set(STORAGE_KEY, this.session) }
   }
   snapshot(): Session { const saved=this.storage.get(STORAGE_KEY) as Session; if(saved?.schema===1)this.session=copy(saved);return copy(this.session) }
+  async ready() {}
+  async read() { return this.snapshot() }
+  async recognize(): Promise<never> { throw new Error('本地体验未接入视觉模型，请使用示例或人工录入') }
   private save(s: Session) { this.storage.set(STORAGE_KEY, s); this.session = copy(s) }
   run(action: string, data: Record<string, unknown> = {}): Outcome {
     const session = this.snapshot(), index = session.spaces.findIndex(s => s.id === session.activeSpaceId)

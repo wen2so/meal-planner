@@ -1,10 +1,11 @@
 import { createContext, useContext } from 'react'
-import type { Session, LocalClient } from './local'
+import type { Session } from './local'
+import type { PlannerClient } from './client'
 import type { Dish } from '../domain'
 export interface RecognitionDraft { kind: '成品照片'|'菜谱截图'|'食材照片'; photo: string; source: 'sample'|'manual'|'ai'; dish: Partial<Dish> }
 export type Screen = 'home'|'menu'|'detail'|'capture'|'recognition'|'recommend'|'meal'|'wheel'|'inventory'|'shopping'|'complete'|'space'|'history'
 export interface PlannerContext {
-  session: Session; client: LocalClient; screen: Screen; dishId: string; mealId: string; busy: boolean
+  session: Session; client: PlannerClient; screen: Screen; dishId: string; mealId: string; busy: boolean
   go: (screen: Screen, id?: string) => void
   refresh: () => void
   run: (action: string, data?: Record<string, unknown>) => Promise<unknown>

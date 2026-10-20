@@ -4,7 +4,9 @@ import bowl from '../assets/bowl.jpg'
 import soup from '../assets/soup.jpg'
 import greens from '../assets/greens.jpg'
 const photos: Record<string,string>={salad,bowl,soup,greens}
-export function photoUrl(photo: string) { return photos[photo]||photo||salad }
+const cloudPhotoUrls:Record<string,string>={}
+export function setCloudPhotoUrls(urls:Record<string,string>){Object.assign(cloudPhotoUrls,urls)}
+export function photoUrl(photo: string) { return photos[photo]||cloudPhotoUrls[photo]||photo||salad }
 export async function pickPhoto(): Promise<string> {
   const r=await Taro.chooseImage({count:1,sizeType:['compressed'],sourceType:['album','camera']})
   const file=r.tempFiles[0];if(file.size>6*1024*1024)throw new Error('请选择小于 6MB 的图片')

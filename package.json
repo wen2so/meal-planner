@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
     "check": "npm run typecheck && npm test && npm run build:weapp && npm run build:h5",
-    "build:cloud": "tsc -p tsconfig.cloud.json"
+    "build:cloud": "tsc -p tsconfig.cloud.json",
+    "pretest": "npm run build:cloud"
   },
   "engines": {
     "node": ">=24"
