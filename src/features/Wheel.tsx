@@ -10,13 +10,201 @@ import { localId } from '../services/local'
 import { addDishToMeal } from '../services/actions'
 
 export function WheelPage() {
- const p=usePlanner(),s=useSpace(),[source,setSource]=useState('想吃清单'),[weighted,setWeighted]=useState(false),[rotation,setRotation]=useState(0),[spinning,setSpinning]=useState(false),[draw,setDraw]=useState<Draw|null>(null),lock=useRef(false),timer=useRef<ReturnType<typeof setTimeout>>()
- const meal=s.meals.find(m=>m.id===p.mealId&&m.status==='collecting'),people=s.members.filter(m=>!meal||meal.diners.includes(m.id))
- const rec=recommend(s,{diners:people.map(m=>m.id),servings:people.length,maxMinutes:120,inventoryOnly:false,light:true,excludeRecent:false,now:Date.now()})
- const candidates=s.dishes.filter(d=>!d.archived&&!conflict(d,people)&&(source==='全部菜品'||(source==='想吃清单'?(s.wishes[p.session.actorId]||[]).includes(d.id):rec.some(r=>r.dish.id===d.id)))).slice(0,20)
- const weights=candidates.map(d=>weighted?1+Object.values(s.wishes).filter(ids=>ids.includes(d.id)).length:1),total=weights.reduce((a,b)=>a+b,0)
- useEffect(()=>{Taro.nextTick(()=>{if(!candidates.length)return;const ctx=Taro.createCanvasContext('food-wheel'),colors=['#D7E4CB','#F4DFC4','#ECEDDA','#B7CBA9','#E4D0BD'];let start=-Math.PI/2;candidates.forEach((d,i)=>{const end=start+2*Math.PI*weights[i]/total;ctx.beginPath();ctx.moveTo(150,150);ctx.arc(150,150,140,start,end,false);ctx.closePath();ctx.setFillStyle(colors[i%colors.length]);ctx.fill();ctx.setStrokeStyle('#F8F7F1');ctx.setLineWidth(2);ctx.stroke();ctx.save();ctx.translate(150,150);ctx.rotate((start+end)/2);ctx.setFillStyle('#526A44');ctx.setFontSize(11);ctx.setTextAlign('center');ctx.fillText(d.name.slice(0,7),87,4);ctx.restore();start=end});ctx.draw()})},[candidates.map(d=>d.id).join(','),weights.join(',')])
- useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current)},[])
- async function spin(){if(lock.current||!candidates.length)return;lock.current=true;setSpinning(true);setDraw(null);try{const result=await p.run('draw.create',{requestId:localId(),candidateIds:candidates.map(d=>d.id),weighted,mealId:meal?.id,diners:people.map(m=>m.id)}) as Draw;const i=result.candidateIds.indexOf(result.dishId),sum=result.weights.reduce((a,b)=>a+b,0),before=result.weights.slice(0,i).reduce((a,b)=>a+b,0),desired=(360-(before+result.weights[i]/2)/sum*360)%360;setRotation(old=>old+1080+(desired-old%360+360)%360);timer.current=setTimeout(()=>{setDraw(result);setSpinning(false);lock.current=false},1450)}catch{setSpinning(false);lock.current=false}}
- return <View className='page-content'><Text className='page-title'>今晚的主角，由它决定</Text><Text className='muted'>一点点随机，给选择多一点轻松</Text><View className='filter-row'>{['想吃清单','今日推荐','全部菜品'].map(v=><Button key={v} disabled={spinning} className={'filter '+(source===v?'selected':'')} onClick={()=>{setSource(v);setDraw(null);setRotation(0)}}>{v}</Button>)}</View>{candidates.length?<View><View className='option'><Text>按想吃人数加权</Text><Switch disabled={spinning} checked={weighted} color='#345d43' onChange={e=>{setWeighted(e.detail.value);setDraw(null);setRotation(0)}}/></View><View className='wheel-shell'><View className='wheel-disc' style={{transform:`rotate(${rotation}deg)`,transition:spinning?'transform 1.4s cubic-bezier(.12,.72,.12,1)':'none'}}><Canvas canvasId='food-wheel' id='food-wheel' className='wheel-canvas' style={{width:'300px',height:'300px'}}/></View><View className='wheel-pointer'/><Button disabled={spinning} className='wheel-center' onClick={spin}>{spinning?'好运中':'转一转'}</Button></View><View className='card'><Tag>{draw?'好运选中了':'从'+source+'中抽一道'}</Tag><Text className='section-title spaced-small'>{draw?s.dishes.find(d=>d.id===draw.dishId)?.name:'把纠结，交给一点好运气'}</Text><Text className='muted'>抽选不会自动加入当餐，也不会记录为吃过。</Text></View><Primary disabled={spinning} onClick={draw?async()=>{try{await addDishToMeal(p,s,draw.dishId)}catch(e){void notify((e as Error).message)}}:spin}>{spinning?'转盘选择中…':draw?'加入今晚菜单':'开始抽一道菜'}</Primary>{draw&&<Button className='link-button center' onClick={spin}>再转一次，换个灵感</Button>}</View>:<Empty title='还没有符合条件的候选菜' description='先去菜单点亮几颗爱心；当餐禁忌会优先过滤。' action={{label:'去共享菜单',onClick:()=>p.go('menu')}}/>}</View>
+  const p = usePlanner(),
+    s = useSpace(),
+    [source, setSource] = useState('想吃清单'),
+    [weighted, setWeighted] = useState(false),
+    [rotation, setRotation] = useState(0),
+    [spinning, setSpinning] = useState(false),
+    [draw, setDraw] = useState<Draw | null>(null),
+    lock = useRef(false),
+    timer = useRef<ReturnType<typeof setTimeout>>()
+  const meal = s.meals.find((m) => m.id === p.mealId && m.status === 'collecting'),
+    people = s.members.filter((m) => !meal || meal.diners.includes(m.id))
+  const rec = recommend(s, {
+    diners: people.map((m) => m.id),
+    servings: people.length,
+    maxMinutes: 120,
+    inventoryOnly: false,
+    light: true,
+    excludeRecent: false,
+    now: Date.now(),
+  })
+  const candidates = s.dishes
+    .filter(
+      (d) =>
+        !d.archived &&
+        !conflict(d, people) &&
+        (source === '全部菜品' ||
+          (source === '想吃清单'
+            ? (s.wishes[p.session.actorId] || []).includes(d.id)
+            : rec.some((r) => r.dish.id === d.id)))
+    )
+    .slice(0, 20)
+  const size = Math.min(300, (Taro.getWindowInfo().windowWidth || 390) - 80),
+    center = size / 2,
+    radius = center - 10
+  const weights = candidates.map((d) =>
+      weighted ? 1 + Object.values(s.wishes).filter((ids) => ids.includes(d.id)).length : 1
+    ),
+    total = weights.reduce((a, b) => a + b, 0)
+  useEffect(() => {
+    Taro.nextTick(() => {
+      if (!candidates.length) return
+      const ctx = Taro.createCanvasContext('food-wheel'),
+        colors = ['#D7E4CB', '#F4DFC4', '#ECEDDA', '#B7CBA9', '#E4D0BD']
+      let start = -Math.PI / 2
+      candidates.forEach((d, i) => {
+        const end = start + (2 * Math.PI * weights[i]) / total
+        ctx.beginPath()
+        ctx.moveTo(center, center)
+        ctx.arc(center, center, radius, start, end, false)
+        ctx.closePath()
+        ctx.setFillStyle(colors[i % colors.length])
+        ctx.fill()
+        ctx.setStrokeStyle('#F8F7F1')
+        ctx.setLineWidth(2)
+        ctx.stroke()
+        ctx.save()
+        ctx.translate(center, center)
+        ctx.rotate((start + end) / 2)
+        ctx.setFillStyle('#526A44')
+        ctx.setFontSize(11)
+        ctx.setTextAlign('center')
+        ctx.fillText(d.name.slice(0, 7), size * 0.29, 4)
+        ctx.restore()
+        start = end
+      })
+      ctx.draw()
+    })
+  }, [candidates.map((d) => d.id).join(','), weights.join(',')])
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current)
+    },
+    []
+  )
+  async function spin() {
+    if (lock.current || !candidates.length) return
+    lock.current = true
+    setSpinning(true)
+    setDraw(null)
+    try {
+      const result = (await p.run('draw.create', {
+        requestId: localId(),
+        candidateIds: candidates.map((d) => d.id),
+        weighted,
+        mealId: meal?.id,
+        diners: people.map((m) => m.id),
+      })) as Draw
+      const i = result.candidateIds.indexOf(result.dishId),
+        sum = result.weights.reduce((a, b) => a + b, 0),
+        before = result.weights.slice(0, i).reduce((a, b) => a + b, 0),
+        desired = (360 - ((before + result.weights[i] / 2) / sum) * 360) % 360
+      setRotation((old) => old + 1080 + ((desired - (old % 360) + 360) % 360))
+      timer.current = setTimeout(() => {
+        setDraw(result)
+        setSpinning(false)
+        lock.current = false
+      }, 1450)
+    } catch {
+      setSpinning(false)
+      lock.current = false
+    }
+  }
+  return (
+    <View className="page-content">
+      <Text className="page-title">今晚的主角，由它决定</Text>
+      <Text className="muted">一点点随机，给选择多一点轻松</Text>
+      <View className="filter-row">
+        {['想吃清单', '今日推荐', '全部菜品'].map((v) => (
+          <Button
+            key={v}
+            disabled={spinning}
+            className={'filter ' + (source === v ? 'selected' : '')}
+            onClick={() => {
+              setSource(v)
+              setDraw(null)
+              setRotation(0)
+            }}
+          >
+            {v}
+          </Button>
+        ))}
+      </View>
+      {candidates.length ? (
+        <View>
+          <View className="option">
+            <Text>按想吃人数加权</Text>
+            <Switch
+              disabled={spinning}
+              checked={weighted}
+              color="#345d43"
+              onChange={(e) => {
+                setWeighted(e.detail.value)
+                setDraw(null)
+                setRotation(0)
+              }}
+            />
+          </View>
+          <View className="wheel-shell" style={{ width: size + 12, height: size + 12 }}>
+            <View
+              className="wheel-disc"
+              style={{
+                width: size,
+                height: size,
+                transform: `rotate(${rotation}deg)`,
+                transition: spinning ? 'transform 1.4s cubic-bezier(.12,.72,.12,1)' : 'none',
+              }}
+            >
+              <Canvas
+                canvasId="food-wheel"
+                id="food-wheel"
+                className="wheel-canvas"
+                style={{ width: size, height: size }}
+              />
+            </View>
+            <View className="wheel-pointer" />
+            <Button disabled={spinning} className="wheel-center" onClick={spin}>
+              {spinning ? '好运中' : '转一转'}
+            </Button>
+          </View>
+          <View className="card">
+            <Tag>{draw ? '好运选中了' : '从' + source + '中抽一道'}</Tag>
+            <Text className="section-title spaced-small">
+              {draw ? s.dishes.find((d) => d.id === draw.dishId)?.name : '把纠结，交给一点好运气'}
+            </Text>
+            <Text className="muted">抽选不会自动加入当餐，也不会记录为吃过。</Text>
+          </View>
+          <Primary
+            disabled={spinning}
+            onClick={
+              draw
+                ? async () => {
+                    try {
+                      await addDishToMeal(p, s, draw.dishId)
+                    } catch (e) {
+                      void notify((e as Error).message)
+                    }
+                  }
+                : spin
+            }
+          >
+            {spinning ? '转盘选择中…' : draw ? '加入今晚菜单' : '开始抽一道菜'}
+          </Primary>
+          {draw && (
+            <Button className="link-button center" onClick={spin}>
+              再转一次，换个灵感
+            </Button>
+          )}
+        </View>
+      ) : (
+        <Empty
+          title="还没有符合条件的候选菜"
+          description="先去菜单点亮几颗爱心；当餐禁忌会优先过滤。"
+          action={{ label: '去共享菜单', onClick: () => p.go('menu') }}
+        />
+      )}
+    </View>
+  )
 }

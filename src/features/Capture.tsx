@@ -9,12 +9,184 @@ import { localId } from '../services/local'
 import { sampleDishes } from '../domain/fixtures'
 
 export function CapturePage() {
- const p=usePlanner(),[kind,setKind]=useState<RecognitionDraft['kind']>('成品照片'),[photo,setPhoto]=useState(''),[manual,setManual]=useState(false),[recognizing,setRecognizing]=useState(false),[requestId,setRequestId]=useState(localId)
- function next(sample:boolean) { p.setDraft({kind,photo:sample?'salad':photo,source:sample?'sample':'manual',dish:sample?{...sampleDishes()[0],name:'香煎三文鱼拼盘（少油版）',verified:false}:{photo,verified:false}});p.go('recognition') }
- return <View className='page-content'><Text className='page-title'>留住这一口喜欢</Text><Text className='muted'>拍一张，慢慢收集我们家的拿手菜</Text><View className='filter-row'>{(['成品照片','菜谱截图','食材照片'] as const).map(k=><Button key={k} className={'filter '+(kind===k?'selected':'')} onClick={()=>setKind(k)}>{k}</Button>)}</View><View className='camera-frame' onClick={async()=>{try{setPhoto(await pickPhoto());setRequestId(localId())}catch(e){void notify((e as Error).message||'未选择图片')}}}><Image src={photoUrl(photo||'salad')} mode='aspectFill' className='camera-image'/><View className='camera-brackets'/><View className='camera-caption'><Text>{photo?'已选择自己的照片':'示例照片预览'}</Text><Text className='camera-tap'>点击拍照或从相册选择</Text></View></View><View className='card'><Text className='section-title'>识别后，你可以逐项确认</Text><Text className='muted'>✓ {kind==='食材照片'?'食材名称、数量和日期由你核对':'菜名、食材、份数都可以修改'}</Text><Text className='muted'>✓ 图片无法证明完整配方与过敏原</Text></View><Text className='local-note'>{p.client.mode==='local'?'本地体验未接入视觉模型。示例入口使用预置结果；自己的照片进入人工填写流程。':'照片将发送给配置的视觉模型，结果必须人工确认。示例入口不会调用模型。'}</Text>{photo&&<Primary disabled={recognizing} onClick={async()=>{if(p.client.mode==='local')return next(false);setRecognizing(true);try{p.setDraft(await p.client.recognize(kind,photo,requestId));p.go('recognition')}catch(e){void notify((e as Error).message)}finally{setRecognizing(false)}}}>{recognizing?'正在识别，请稍候…':p.client.mode==='cloud'?'识别这张照片':'使用这张照片，人工核对录入'}</Primary>}<Primary onClick={()=>next(true)} className={photo?'secondary':''}>体验示例识别结果</Primary><Link onClick={()=>setManual(true)}>也可以手动录入菜品</Link>{manual&&<DishForm onClose={()=>setManual(false)} onSaved={()=>p.go('menu')}/>}</View>
+  const p = usePlanner(),
+    [kind, setKind] = useState<RecognitionDraft['kind']>('成品照片'),
+    [photo, setPhoto] = useState(''),
+    [manual, setManual] = useState(false),
+    [recognizing, setRecognizing] = useState(false),
+    [requestId, setRequestId] = useState(localId)
+  function next(sample: boolean) {
+    p.setDraft({
+      kind,
+      photo: sample ? 'salad' : photo,
+      source: sample ? 'sample' : 'manual',
+      dish: sample
+        ? { ...sampleDishes()[0], name: '香煎三文鱼拼盘（少油版）', verified: false }
+        : { photo, verified: false },
+    })
+    p.go('recognition')
+  }
+  return (
+    <View className="page-content">
+      <Text className="page-title">留住这一口喜欢</Text>
+      <Text className="muted">拍一张，慢慢收集我们家的拿手菜</Text>
+      <View className="filter-row">
+        {(['成品照片', '菜谱截图', '食材照片'] as const).map((k) => (
+          <Button
+            key={k}
+            className={'filter ' + (kind === k ? 'selected' : '')}
+            onClick={() => setKind(k)}
+          >
+            {k}
+          </Button>
+        ))}
+      </View>
+      <View
+        className="camera-frame"
+        onClick={async () => {
+          try {
+            setPhoto(await pickPhoto())
+            setRequestId(localId())
+          } catch (e) {
+            void notify((e as Error).message || '未选择图片')
+          }
+        }}
+      >
+        <Image src={photoUrl(photo || 'salad')} mode="aspectFill" className="camera-image" />
+        <View className="camera-brackets" />
+        <View className="camera-caption">
+          <Text>{photo ? '已选择自己的照片' : '示例照片预览'}</Text>
+          <Text className="camera-tap">点击拍照或从相册选择</Text>
+        </View>
+      </View>
+      <View className="card">
+        <Text className="section-title">识别后，你可以逐项确认</Text>
+        <Text className="muted">
+          ✓ {kind === '食材照片' ? '食材名称、数量和日期由你核对' : '菜名、食材、份数都可以修改'}
+        </Text>
+        <Text className="muted">✓ 图片无法证明完整配方与过敏原</Text>
+      </View>
+      <Text className="local-note">
+        {p.client.mode === 'local'
+          ? '本地体验未接入视觉模型。示例入口使用预置结果；自己的照片进入人工填写流程。'
+          : '照片将发送给配置的视觉模型，结果必须人工确认。示例入口不会调用模型。'}
+      </Text>
+      {photo && (
+        <Primary
+          disabled={recognizing}
+          onClick={async () => {
+            if (p.client.mode === 'local') return next(false)
+            setRecognizing(true)
+            try {
+              p.setDraft(await p.client.recognize(kind, photo, requestId))
+              p.go('recognition')
+            } catch (e) {
+              void notify((e as Error).message)
+            } finally {
+              setRecognizing(false)
+            }
+          }}
+        >
+          {recognizing
+            ? '正在识别，请稍候…'
+            : p.client.mode === 'cloud'
+              ? '识别这张照片'
+              : '使用这张照片，人工核对录入'}
+        </Primary>
+      )}
+      <Primary onClick={() => next(true)} className={photo ? 'secondary' : ''}>
+        体验示例识别结果
+      </Primary>
+      <Link onClick={() => setManual(true)}>也可以手动录入菜品</Link>
+      {manual && <DishForm onClose={() => setManual(false)} onSaved={() => p.go('menu')} />}
+    </View>
+  )
 }
 export function RecognitionPage() {
- const p=usePlanner(),[editing,setEditing]=useState(false),[stockForm,setStockForm]=useState(false),d=p.draft
- if(!d)return <Empty title='先选择一张照片' action={{label:'返回拍照录菜',onClick:()=>p.go('capture')}}/>
- return <View className='page-content'><View className='row recognition-heading'><Image className='recognition-thumb' src={photoUrl(d.photo)} mode='aspectFill'/><View><Tag>{d.source==='sample'?'示例识别初稿':d.source==='ai'?'AI 初稿':'人工填写'}</Tag><Text className='item-title block spaced-small'>来核对一下，再保存</Text><Text className='muted'>确认之前，不会写入正式数据</Text></View></View><View className='card warm-card'><Text className='item-title'>图片无法确认完整信息</Text><Text className='muted'>初稿中的食材、用量与调味需要人工核实；食材照片无法可靠判断重量和保质期。</Text></View>{d.kind==='食材照片'?<View className='card'><Text className='section-title'>食材录入</Text><Text className='muted'>填写真实食材名称、剩余量和日期，再确认入库。</Text></View>:<View className='card'><Text className='muted'>菜品名称</Text><Text className='section-title spaced-small'>{d.dish.name||'待填写'}</Text><Text className='muted'>标准用量（待核对）</Text>{d.dish.ingredients?.map((i,n)=><View key={n} className='ingredient-row'><Text>{i.name}</Text><Text>{i.qty} {i.unit}</Text></View>)}<Text className='warning-text'>含有与不含有的过敏原均需人工核对</Text></View>}<Primary onClick={()=>d.kind==='食材照片'?setStockForm(true):setEditing(true)}>{d.kind==='食材照片'?'核对食材并入库':'编辑初稿并确认保存'}</Primary><Link onClick={()=>p.go('capture')}>换一张照片</Link>{editing&&<DishForm initial={{...d.dish,photo:d.photo,verified:false}} onClose={()=>setEditing(false)} onSaved={()=>p.go('menu')}/>} {stockForm&&<FormSheet title='核对食材后入库' description='照片不能准确判断余量和保质期，请根据实际填写。' fields={[{key:'name',label:'食材名称',required:true},{key:'qty',label:'实际余量',type:'digit',required:true},{key:'unit',label:'单位',value:'g',required:true},{key:'place',label:'存放位置',value:'冷藏',required:true},{key:'expiresOn',label:'保质日期（YYYY-MM-DD，可空）'}]} submit='确认入库' onClose={()=>setStockForm(false)} onSubmit={async v=>{await p.run('stock.add',{...v,qty:Number(v.qty),requestId:Date.now().toString(36)});p.go('inventory')}}/>}</View>
+  const p = usePlanner(),
+    [editing, setEditing] = useState(false),
+    [stockForm, setStockForm] = useState(false),
+    d = p.draft
+  if (!d)
+    return (
+      <Empty
+        title="先选择一张照片"
+        action={{ label: '返回拍照录菜', onClick: () => p.go('capture') }}
+      />
+    )
+  return (
+    <View className="page-content">
+      <View className="row recognition-heading">
+        <Image className="recognition-thumb" src={photoUrl(d.photo)} mode="aspectFill" />
+        <View>
+          <Tag>
+            {d.source === 'sample' ? '示例识别初稿' : d.source === 'ai' ? 'AI 初稿' : '人工填写'}
+          </Tag>
+          <Text className="item-title block spaced-small">来核对一下，再保存</Text>
+          <Text className="muted">确认之前，不会写入正式数据</Text>
+        </View>
+      </View>
+      <View className="card warm-card">
+        <Text className="item-title">图片无法确认完整信息</Text>
+        <Text className="muted">
+          初稿中的食材、用量与调味需要人工核实；食材照片无法可靠判断重量和保质期。
+        </Text>
+      </View>
+      {d.kind === '食材照片' ? (
+        <View className="card">
+          <Text className="section-title">食材录入</Text>
+          <Text className="muted">填写真实食材名称、剩余量和日期，再确认入库。</Text>
+        </View>
+      ) : (
+        <View className="card">
+          <Text className="muted">菜品名称</Text>
+          <Text className="section-title spaced-small">{d.dish.name || '待填写'}</Text>
+          <Text className="muted">标准用量（待核对）</Text>
+          {d.dish.ingredients?.map((i, n) => (
+            <View key={n} className="ingredient-row">
+              <Text>{i.name}</Text>
+              <Text>
+                {i.qty} {i.unit}
+              </Text>
+            </View>
+          ))}
+          <Text className="warning-text">含有与不含有的过敏原均需人工核对</Text>
+        </View>
+      )}
+      <Primary onClick={() => (d.kind === '食材照片' ? setStockForm(true) : setEditing(true))}>
+        {d.kind === '食材照片' ? '核对食材并入库' : '编辑初稿并确认保存'}
+      </Primary>
+      <Link onClick={() => p.go('capture')}>换一张照片</Link>
+      {editing && (
+        <DishForm
+          initial={{ ...d.dish, photo: d.photo, verified: false }}
+          onClose={() => setEditing(false)}
+          onSaved={() => p.go('menu')}
+        />
+      )}{' '}
+      {stockForm && (
+        <FormSheet
+          title="核对食材后入库"
+          description="照片不能准确判断余量和保质期，请根据实际填写。"
+          fields={[
+            { key: 'name', label: '食材名称', required: true },
+            { key: 'qty', label: '实际余量', type: 'digit', required: true },
+            { key: 'unit', label: '单位', value: 'g', required: true },
+            { key: 'place', label: '存放位置', value: '冷藏', required: true },
+            { key: 'expiresOn', label: '保质日期（YYYY-MM-DD，可空）' },
+          ]}
+          submit="确认入库"
+          onClose={() => setStockForm(false)}
+          onSubmit={async (v) => {
+            await p.run('stock.add', {
+              ...v,
+              qty: Number(v.qty),
+              requestId: Date.now().toString(36),
+            })
+            p.go('inventory')
+          }}
+        />
+      )}
+    </View>
+  )
 }
