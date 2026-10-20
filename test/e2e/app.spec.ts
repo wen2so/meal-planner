@@ -202,3 +202,20 @@ test('small phones and desktop keep the navigation and wheel within the screen',
   expect(rect!.x).toBeGreaterThanOrEqual(0)
   expect(rect!.x + rect!.width).toBeLessThanOrEqual(320)
 })
+
+test('ingredient photo entry waits for actual quantities and writes a stock batch after confirmation', async ({
+  page,
+}) => {
+  await open(page)
+  await page.locator('.quick-tile').first().click()
+  await page.getByText('食材照片', { exact: true }).click()
+  await page.getByText('体验示例识别结果', { exact: true }).click()
+  await page.getByText('核对食材并入库', { exact: true }).click()
+  const before = (await readSession(page)).spaces[0].batches.length
+  await field(page, '食材名称').fill('番茄')
+  await field(page, '实际余量').fill('200')
+  expect((await readSession(page)).spaces[0].batches).toHaveLength(before)
+  await submit(page)
+  await expect(page.locator('.stock-row').filter({ hasText: '番茄' })).toBeVisible()
+  expect((await readSession(page)).spaces[0].batches).toHaveLength(before + 1)
+})

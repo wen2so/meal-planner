@@ -106,6 +106,7 @@ export function RecognitionPage() {
   const p = usePlanner(),
     [editing, setEditing] = useState(false),
     [stockForm, setStockForm] = useState(false),
+    [stockRequestId] = useState(localId),
     d = p.draft
   if (!d)
     return (
@@ -181,7 +182,7 @@ export function RecognitionPage() {
             await p.run('stock.add', {
               ...v,
               qty: Number(v.qty),
-              requestId: Date.now().toString(36),
+              requestId: stockRequestId,
             })
             p.go('inventory')
           }}
