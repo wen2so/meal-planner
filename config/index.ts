@@ -1,7 +1,7 @@
 import { defineConfig } from '@tarojs/cli'
 
 export default defineConfig({
-  projectName: 'shike-meal-planner',
+  projectName: 'meiwei-yuni',
   date: '2026-10-20',
   designWidth: 390,
   deviceRatio: { 390: 750 / 390 },
@@ -17,6 +17,6 @@ export default defineConfig({
     staticDirectory: 'static',
     router: { mode: 'hash' },
     devServer: { host: '127.0.0.1', port: 10086 },
-    htmlPluginOption: { title: '食刻 · 一起好好吃' }
+    htmlPluginOption: { title: '美味予你 · 一起好好吃' }
   }
 })

@@ -4,7 +4,8 @@ import { sampleDishes } from '../domain/fixtures.ts'
 
 export interface StoragePort { get(key: string): unknown; set(key: string, value: unknown): void }
 export interface Session { schema: 1; actorId: string; activeSpaceId: string; spaces: Space[] }
-export const STORAGE_KEY = 'shike.session.v1'
+export const STORAGE_KEY = 'meiwei-yuni.session.v1'
+const LEGACY_KEY = 'shike.session.v1'
 export function localId(): string { return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12) }
 export function seedSession(): Session {
   const s = createSpace('local-home', '我们的小家', 'local-me', '我')
@@ -20,11 +21,12 @@ export class LocalClient {
   private environment: () => Env
   constructor(storage: StoragePort, environment: () => Env = () => ({ now: Date.now(), id: localId, random: Math.random })) {
     this.storage = storage; this.environment = environment
-    const saved = storage.get(STORAGE_KEY)
+    const current = storage.get(STORAGE_KEY), saved = current || storage.get(LEGACY_KEY)
     if (saved) {
       const s = saved as Session
       if (s.schema !== 1 || !s.actorId || !Array.isArray(s.spaces) || !s.spaces.every(x => Array.isArray(x.members) && Array.isArray(x.dishes) && Array.isArray(x.batches))) throw new Error('本地数据格式不受支持，请先备份，勿直接清空')
       this.session = copy(s)
+      if (!current) { storage.set(STORAGE_KEY, this.session);const city=storage.get('shike.city');if(city&&!storage.get('meiwei-yuni.city'))storage.set('meiwei-yuni.city',city) }
     } else { this.session = seedSession(); storage.set(STORAGE_KEY, this.session) }
   }
   snapshot(): Session { const saved=this.storage.get(STORAGE_KEY) as Session; if(saved?.schema===1)this.session=copy(saved);return copy(this.session) }

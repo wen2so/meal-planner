@@ -1,8 +1,8 @@
 {
-  "name": "shike-meal-planner",
+  "name": "meiwei-yuni",
   "version": "0.1.0",
   "private": true,
-  "description": "食刻：家庭共享菜单与一起点菜微信小程序",
+  "description": "美味予你，与你一起发现每一餐的美好。支持多人共享菜单、拍照识菜、一起点菜和趣味转盘，并结合天气、季节、口味偏好与食材库存智能推荐菜品，让选菜、做饭和分享美味变得简单又有趣。",
   "scripts": {
     "dev:h5": "taro build --type h5 --watch",
     "build:h5": "taro build --type h5",
