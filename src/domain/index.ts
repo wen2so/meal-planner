@@ -64,6 +64,15 @@ export function execute(original: Space, actorId: string, action: string, data: 
   const actor = memberOf(s, actorId)
   let result: unknown = null
   switch (action) {
+    case 'draw.create': {
+      const key=actorId+':draw:'+text(data.requestId,'操作标识',100);if(Object.prototype.hasOwnProperty.call(s.receipts,key))return {space:s,result:s.receipts[key]}
+      const ids=strings(data.candidateIds);requireThat(ids.length>0&&ids.length<=20,'请选择 1–20 道候选菜品')
+      const diners=data.mealId?mealOf(s,data.mealId).diners:strings(data.diners||s.members.map(m=>m.id));requireThat(diners.length>0,'请选择就餐成员');const people=diners.map(id=>memberOf(s,id))
+      ids.forEach(id=>{const d=s.dishes.find(d=>d.id===id&&!d.archived);requireThat(d,'候选菜品已变化，请刷新后再转');requireThat(!conflict(d,people),conflict(d,people))})
+      const weights=ids.map(id=>data.weighted?1+Object.values(s.wishes).filter(items=>items.includes(id)).length:1),total=weights.reduce((a,b)=>a+b,0),random=env.random();requireThat(random>=0&&random<1,'随机数来源无效');let point=random*total,index=0
+      while(index<weights.length-1&&point>=weights[index]){point-=weights[index];index++}
+      const draw:Draw={id:env.id(),candidateIds:ids,weights,dishId:ids[index],actorId,at:env.now,...(data.mealId?{mealId:String(data.mealId)}:{})};s.draws.unshift(draw);s.receipts[key]=draw;result=draw;break
+    }
     case 'meal.create': {
       const diners=strings(data.diners);requireThat(diners.length>0&&diners.length<=20,'请选择 1–20 位就餐成员');diners.forEach(id=>memberOf(s,id))
       const ids=strings(data.dishIds||[]);requireThat(ids.length<=20,'一餐最多选择 20 道菜');ids.forEach(id=>{const d=s.dishes.find(d=>d.id===id&&!d.archived);requireThat(d,'菜品不存在或已归档');requireThat(!conflict(d,s.members.filter(m=>diners.includes(m.id))),conflict(d,s.members.filter(m=>diners.includes(m.id))))})
