@@ -7,7 +7,7 @@ test('recommendations enforce every diner allergy and exclude unverified recipes
  const s=seedSession().spaces[0];s.members[1].allergies=['鱼类']
  const rows=recommend(s,options)
  assert.ok(rows.length>0);assert.ok(rows.every(r=>r.dish.id!=='fish'&&r.dish.id!=='greens'));assert.ok(rows.every(r=>r.reasons.length))
- assert.equal(recommend(s,{...options,inventoryOnly:true}).length,0)
+ s.batches=[];assert.equal(recommend(s,{...options,inventoryOnly:true}).length,0)
 })
 test('requirements combine duplicate ingredients and ignore expired batches',()=>{
  const s=seedSession().spaces[0]

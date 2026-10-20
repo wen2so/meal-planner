@@ -1,4 +1,5 @@
 /** Shared, deterministic business rules used by local persistence and CloudBase transactions. */
+import { applyInventory } from './inventory.ts'
 export type Role = 'owner' | 'admin' | 'member'
 export interface Member { id: string; name: string; role: Role; preferences: string[]; allergies: string[] }
 export interface Ingredient { name: string; qty: number; unit: string }
@@ -64,6 +65,7 @@ export function execute(original: Space, actorId: string, action: string, data: 
   const actor = memberOf(s, actorId)
   let result: unknown = null
   switch (action) {
+    case 'stock.add':case 'stock.adjust':case 'purchase.confirm':case 'meal.complete':result=applyInventory(s,actorId,action,data,env);break
     case 'draw.create': {
       const key=actorId+':draw:'+text(data.requestId,'操作标识',100);if(Object.prototype.hasOwnProperty.call(s.receipts,key))return {space:s,result:s.receipts[key]}
       const ids=strings(data.candidateIds);requireThat(ids.length>0&&ids.length<=20,'请选择 1–20 道候选菜品')

@@ -1,4 +1,4 @@
-import { createSpace, execute, copy } from '../domain/index.ts'
+import { createSpace, execute, copy, day } from '../domain/index.ts'
 import type { Space, Env, Outcome } from '../domain/index.ts'
 import { sampleDishes } from '../domain/fixtures.ts'
 
@@ -11,6 +11,7 @@ export function seedSession(): Session {
   s.members[0].preferences = ['少油少盐', '不吃香菜']
   s.members.push({ id: 'local-yuan', name: '阿远', role: 'member', preferences: [], allergies: [] }, { id: 'local-mom', name: '妈妈', role: 'admin', preferences: ['清淡饮食'], allergies: [] })
   s.dishes=sampleDishes();s.wishes={'local-me':['fish','bowl','soup'],'local-yuan':['fish'],'local-mom':['bowl','soup']}
+  const now=Date.now();s.batches=[['pumpkin','南瓜',600,'g','冷藏',2],['spinach','菠菜',450,'g','冷藏',1],['salmon','三文鱼',250,'g','冷冻',12],['eggs','鸡蛋',8,'个','冷藏',9],['milk','牛奶',500,'ml','冷藏',5],['carrot','胡萝卜',500,'g','冷藏',6],['avocado','牛油果',2,'个','常温',4],['rice','大米',1000,'g','常温',90]].map(([id,name,qty,unit,place,days])=>({id:String(id),name:String(name),qty:Number(qty),unit:String(unit),place:String(place),expiresOn:day(now+Number(days)*86400000),createdAt:now}))
   return { schema: 1, actorId: 'local-me', activeSpaceId: s.id, spaces: [s] }
 }
 export class LocalClient {
