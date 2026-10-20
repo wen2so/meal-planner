@@ -7,6 +7,7 @@ import { Planner } from '../../services/context'
 import type { Screen, RecognitionDraft } from '../../services/context'
 import { notify } from '../../components/ui'
 import SpacePage from '../../features/Space'
+import { MealPage } from '../../features/Meals'
 import { MenuPage, DetailPage } from '../../features/Dishes'
 import { CapturePage, RecognitionPage } from '../../features/Capture'
 
@@ -23,7 +24,7 @@ export default function Index() {
   const top = process.env.TARO_ENV==='weapp' ? (Taro.getWindowInfo?.().statusBarHeight || 24) : 0
   return <Planner.Provider value={{session,client,screen,dishId,mealId,busy,go,refresh,run,draft,setDraft}}><View className='app-shell'>
     <View className='app-header' style={{paddingTop:top+14}}><Button className='brand' onClick={()=>go(screen==='home'?'space':'home')}>{screen==='home'?'♧':'‹'} {titles[screen]}</Button><Text className='mode-label'>本地体验 · 自动保存</Text></View>
-    {screen==='capture'?<CapturePage/>:screen==='recognition'?<RecognitionPage/>:screen==='menu'?<MenuPage/>:screen==='detail'?<DetailPage/>:screen==='space'?<SpacePage/>:<View className='page-content'><Button className='eyebrow' onClick={()=>go('space')}>{space.name}⌄</Button><Text className='page-title'>今晚，吃点好的</Text><Text className='muted'>把日子，吃成喜欢的样子</Text><View className='hero'><Image src={food} mode='aspectFill' className='hero-image'/><View className='hero-copy'><Text className='hero-title'>把秋天端上餐桌</Text><Text>共享菜单 · 一起好好吃</Text></View></View><View className='card pale'><Text className='section-title'>{space.name}</Text><Text className='muted'>{space.members.length} 位家人一起打理</Text><Button className='link-button' onClick={()=>go('space')}>管理成员与饮食偏好 ›</Button></View></View>}
+    {screen==='meal'?<MealPage/>:screen==='capture'?<CapturePage/>:screen==='recognition'?<RecognitionPage/>:screen==='menu'?<MenuPage/>:screen==='detail'?<DetailPage/>:screen==='space'?<SpacePage/>:<View className='page-content'><Button className='eyebrow' onClick={()=>go('space')}>{space.name}⌄</Button><Text className='page-title'>今晚，吃点好的</Text><Text className='muted'>把日子，吃成喜欢的样子</Text><View className='hero'><Image src={food} mode='aspectFill' className='hero-image'/><View className='hero-copy'><Text className='hero-title'>把秋天端上餐桌</Text><Text>共享菜单 · 一起好好吃</Text></View></View><View className='card pale'><Text className='section-title'>{space.name}</Text><Text className='muted'>{space.members.length} 位家人一起打理</Text><Button className='link-button' onClick={()=>go('space')}>管理成员与饮食偏好 ›</Button></View></View>}
     {tab && <View className='bottom-nav'>{[['home','⌂','今天'],['menu','▤','菜单'],['meal','♧','一起吃'],['inventory','▣','食材']].map(([id,ico,label])=><Button key={id} className={'tab-button '+(screen===id?'active':'')} onClick={()=>go(id as Screen)}><Text className='tab-icon'>{ico}</Text><Text>{label}</Text></Button>)}</View>}
   </View></Planner.Provider>
 }

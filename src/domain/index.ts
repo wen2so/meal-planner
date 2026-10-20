@@ -37,6 +37,18 @@ export function recipe(data: Record<string,unknown>, old: Partial<Dish>, actorId
   requireThat(!photo || /^(salad|bowl|soup|greens)$|^(https:\/\/|data:image\/(jpeg|png|webp);base64,|wxfile:\/\/|http:\/\/tmp\/|cloud:\/\/)/.test(photo),'图片来源不受支持')
   return {id:old.id||env.id(),name:text(data.name,'菜名',24),category:text(data.category,'分类',12),photo,minutes:amount(data.minutes,'制作时间'),servings:amount(data.servings,'标准份数'),ingredients,steps:strings(data.steps||[]),tags:strings(data.tags||[]),allergens:strings(data.allergens||[]),verified:data.verified===true,creatorId:old.creatorId||actorId,revision:(old.revision||0)+1}
 }
+export function validDate(v: unknown): string { const value=text(v,'日期',10);requireThat(/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+'T00:00:00Z'))&&new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value,'日期格式为 YYYY-MM-DD，且必须是真实日期');return value }
+export function selectedIds(m: Meal): string[] { return [...new Set(Object.values(m.selections).flat())] }
+export function mealOf(s: Space,id:unknown): Meal { const m=s.meals.find(m=>m.id===id);requireThat(m,'找不到这次用餐活动');return m }
+export function canManageMeal(s: Space, actorId:string,m:Meal): boolean { return m.creatorId===actorId||memberOf(s,actorId).role!=='member' }
+const allergenGroup:Record<string,string>={'鱼':'鱼类','三文鱼':'鱼类','牛奶':'乳制品','奶':'乳制品','鸡蛋':'蛋类','鸡蛋过敏':'蛋类','虾':'甲壳类','蟹':'甲壳类','大虾':'甲壳类','豆腐':'大豆','酱油':'大豆','小麦':'小麦','面粉':'小麦'}
+export function conflict(d: Dish,diners: Member[]): string {
+ const bans=[...new Set(diners.flatMap(m=>m.allergies))]
+ if(bans.length&&!d.verified)return '配方与过敏原尚未人工核对'
+ const contains=[...d.allergens,...d.ingredients.map(i=>i.name)].map(a=>allergenGroup[a]||a)
+ const found=bans.find(a=>{const key=allergenGroup[a]||a;return contains.some(x=>x===key||x.includes(key))})
+ return found?'与当餐禁忌冲突：'+found:''
+}
 
 export function execute(original: Space, actorId: string, action: string, data: Record<string, unknown>, env: Env): Outcome {
   const s = copy(original)
@@ -52,6 +64,26 @@ export function execute(original: Space, actorId: string, action: string, data: 
   const actor = memberOf(s, actorId)
   let result: unknown = null
   switch (action) {
+    case 'meal.create': {
+      const diners=strings(data.diners);requireThat(diners.length>0&&diners.length<=20,'请选择 1–20 位就餐成员');diners.forEach(id=>memberOf(s,id))
+      const ids=strings(data.dishIds||[]);requireThat(ids.length<=20,'一餐最多选择 20 道菜');ids.forEach(id=>{const d=s.dishes.find(d=>d.id===id&&!d.archived);requireThat(d,'菜品不存在或已归档');requireThat(!conflict(d,s.members.filter(m=>diners.includes(m.id))),conflict(d,s.members.filter(m=>diners.includes(m.id))))})
+      const m:Meal={id:env.id(),name:text(data.name,'餐次名称',24),date:validDate(data.date),servings:amount(data.servings||diners.length,'就餐份数'),diners,creatorId:actorId,status:'collecting',selections:{[actorId]:ids},dishes:[],revision:1};s.meals.unshift(m);result=m.id;break
+    }
+    case 'meal.choose': {
+      const m=mealOf(s,data.mealId);requireThat(m.status==='collecting','当前餐次已经锁定，请先调整菜单');requireThat(m.diners.includes(actorId),'仅当餐就餐成员可以点菜','FORBIDDEN')
+      const d=s.dishes.find(d=>d.id===data.dishId);requireThat(d,'菜品不存在');const ids=m.selections[actorId]||[]
+      if(data.selected===true){requireThat(!d.archived,'菜品已归档');requireThat(!conflict(d,s.members.filter(x=>m.diners.includes(x.id))),conflict(d,s.members.filter(x=>m.diners.includes(x.id))));requireThat(selectedIds(m).length<20||selectedIds(m).includes(d.id),'一餐最多 20 道菜');m.selections[actorId]=[...new Set([...ids,d.id])]}
+      else m.selections[actorId]=ids.filter(id=>id!==d.id)
+      m.revision++;break
+    }
+    case 'meal.confirm': {
+      const m=mealOf(s,data.mealId);requireThat(canManageMeal(s,actorId,m),'只有发起人或管理员能确认菜单','FORBIDDEN');requireThat(m.status==='collecting','请先回到点菜状态');requireThat(data.revision===m.revision,'其他成员刚更新了点菜，请刷新后再确认','CONFLICT')
+      const ids=selectedIds(m);requireThat(ids.length>0,'先选一道大家想吃的菜');m.dishes=ids.map(id=>{const d=s.dishes.find(d=>d.id===id&&!d.archived);requireThat(d,'有菜品已被归档，请调整选择');requireThat(!conflict(d,s.members.filter(x=>m.diners.includes(x.id))),conflict(d,s.members.filter(x=>m.diners.includes(x.id))));return copy(d)});m.status='cooking';m.revision++;break
+    }
+    case 'meal.reopen':case 'meal.cancel': {
+      const m=mealOf(s,data.mealId);requireThat(canManageMeal(s,actorId,m),'只有发起人或管理员可以调整','FORBIDDEN');requireThat(m.status!=='completed'&&m.status!=='cancelled','这次用餐已结束')
+      m.status=action==='meal.cancel'?'cancelled':'collecting';m.dishes=[];m.revision++;break
+    }
     case 'dish.create': { requireThat(s.dishes.length<500,'当前空间最多维护 500 道菜品');const d=recipe(data,{},actorId,env);s.dishes.push(d);result=d.id;break }
     case 'dish.update': { const i=s.dishes.findIndex(d=>d.id===data.id&&!d.archived);requireThat(i>=0,'菜品不存在或已归档');requireThat(s.dishes[i].revision===data.revision,'菜品已被其他成员修改，请刷新后重试','CONFLICT');s.dishes[i]=recipe(data,s.dishes[i],actorId,env);result=data.id;break }
     case 'dish.archive': { const d=s.dishes.find(d=>d.id===data.id&&!d.archived);requireThat(d,'菜品不存在');requireThat(d.revision===data.revision,'菜品已被修改，请刷新后重试','CONFLICT');d.archived=true;d.revision++;break }
