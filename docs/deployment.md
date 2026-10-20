@@ -1,22 +1,47 @@
-# 微信云端接入
+# 本机微信小程序开发
 
-本地体验已可独立运行。云端代码已实现，并通过使用内存存储及模拟视觉服务的接口测试；尚未在真实微信 AppID、云环境和模型服务中部署验收。
+在自己的电脑上安装 Node.js 24 和微信开发者工具即可开发。本机运行 Taro 编译，微信开发者工具读取编译产物；不需要云电脑，也不需要开通微信云开发。
 
-## 配置与构建
+默认使用本地存储，可体验菜品、示例成员协作、点菜、推荐规则、转盘、库存和采购流程。真实跨设备同步和真实 AI 识别需要后端服务，当前本地模式不提供这些能力。
 
-在微信公众平台注册自己的小程序，创建关联的微信云开发环境。AppID 和云环境 ID 可以用于公开配置；模型密钥只放入云函数环境变量。
+## 本地配置
 
-```sh
-npm ci
-WECHAT_APP_ID=wx你的AppID TARO_APP_CLOUD_ENV=你的云环境ID npm run configure:wechat
-npm run build:weapp
-npm run build:cloud
-npm ci --prefix cloudfunctions/api
+仓库只保留 `project.config.example.json` 模板，AppID 为 `touristappid`。`npm run build:weapp` 或 `npm run dev:weapp` 会在配置缺失时生成本地 `project.config.json`，已有配置保持原样。真实 AppID 只填在这个被 Git 忽略的文件中，或通过下文的配置脚本写入，不提交到仓库。
+
+```json
+{
+  "miniprogramRoot": "dist/weapp/",
+  "cloudfunctionRoot": ""
+}
 ```
 
-仓库只保留 AppID 为 `touristappid` 的 `project.config.example.json` 模板。微信构建会在本地配置缺失时生成 `project.config.json`，已有配置保持原样。配置脚本校验格式后更新本地文件中的 AppID，以及 `config/environment.local.json` 中的云环境 ID；这两个文件均被 Git 忽略，真实 AppID 不提交到仓库。也可以仅通过 `TARO_APP_CLOUD_ENV=环境ID npm run build:weapp` 指定构建配置。未指定云环境时运行本地模式；H5 始终运行本地模式。
+以上只展示路径字段，保留文件中的其他设置。导入微信开发者工具时选择仓库根目录。
 
-在微信开发者工具中导入仓库根目录。`miniprogramRoot` 指向 `dist/weapp/`，`cloudfunctionRoot` 指向 `cloudfunctions/`。不要直接将 H5 文件上传为小程序。
+## 找不到 dist/weapp/app.json
+
+项目使用 Taro 源码，`src/app.config.ts` 经微信构建后才会生成 `dist/weapp/app.json`。`dist/` 是被 Git 忽略的本地产物，仅修改 AppID 或运行 H5 构建不会生成它。报错中的 `miniprogramRoot: "dist/weapp/"` 本身正确，保持这个值。
+
+在含有 `package.json`、`project.config.json` 的仓库根目录打开 PowerShell，确认使用 Node.js 24，然后执行：
+
+```powershell
+npm ci
+npm run build:weapp
+Test-Path .\dist\weapp\app.json
+```
+
+构建成功后，最后一条应输出 `True`。回到微信开发者工具重新编译，导入目录选仓库根目录，不是 `src/`、`dist/h5/`，也不是 `dist/weapp/`。若仍提示缺少文件，检查开发者工具中的项目路径是否就是刚才执行构建的仓库。
+
+日常开发可以改用 `npm run dev:weapp`，等待首次 `Compiled successfully` 后再打开项目，并保持终端运行，之后修改源码会自动重新构建。构建失败时先处理终端中的第一处错误，开发者工具不会代替 Taro 编译 TypeScript / React 源码。
+
+Windows 的 PowerShell 不使用 `WECHAT_APP_ID=... npm run ...` 这种 shell 赋值方式。需要运行配置脚本时使用以下写法，或直接编辑已被 Git 忽略的本地 `project.config.json`：
+
+```powershell
+$env:WECHAT_APP_ID = '填写你的小程序AppID'
+npm run configure:wechat
+npm run build:weapp
+```
+
+本地模式的 `cloudfunctionRoot` 保持空字符串，不需要云函数、云环境 ID 或云电脑。不要设置 `TARO_APP_CLOUD_ENV`；如果之前设置过，清除该环境变量及本地 `config/environment.local.json` 中的 `cloudEnv`，再重新构建。
 
 ## 从旧版保留本地配置
 
@@ -32,41 +57,6 @@ git check-ignore project.config.json
 
 最后一条应输出 `project.config.json`，表示恢复的配置已被忽略。后续编译不会覆盖它；备份也放在仓库外。
 
-## 数据库与文件
+## 可选后端代码
 
-1. 在目标云环境创建集合 `spaces`，选择“仅管理端可读写”。客户端通过 `api` 云函数访问，不能直连数据库修改成员或库存。
-2. 云存储保持“仅创建者可读写”。客户端上传到 `spaces/<空间ID>/<内部用户ID>/`；云函数校验空间权限和文件归属后，为共享菜品生成临时图片 URL。
-3. 右键 `cloudfunctions/api`，上传并部署，选择云端安装依赖。上传前必须运行 `npm run build:cloud`，生成的 `lib/` 不提交到 Git。
-4. 云函数运行时选择 Node.js 18 或以上，支持内置 `fetch`；将超时配置为 60 秒。视觉请求本身在 25 秒时取消。
-5. 允许天气与城市搜索请求域名 `https://api.open-meteo.com`、`https://geocoding-api.open-meteo.com`，并按微信后台要求填写实际图片处理用途。天气失败时退回季节、偏好和库存推荐。
-
-云函数从 `getWXContext().OPENID` 派生内部用户 ID，不接收客户端声明的身份。微信号、昵称都不用于鉴权。首次云端登录创建空空间，未导入本地体验中的示例菜品、示例成员或示例库存。
-
-## 视觉服务
-
-在 **云函数环境变量** 中配置：
-
-| 名称          | 内容                                                                    |
-| ------------- | ----------------------------------------------------------------------- |
-| `AI_BASE_URL` | 兼容 OpenAI Chat Completions 协议的 HTTPS API 根地址，通常以 `/v1` 结尾 |
-| `AI_MODEL`    | 供应商支持图片输入的模型名                                              |
-| `AI_API_KEY`  | 供应商密钥，仅在云函数设置中输入                                        |
-
-模型需支持 `image_url` 的 JPEG / PNG / WebP Data URL 输入。不同服务的模型名、配额和计费由供应商决定，切换服务后应先用一张图片验证兼容性。
-
-图片限制 6MB；每位用户在每个空间每天最多 20 次模型请求。成功的同一请求标识复用结果；额度和任务状态在数据库事务中更新。模型结果不执行工具操作，不能自行保存菜品，且 `verified` 永远保持 `false`，直到用户核对确认。
-
-## 上线前的真实环境验收
-
-- 两个真实微信用户通过邀请加入同一空间，核对空间隔离、角色和 12 秒前台同步。
-- 两人分别点菜，确认不会覆盖彼此的选择；移除成员后，该账号不能读取旧空间。
-- 上传自己的照片，确认另一名空间成员能够查看保存后的菜品图。
-- 核对三类图片输入、模型不可用、额度限制与失败重试；不应自动写入菜单。
-- 完成采购和做饭，重复点击不会重复入库、不会重复消耗，库存不足时应阻止扣减。
-- 验证真实设备的状态栏、胶囊、安全区、相机/相册授权与分享卡片。
-
-这些检查依赖后续提供的微信配置，本次本地和浏览器验证不替代它们。
-
-## 初版的数据边界
-
-当前一个共享空间保存在一个文档中，所有修改在该文档的数据库事务内完成，适合小规模家庭使用。单空间上限 20 位成员、500 道菜品，云端写入另有限制 900KB，以留出调用响应空间。历史快照、库存流水和防重记录会增长；达到上限时应先备份，并将实体拆分为独立集合后迁移。此限制不会通过清除防重记录来绕过。
+仓库中的云端代码当前不启用，本地启动不需要安装或部署云函数。保留的接入说明见 [可选云端接入](cloud-optional.md)。

@@ -5,6 +5,8 @@
   "description": "美味予你，与你一起发现每一餐的美好。支持多人共享菜单、拍照识菜、一起点菜和趣味转盘，并结合天气、季节、口味偏好与食材库存智能推荐菜品，让选菜、做饭和分享美味变得简单又有趣。",
   "scripts": {
     "dev:h5": "taro build --type h5 --watch",
+    "predev:weapp": "node scripts/prepare-wechat.cjs",
+    "dev:weapp": "taro build --type weapp --watch",
     "build:h5": "taro build --type h5",
     "prebuild:weapp": "node scripts/prepare-wechat.cjs",
     "build:weapp": "taro build --type weapp",

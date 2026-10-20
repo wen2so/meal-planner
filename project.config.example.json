@@ -1,7 +1,7 @@
 {
   "description": "美味予你 · 家庭共享菜单",
   "miniprogramRoot": "dist/weapp/",
-  "cloudfunctionRoot": "cloudfunctions/",
+  "cloudfunctionRoot": "",
   "compileType": "miniprogram",
   "appid": "touristappid",
   "projectname": "meiwei-yuni",

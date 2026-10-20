@@ -2,11 +2,11 @@
 
 美味予你，与你一起发现每一餐的美好。支持多人共享菜单、拍照识菜、一起点菜和趣味转盘，并结合天气、季节、口味偏好与食材库存智能推荐菜品，让选菜、做饭和分享美味变得简单又有趣。
 
-使用 Taro + React + TypeScript，一套页面编译微信小程序与 H5；CloudBase 云函数负责正式身份、共享数据与图片识别。界面按已评审的暖白、深绿原型实现。
+使用 Taro + React + TypeScript，在自己的电脑上编译微信小程序，并用微信开发者工具运行。默认本地模式使用当前设备存储，不需要云电脑、微信云开发、云环境 ID 或模型密钥；也提供 H5 体验。界面按已评审的暖白、深绿原型实现。
 
 ![美味予你实际页面](docs/screenshots/overview.png)
 
-## 本地体验
+## H5 本地体验（可选）
 
 需要 Node.js 24（见 `.node-version`）。
 
@@ -17,7 +17,22 @@ npm run dev:h5
 
 打开命令输出的开发地址，建议使用手机尺寸查看。无需微信 AppID 或模型密钥，首次运行载入明确标识的示例菜品、成员和库存，修改自动保存在当前设备；刷新后继续使用。共享空间内可以切换示例成员，验证各自的选择与权限。
 
-本地模式不提供真实微信登录、跨设备同步或真实图片识别。示例识别使用预置初稿；自己的照片可以进入人工录入。云端模式的登录、同步、图片上传与视觉接口已经实现，但仍需配置后做真实微信环境验收。
+本地模式不提供真实微信登录、跨设备同步或真实图片识别。示例识别使用预置初稿；自己的照片可以进入人工录入。
+
+## 微信开发者工具本地体验
+
+在仓库根目录（包含 `package.json` 的目录）打开 PowerShell 或其他终端，使用 Node.js 24 执行：
+
+```sh
+npm ci
+npm run dev:weapp
+```
+
+等待 `Compiled successfully`，保持终端运行，再在微信开发者工具中导入仓库根目录。构建会生成 `dist/weapp/app.json` 及页面文件，修改源码后自动重新编译。只想构建一次时，执行 `npm run build:weapp`。
+
+本地 `project.config.json` 中填写自己的 AppID，`cloudfunctionRoot` 保持空字符串；不配置 `TARO_APP_CLOUD_ENV`。如果此前填写过云环境，请清除该环境变量及本地 `config/environment.local.json` 的 `cloudEnv` 后重新构建。
+
+`project.config.json` 的 `miniprogramRoot` 应保持 `dist/weapp/`。`dist/` 不提交到 Git，新拉取的代码需要先编译；`npm run dev:h5` 和 `npm run build:h5` 只生成网页，不生成小程序的 `app.json`。不要将 `miniprogramRoot` 改为空来绕过缺失产物的报错，详见 [找不到 app.json 的排查](docs/deployment.md#找不到-distweappappjson)。
 
 ## 已实现
 
@@ -45,18 +60,11 @@ npm run format:check
 
 `npm test` 会先编译共享业务规则，再验证权限、邀请、版本冲突、禁忌、库存事务、防重、推荐与接口边界。浏览器测试覆盖从推荐到实际消耗的闭环、菜品维护、照片确认、成员切换、转盘及数据恢复。首次运行浏览器测试如缺少 Chromium，执行 `npx playwright install chromium`；已有系统 Chromium 会自动复用。
 
-## 微信接入
+## 本地配置与排查
 
-```sh
-WECHAT_APP_ID=wx你的AppID TARO_APP_CLOUD_ENV=你的云环境ID npm run configure:wechat
-npm run build:weapp
-npm run build:cloud
-npm ci --prefix cloudfunctions/api
-```
+构建会从示例模板生成被 Git 忽略的本地 `project.config.json`，保留已有设置。真实 AppID 只保存在本地，不提交到仓库。旧版已经填写 AppID 的用户，更新前请按 [保留本地配置](docs/deployment.md#从旧版保留本地配置) 备份并恢复。
 
-在微信开发者工具中导入仓库根目录。构建会从示例模板生成被 Git 忽略的本地 `project.config.json`，保留已有设置。真实 AppID 只保存在本地，模型密钥只在云函数环境变量中设置，不提交到仓库。旧版已经填写 AppID 的用户，更新前请按 [保留本地配置](docs/deployment.md#从旧版保留本地配置) 备份并恢复。
-
-完整步骤及尚需真机验收的项目见 [微信云端接入](docs/deployment.md)。
+完整步骤见 [本机微信开发说明](docs/deployment.md)。仓库保留的云端代码是可选能力，当前本地开发无需配置或部署。
 
 ## 代码与设计
 
