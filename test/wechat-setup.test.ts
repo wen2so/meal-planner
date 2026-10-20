@@ -21,7 +21,7 @@ function fixture(t: { after: (fn: () => void) => void }) {
   const run = (script: string, env: Record<string, string> = {}) =>
     spawnSync(process.execPath, [join(root, 'scripts', script + '.cjs')], {
       encoding: 'utf8',
-      env: { ...process.env, WECHAT_APP_ID: '', TARO_APP_CLOUD_ENV: '', ...env },
+      env: { ...process.env, WECHAT_APP_ID: '', ...env },
     })
   return { root, run }
 }
@@ -49,17 +49,17 @@ test('WeChat configuration changes only local files and never logs the supplied 
   const appId = 'wx' + '0'.repeat(16)
   const result = run('configure-wechat', {
     WECHAT_APP_ID: appId,
-    TARO_APP_CLOUD_ENV: 'test-cloud-environment',
   })
   assert.equal(result.status, 0, result.stderr)
   assert.equal(JSON.parse(readFileSync(join(root, 'project.config.json'), 'utf8')).appid, appId)
   assert.equal(readFileSync(join(root, 'project.config.example.json'), 'utf8'), template)
   assert.equal((result.stdout + result.stderr).includes(appId), false)
-  assert.deepEqual(JSON.parse(readFileSync(join(root, 'config/environment.local.json'), 'utf8')), {
-    retained: true,
-    cloudEnv: 'test-cloud-environment',
-  })
+  assert.equal(
+    readFileSync(join(root, 'config/environment.local.json'), 'utf8'),
+    JSON.stringify({ retained: true })
+  )
   const original = readFileSync(join(root, 'project.config.json'), 'utf8')
   assert.notEqual(run('configure-wechat', { WECHAT_APP_ID: 'invalid' }).status, 0)
+  assert.notEqual(run('configure-wechat').status, 0)
   assert.equal(readFileSync(join(root, 'project.config.json'), 'utf8'), original)
 })

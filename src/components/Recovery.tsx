@@ -16,12 +16,9 @@ export function RecoveryPanel({ error, onRetry }: { error: Error; onRetry: () =>
       <Button
         className="primary"
         onClick={() => {
-          const raw =
-            process.env.TARO_ENV === 'h5'
-              ? localStorage.getItem(STORAGE_KEY) || localStorage.getItem('shike.session.v1')
-              : JSON.stringify(
-                  Taro.getStorageSync(STORAGE_KEY) || Taro.getStorageSync('shike.session.v1')
-                )
+          const raw = JSON.stringify(
+            Taro.getStorageSync(STORAGE_KEY) || Taro.getStorageSync('shike.session.v1')
+          )
           void Taro.setClipboardData({ data: raw || '没有找到本地数据' })
         }}
       >
@@ -37,8 +34,7 @@ export function RecoveryPanel({ error, onRetry }: { error: Error; onRetry: () =>
             (
               await Taro.showModal({
                 title: '重置本地体验',
-                content:
-                  '此操作会删除当前设备的本地菜单、餐次和库存。请先复制备份；不会删除云端空间。',
+                content: '此操作会删除当前设备的本地菜单、餐次和库存。请先复制备份。',
                 confirmText: '确认重置',
                 confirmColor: '#b27045',
               })

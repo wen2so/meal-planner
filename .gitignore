@@ -2,15 +2,10 @@ node_modules/
 dist/
 .cache/
 .env*
-!.env.example
 project.private.config.json
 project.config.json
-cloudfunctions/api/node_modules/
 coverage/
 *.log
 .DS_Store
-test-results/
 .swc/
-cloudfunctions/api/lib/
 config/*.local.json
-playwright-report/

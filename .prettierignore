@@ -1,8 +1,5 @@
 node_modules
 dist
-cloudfunctions/api/lib
 package-lock.json
-cloudfunctions/api/package-lock.json
-test-results
 .cache
 .swc

@@ -1,5 +1,4 @@
-page,
-body {
+page {
   margin: 0;
   background: #eeefe8;
   color: #263e32;
@@ -905,7 +904,6 @@ button[disabled] {
 .home-meal .muted {
   font-size: 11px;
 }
-taro-button-core::after,
 button::after {
   border: none !important;
 }
@@ -989,13 +987,6 @@ button::after {
   width: 24px;
   height: 24px;
   margin-bottom: 10px;
-}
-.sync-banner {
-  padding: 10px 22px;
-  background: #faebdd;
-  color: #ad7c4d;
-  font-size: 11px;
-  line-height: 1.8;
 }
 .bottom-nav {
   display: block;

@@ -1,11 +1,10 @@
 import { createContext, useContext } from 'react'
-import type { Session } from './local'
-import type { PlannerClient } from './client'
+import type { Session, LocalClient } from './local'
 import type { Dish } from '../domain'
 export interface RecognitionDraft {
   kind: '成品照片' | '菜谱截图' | '食材照片'
   photo: string
-  source: 'sample' | 'manual' | 'ai'
+  source: 'sample' | 'manual'
   dish: Partial<Dish>
 }
 export type Screen =
@@ -24,7 +23,7 @@ export type Screen =
   | 'history'
 export interface PlannerContext {
   session: Session
-  client: PlannerClient
+  client: LocalClient
   screen: Screen
   dishId: string
   mealId: string

@@ -49,25 +49,19 @@ export default function SpacePage() {
               )}
             </View>
           </View>
-          {p.client.mode === 'local' && (
-            <Button
-              className="icon-button"
-              onClick={() => {
-                p.client.switchActor(m.id)
-                p.refresh()
-                void notify('本地体验：已切换为' + m.name)
-              }}
-            >
-              切换
-            </Button>
-          )}
+          <Button
+            className="icon-button"
+            onClick={() => {
+              p.client.switchActor(m.id)
+              p.refresh()
+              void notify('本地体验：已切换为' + m.name)
+            }}
+          >
+            切换
+          </Button>
         </View>
       ))}
-      {p.client.mode === 'local' && (
-        <Text className="local-note">
-          本地体验可切换成员验证点菜与权限；云端模式由微信身份识别。
-        </Text>
-      )}
+      <Text className="local-note">可切换当前设备中的成员，体验各自的点菜和管理权限。</Text>
       <Primary onClick={() => setForm('profile')}>编辑我的口味与饮食禁忌</Primary>
       <View className="card">
         <Text className="section-title">共享空间</Text>
@@ -130,11 +124,6 @@ export default function SpacePage() {
           <Primary onClick={() => Taro.setClipboardData({ data: s.id + '|' + invite })}>
             复制邀请码
           </Primary>
-          {p.client.mode === 'cloud' && (
-            <Button className="primary" openType="share">
-              通过微信分享邀请
-            </Button>
-          )}
           <Link
             onClick={async () => {
               await p.run('space.revokeInvites')
@@ -149,11 +138,7 @@ export default function SpacePage() {
         <Text className="section-title">{APP_NAME}</Text>
         <Text className="muted">{APP_DESCRIPTION}</Text>
       </View>
-      <Text className="local-note">
-        {p.client.mode === 'local'
-          ? '当前数据仅保存在此设备；云端模式支持跨设备共享同步。'
-          : '微信云端模式：共享空间按成员权限同步。'}
-      </Text>
+      <Text className="local-note">当前数据仅保存在此设备，暂不支持跨设备同步。</Text>
       <Link
         onClick={() =>
           Taro.setClipboardData({ data: JSON.stringify({ ...s, invites: [], receipts: {} }) })

@@ -1,17 +1,15 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState } from 'react'
 import { View, Text, Button } from '@tarojs/components'
-import Taro, { useShareAppMessage, useDidShow, useDidHide, useLoad } from '@tarojs/taro'
+import Taro, { useShareAppMessage } from '@tarojs/taro'
 import { APP_NAME, APP_TAGLINE } from '../../brand'
 import { RecoveryBoundary, RecoveryPanel } from '../../components/Recovery'
 import { Icon } from '../../components/Icon'
 import type { IconName } from '../../components/Icon'
 import { LocalClient, STORAGE_KEY } from '../../services/local'
 import type { Session } from '../../services/local'
-import type { PlannerClient } from '../../services/client'
-import { CloudClient } from '../../services/cloud'
 import { Planner } from '../../services/context'
 import type { Screen, RecognitionDraft } from '../../services/context'
-import { notify, FormSheet } from '../../components/ui'
+import { notify } from '../../components/ui'
 import SpacePage from '../../features/Space'
 import HomePage from '../../features/Home'
 import { MenuPage, DetailPage } from '../../features/Dishes'
@@ -64,25 +62,22 @@ const pages = {
   complete: CompletePage,
   history: HistoryPage,
 }
-function bootClient(): { client: PlannerClient; error: null } | { client: null; error: Error } {
+function bootClient(): { client: LocalClient; error: null } | { client: null; error: Error } {
   try {
     return {
-      client:
-        APP_CLOUD_ENV && process.env.TARO_ENV === 'weapp'
-          ? new CloudClient(APP_CLOUD_ENV)
-          : new LocalClient({
-              get: (k) => {
-                const value = Taro.getStorageSync(k)
-                if (
-                  (k === STORAGE_KEY || k === 'shike.session.v1') &&
-                  !value &&
-                  Taro.getStorageInfoSync().keys.includes(k)
-                )
-                  throw new Error('本地数据无法读取，原数据已保留，请先备份')
-                return value
-              },
-              set: (k, v) => Taro.setStorageSync(k, v),
-            }),
+      client: new LocalClient({
+        get: (k) => {
+          const value = Taro.getStorageSync(k)
+          if (
+            (k === STORAGE_KEY || k === 'shike.session.v1') &&
+            !value &&
+            Taro.getStorageInfoSync().keys.includes(k)
+          )
+            throw new Error('本地数据无法读取，原数据已保留，请先备份')
+          return value
+        },
+        set: (k, v) => Taro.setStorageSync(k, v),
+      }),
       error: null,
     }
   } catch (error) {
@@ -99,86 +94,14 @@ export default function Index() {
     </RecoveryBoundary>
   )
 }
-function PlannerPage({ client }: { client: PlannerClient }) {
-  const [session, setSession] = useState<Session | null>(() =>
-      client.mode === 'local' ? client.snapshot() : null
-    ),
+function PlannerPage({ client }: { client: LocalClient }) {
+  const [session, setSession] = useState<Session>(() => client.snapshot()),
     [screen, setScreen] = useState<Screen>('home'),
     [dishId, setDishId] = useState(''),
     [mealId, setMealId] = useState(''),
     [busy, setBusy] = useState(false),
     [draft, setDraft] = useState<RecognitionDraft | null>(null)
-  const [startupError, setStartupError] = useState(''),
-    [invitation, setInvitation] = useState<{ spaceId: string; token: string } | null>(null),
-    visible = useRef(true)
-  useLoad((options) => {
-    if (options.spaceId && options.invite)
-      setInvitation({ spaceId: options.spaceId, token: options.invite })
-  })
-  useShareAppMessage(() => {
-    const space = session?.spaces.find((s) => s.id === session.activeSpaceId),
-      invite =
-        screen === 'space'
-          ? space?.invites.find((i) => i.remaining > 0 && i.expiresAt > Date.now())
-          : undefined
-    return {
-      title: invite ? '邀请你加入「' + space?.name + '」的美味予你餐桌' : APP_TAGLINE,
-      path:
-        '/pages/index/index' +
-        (invite
-          ? '?spaceId=' +
-            encodeURIComponent(space!.id) +
-            '&invite=' +
-            encodeURIComponent(invite.token)
-          : ''),
-    }
-  })
-  useDidShow(() => {
-    visible.current = true
-    if (client.mode === 'cloud')
-      void client
-        .read()
-        .then((value) => {
-          setSession(value)
-          setStartupError('')
-        })
-        .catch((e) => setStartupError((e as Error).message))
-  })
-  useDidHide(() => {
-    visible.current = false
-  })
-  useEffect(() => {
-    let active = true
-    void client
-      .read()
-      .then((value) => {
-        if (active) {
-          setSession(value)
-          setStartupError('')
-        }
-      })
-      .catch((e) => {
-        if (active) setStartupError((e as Error).message)
-      })
-    const timer = setInterval(() => {
-      if (client.mode === 'cloud' && visible.current)
-        void client
-          .read()
-          .then((value) => {
-            if (active) {
-              setSession(value)
-              setStartupError('')
-            }
-          })
-          .catch((e) => {
-            if (active) setStartupError((e as Error).message)
-          })
-    }, 12000)
-    return () => {
-      active = false
-      clearInterval(timer)
-    }
-  }, [client])
+  useShareAppMessage(() => ({ title: APP_TAGLINE, path: '/pages/index/index' }))
   function refresh() {
     setSession(client.snapshot())
   }
@@ -203,40 +126,9 @@ function PlannerPage({ client }: { client: PlannerClient }) {
       setBusy(false)
     }
   }
-  useEffect(() => {
-    const refreshFromStorage = () => refresh()
-    if (process.env.TARO_ENV === 'h5') {
-      window.addEventListener('storage', refreshFromStorage)
-      return () => window.removeEventListener('storage', refreshFromStorage)
-    }
-  }, [])
-  if (!session)
-    return (
-      <View className="app-shell page-content">
-        <Text className="page-title">美味予你</Text>
-        <Text className="muted">{startupError || '正在连接你的共享餐桌…'}</Text>
-        {startupError && (
-          <Button
-            className="primary"
-            onClick={() =>
-              client
-                .read()
-                .then((value) => {
-                  setSession(value)
-                  setStartupError('')
-                })
-                .catch((e) => setStartupError((e as Error).message))
-            }
-          >
-            重新连接
-          </Button>
-        )}
-      </View>
-    )
   const tab = ['home', 'menu', 'meal', 'inventory'].includes(screen),
     Page = pages[screen]
-  const capsule = process.env.TARO_ENV === 'weapp' ? Taro.getMenuButtonBoundingClientRect() : null
-  const top = capsule?.top || 14
+  const top = Taro.getMenuButtonBoundingClientRect().top || 14
   return (
     <Planner.Provider
       value={{ session, client, screen, dishId, mealId, busy, go, refresh, run, draft, setDraft }}
@@ -246,7 +138,7 @@ function PlannerPage({ client }: { client: PlannerClient }) {
           className="app-header"
           style={{
             paddingTop: top,
-            paddingRight: process.env.TARO_ENV === 'weapp' ? 110 : 24,
+            paddingRight: 110,
           }}
         >
           <Button
@@ -255,37 +147,9 @@ function PlannerPage({ client }: { client: PlannerClient }) {
           >
             {screen === 'home' ? <Icon name="leaf" /> : '‹'} {titles[screen]}
           </Button>
-          <Text className="mode-label">
-            {client.mode === 'local'
-              ? '本地体验 · 自动保存'
-              : startupError
-                ? '云端连接暂不可用'
-                : '微信云端 · 共享同步'}
-          </Text>
+          <Text className="mode-label">本地体验 · 自动保存</Text>
         </View>
-        {client.mode === 'cloud' && startupError && (
-          <View className="sync-banner">正在显示上次同步的数据，连接恢复后将自动刷新。</View>
-        )}
         <Page />
-        {invitation && (
-          <FormSheet
-            title="加入共享餐桌"
-            description={
-              client.mode === 'local'
-                ? '本地体验仅支持当前设备已有的空间；跨设备邀请需启用微信云端模式。'
-                : '确认昵称后加入邀请中的共享空间。'
-            }
-            fields={[{ key: 'name', label: '加入后的昵称', required: true }]}
-            submit="确认加入"
-            onClose={() => setInvitation(null)}
-            onSubmit={async (v) => {
-              await client.join(invitation.spaceId, invitation.token, v.name)
-              refresh()
-              setInvitation(null)
-              go('space')
-            }}
-          />
-        )}
         {tab && (
           <View className="bottom-nav">
             <View className="bottom-nav-items">

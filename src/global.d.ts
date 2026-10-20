@@ -1,4 +1,3 @@
-declare const APP_CLOUD_ENV: string
 declare module '*.jpg' {
   const url: string
   export default url

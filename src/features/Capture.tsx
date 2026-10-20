@@ -12,9 +12,7 @@ export function CapturePage() {
   const p = usePlanner(),
     [kind, setKind] = useState<RecognitionDraft['kind']>('成品照片'),
     [photo, setPhoto] = useState(''),
-    [manual, setManual] = useState(false),
-    [recognizing, setRecognizing] = useState(false),
-    [requestId, setRequestId] = useState(localId)
+    [manual, setManual] = useState(false)
   function next(sample: boolean) {
     p.setDraft({
       kind,
@@ -46,7 +44,6 @@ export function CapturePage() {
         onClick={async () => {
           try {
             setPhoto(await pickPhoto())
-            setRequestId(localId())
           } catch (e) {
             void notify((e as Error).message || '未选择图片')
           }
@@ -67,33 +64,9 @@ export function CapturePage() {
         <Text className="muted">✓ 图片无法证明完整配方与过敏原</Text>
       </View>
       <Text className="local-note">
-        {p.client.mode === 'local'
-          ? '本地体验未接入视觉模型。示例入口使用预置结果；自己的照片进入人工填写流程。'
-          : '照片将发送给配置的视觉模型，结果必须人工确认。示例入口不会调用模型。'}
+        本地体验未接入视觉模型。示例入口使用预置结果；自己的照片进入人工填写流程。
       </Text>
-      {photo && (
-        <Primary
-          disabled={recognizing}
-          onClick={async () => {
-            if (p.client.mode === 'local') return next(false)
-            setRecognizing(true)
-            try {
-              p.setDraft(await p.client.recognize(kind, photo, requestId))
-              p.go('recognition')
-            } catch (e) {
-              void notify((e as Error).message)
-            } finally {
-              setRecognizing(false)
-            }
-          }}
-        >
-          {recognizing
-            ? '正在识别，请稍候…'
-            : p.client.mode === 'cloud'
-              ? '识别这张照片'
-              : '使用这张照片，人工核对录入'}
-        </Primary>
-      )}
+      {photo && <Primary onClick={() => next(false)}>使用这张照片，人工核对录入</Primary>}
       <Primary onClick={() => next(true)} className={photo ? 'secondary' : ''}>
         体验示例识别结果
       </Primary>
@@ -120,9 +93,7 @@ export function RecognitionPage() {
       <View className="row recognition-heading">
         <Image className="recognition-thumb" src={photoUrl(d.photo)} mode="aspectFill" />
         <View>
-          <Tag>
-            {d.source === 'sample' ? '示例识别初稿' : d.source === 'ai' ? 'AI 初稿' : '人工填写'}
-          </Tag>
+          <Tag>{d.source === 'sample' ? '示例识别初稿' : '人工填写'}</Tag>
           <Text className="item-title block spaced-small">来核对一下，再保存</Text>
           <Text className="muted">确认之前，不会写入正式数据</Text>
         </View>

@@ -18,7 +18,7 @@
 
 ## 找不到 dist/weapp/app.json
 
-项目使用 Taro 源码，`src/app.config.ts` 经微信构建后才会生成 `dist/weapp/app.json`。`dist/` 是被 Git 忽略的本地产物，仅修改 AppID 或运行 H5 构建不会生成它。报错中的 `miniprogramRoot: "dist/weapp/"` 本身正确，保持这个值。
+项目使用 Taro 源码，`src/app.config.ts` 经微信构建后才会生成 `dist/weapp/app.json`。`dist/` 是被 Git 忽略的本地产物，仅修改 AppID 不会生成它。报错中的 `miniprogramRoot: "dist/weapp/"` 本身正确，保持这个值。
 
 在含有 `package.json`、`project.config.json` 的仓库根目录打开 PowerShell，确认使用 Node.js 24，然后执行：
 
@@ -28,7 +28,7 @@ npm run build:weapp
 Test-Path .\dist\weapp\app.json
 ```
 
-构建成功后，最后一条应输出 `True`。回到微信开发者工具重新编译，导入目录选仓库根目录，不是 `src/`、`dist/h5/`，也不是 `dist/weapp/`。若仍提示缺少文件，检查开发者工具中的项目路径是否就是刚才执行构建的仓库。
+构建成功后，最后一条应输出 `True`。回到微信开发者工具重新编译，导入目录选仓库根目录，不是 `src/` 或 `dist/weapp/`。若仍提示缺少文件，检查开发者工具中的项目路径是否就是刚才执行构建的仓库。
 
 日常开发可以改用 `npm run dev:weapp`，等待首次 `Compiled successfully` 后再打开项目，并保持终端运行，之后修改源码会自动重新构建。构建失败时先处理终端中的第一处错误，开发者工具不会代替 Taro 编译 TypeScript / React 源码。
 
@@ -40,7 +40,9 @@ npm run configure:wechat
 npm run build:weapp
 ```
 
-`cloudfunctionRoot` 用来指定供开发者工具上传部署的云函数源码目录。本地模式不使用云函数，无需这个字段，可以直接删除；也不需要云环境 ID 或云电脑。不要设置 `TARO_APP_CLOUD_ENV`；如果之前设置过，清除该环境变量及本地 `config/environment.local.json` 中的 `cloudEnv`，再重新构建。
+`cloudfunctionRoot` 用来指定供开发者工具上传部署的云函数源码目录。本地模式不使用云函数，无需这个字段，可以直接删除；也不需要云环境 ID 或云电脑。
+
+旧的 `TARO_APP_CLOUD_ENV`、根目录 `.env` 中对应配置和 `config/environment.local.json` 都可以删除。应用不读取这些配置，遗留文件不会影响启动；原本地配置文件仍被 Git 忽略，避免误提交，不会自动删除其中的个人内容。
 
 ## 从旧版保留本地配置
 
@@ -56,6 +58,15 @@ git check-ignore project.config.json
 
 最后一条应输出 `project.config.json`，表示恢复的配置已被忽略。后续编译不会覆盖它；备份也放在仓库外。
 
-## 可选后端代码
+## 小程序交互验收
 
-仓库中的云端代码当前不启用，本地启动不需要安装或部署云函数。保留的接入说明见 [可选云端接入](cloud-optional.md)。
+通过微信开发者工具或真机检查以下流程：
+
+- 首次打开出现明确的本地体验标识；修改菜品、库存后关闭并重新打开，数据仍在。
+- 切换成员分别点菜、修改个人偏好；普通成员不能管理空间权限。
+- 确认菜单只保存菜谱快照；完成做饭时按实际消耗扣库存，余量不足时整次操作失败，重复提交不会重复扣减。
+- 拍照和相册选图后进入人工填写，确认保存后照片可再次查看；示例入口须显示示例初稿。
+- 转盘结果与选中的菜品一致，抽选后主动点击才加入当餐。
+- 检查胶囊位置、底部安全区、弹窗表单和手机键盘遮挡。
+
+天气请求使用 `https://api.open-meteo.com` 和 `https://geocoding-api.open-meteo.com`，需按微信后台要求配置请求合法域名；天气不可用时仍按季节、偏好和库存推荐。
