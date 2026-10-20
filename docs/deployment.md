@@ -10,8 +10,7 @@
 
 ```json
 {
-  "miniprogramRoot": "dist/weapp/",
-  "cloudfunctionRoot": ""
+  "miniprogramRoot": "dist/weapp/"
 }
 ```
 
@@ -41,7 +40,7 @@ npm run configure:wechat
 npm run build:weapp
 ```
 
-本地模式的 `cloudfunctionRoot` 保持空字符串，不需要云函数、云环境 ID 或云电脑。不要设置 `TARO_APP_CLOUD_ENV`；如果之前设置过，清除该环境变量及本地 `config/environment.local.json` 中的 `cloudEnv`，再重新构建。
+`cloudfunctionRoot` 用来指定供开发者工具上传部署的云函数源码目录。本地模式不使用云函数，无需这个字段，可以直接删除；也不需要云环境 ID 或云电脑。不要设置 `TARO_APP_CLOUD_ENV`；如果之前设置过，清除该环境变量及本地 `config/environment.local.json` 中的 `cloudEnv`，再重新构建。
 
 ## 从旧版保留本地配置
 

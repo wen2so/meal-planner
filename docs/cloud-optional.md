@@ -16,7 +16,7 @@ npm ci --prefix cloudfunctions/api
 
 仓库只保留 AppID 为 `touristappid` 的 `project.config.example.json` 模板。微信构建会在本地配置缺失时生成 `project.config.json`，已有配置保持原样。配置脚本校验格式后更新本地文件中的 AppID，以及 `config/environment.local.json` 中的云环境 ID；这两个文件均被 Git 忽略，真实 AppID 不提交到仓库。也可以仅通过 `TARO_APP_CLOUD_ENV=环境ID npm run build:weapp` 指定构建配置。未指定云环境时运行本地模式；H5 始终运行本地模式。
 
-在微信开发者工具中导入仓库根目录。`miniprogramRoot` 指向 `dist/weapp/`，本地 `project.config.json` 中的 `cloudfunctionRoot` 需改为 `cloudfunctions/`。不要直接将 H5 文件上传为小程序。
+在微信开发者工具中导入仓库根目录。`miniprogramRoot` 指向 `dist/weapp/`，仅在启用云函数时向本地 `project.config.json` 添加 `"cloudfunctionRoot": "cloudfunctions/"`。不要直接将 H5 文件上传为小程序。
 
 ## 数据库与文件
 

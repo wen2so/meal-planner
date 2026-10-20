@@ -32,7 +32,7 @@ test('WeChat preparation creates a missing config but preserves existing local s
   const file = join(root, 'project.config.json')
   const config = JSON.parse(readFileSync(file, 'utf8'))
   assert.equal(config.miniprogramRoot, 'dist/weapp/')
-  assert.equal(config.cloudfunctionRoot, '')
+  assert.equal('cloudfunctionRoot' in config, false)
   assert.equal(config.appid, 'touristappid')
   config.setting.es6 = false
   config.setting.babelSetting = { ignore: ['local-plugin'] }

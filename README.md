@@ -30,7 +30,7 @@ npm run dev:weapp
 
 等待 `Compiled successfully`，保持终端运行，再在微信开发者工具中导入仓库根目录。构建会生成 `dist/weapp/app.json` 及页面文件，修改源码后自动重新编译。只想构建一次时，执行 `npm run build:weapp`。
 
-本地 `project.config.json` 中填写自己的 AppID，`cloudfunctionRoot` 保持空字符串；不配置 `TARO_APP_CLOUD_ENV`。如果此前填写过云环境，请清除该环境变量及本地 `config/environment.local.json` 的 `cloudEnv` 后重新构建。
+本地 `project.config.json` 中填写自己的 AppID，无需 `cloudfunctionRoot` 字段，也不配置 `TARO_APP_CLOUD_ENV`。如果此前填写过云环境，请清除该环境变量及本地 `config/environment.local.json` 的 `cloudEnv` 后重新构建。
 
 `project.config.json` 的 `miniprogramRoot` 应保持 `dist/weapp/`。`dist/` 不提交到 Git，新拉取的代码需要先编译；`npm run dev:h5` 和 `npm run build:h5` 只生成网页，不生成小程序的 `app.json`。不要将 `miniprogramRoot` 改为空来绕过缺失产物的报错，详见 [找不到 app.json 的排查](docs/deployment.md#找不到-distweappappjson)。
 
