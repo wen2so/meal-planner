@@ -4,6 +4,7 @@ dist/
 .env*
 !.env.example
 project.private.config.json
+project.config.json
 cloudfunctions/api/node_modules/
 coverage/
 *.log

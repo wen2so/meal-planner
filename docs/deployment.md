@@ -14,9 +14,23 @@ npm run build:cloud
 npm ci --prefix cloudfunctions/api
 ```
 
-配置脚本校验格式后更新 `project.config.json` 的 AppID，以及被 Git 忽略的 `config/environment.local.json`。也可以仅通过 `TARO_APP_CLOUD_ENV=环境ID npm run build:weapp` 指定构建配置。未指定云环境时运行本地模式；H5 始终运行本地模式。
+仓库只保留 AppID 为 `touristappid` 的 `project.config.example.json` 模板。微信构建会在本地配置缺失时生成 `project.config.json`，已有配置保持原样。配置脚本校验格式后更新本地文件中的 AppID，以及 `config/environment.local.json` 中的云环境 ID；这两个文件均被 Git 忽略，真实 AppID 不提交到仓库。也可以仅通过 `TARO_APP_CLOUD_ENV=环境ID npm run build:weapp` 指定构建配置。未指定云环境时运行本地模式；H5 始终运行本地模式。
 
 在微信开发者工具中导入仓库根目录。`miniprogramRoot` 指向 `dist/weapp/`，`cloudfunctionRoot` 指向 `cloudfunctions/`。不要直接将 H5 文件上传为小程序。
+
+## 从旧版保留本地配置
+
+旧版曾跟踪 `project.config.json`。如果已经在旧版文件中填写 AppID 或调整开发者工具设置，请先在仓库外备份，再拉取更新，最后恢复为本地配置。PowerShell 中在仓库根目录执行：
+
+```powershell
+Copy-Item .\project.config.json ..\meiwei-yuni.project.config.backup.json
+git restore -- project.config.json
+git pull --ff-only
+Copy-Item ..\meiwei-yuni.project.config.backup.json .\project.config.json
+git check-ignore project.config.json
+```
+
+最后一条应输出 `project.config.json`，表示恢复的配置已被忽略。后续编译不会覆盖它；备份也放在仓库外。
 
 ## 数据库与文件
 

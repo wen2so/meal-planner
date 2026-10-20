@@ -6,6 +6,7 @@
   "scripts": {
     "dev:h5": "taro build --type h5 --watch",
     "build:h5": "taro build --type h5",
+    "prebuild:weapp": "node scripts/prepare-wechat.cjs",
     "build:weapp": "taro build --type weapp",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",

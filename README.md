@@ -54,7 +54,7 @@ npm run build:cloud
 npm ci --prefix cloudfunctions/api
 ```
 
-在微信开发者工具中导入仓库根目录。AppID 和环境 ID 属于公开配置，模型密钥只在云函数环境变量中设置，不提交到仓库。
+在微信开发者工具中导入仓库根目录。构建会从示例模板生成被 Git 忽略的本地 `project.config.json`，保留已有设置。真实 AppID 只保存在本地，模型密钥只在云函数环境变量中设置，不提交到仓库。旧版已经填写 AppID 的用户，更新前请按 [保留本地配置](docs/deployment.md#从旧版保留本地配置) 备份并恢复。
 
 完整步骤及尚需真机验收的项目见 [微信云端接入](docs/deployment.md)。
 
