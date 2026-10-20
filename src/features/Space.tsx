@@ -1,0 +1,28 @@
+import { useState } from 'react'
+import { View, Text, Button } from '@tarojs/components'
+import Taro from '@tarojs/taro'
+import { usePlanner, useSpace } from '../services/context'
+import { Primary, Link, FormSheet, Tag, confirm, notify } from '../components/ui'
+
+export default function SpacePage() {
+  const p = usePlanner(), s = useSpace(), me = s.members.find(m => m.id === p.session.actorId)!
+  const [form, setForm] = useState(''), [invite, setInvite] = useState('')
+  async function makeInvite() { const token = await p.run('space.invite'); if (typeof token === 'string') setInvite(token) }
+  const canManage = me.role !== 'member'
+  return <View className='page-content'>
+    <Text className='page-title'>我们的餐桌</Text><Text className='muted'>一个小家，装下大家的拿手菜</Text>
+    <View className='card pale'><Text className='section-title'>{s.name}</Text><Text className='muted'>{s.dishes.filter(d => !d.archived).length} 道菜品 · {s.members.length} 位成员 · 共同打理</Text>{canManage && <Link onClick={() => setForm('rename')}>编辑空间名称 ›</Link>}</View>
+    <View className='row between'><Text className='section-title'>一起吃饭的人</Text>{canManage && <Link onClick={makeInvite}>邀请成员 ＋</Link>}</View>
+    {s.members.map(m => <View key={m.id} className='card row between member-card'><View className='row'><Text className='avatar'>{m.name.slice(0,1)}</Text><View><View className='row'><Text className='item-title'>{m.name}{m.id===me.id?'（当前）':''}</Text><Tag>{m.role==='owner'?'创建者':m.role==='admin'?'管理员':'成员'}</Tag></View><Text className='muted'>{m.preferences.join(' · ')||'无特殊口味偏好'}</Text>{m.allergies.length>0 && <Text className='warning-text'>禁忌：{m.allergies.join('、')}</Text>}</View></View><Button className='icon-button' onClick={() => { p.client.switchActor(m.id); p.refresh(); void notify('本地体验：已切换为'+m.name) }}>切换</Button></View>)}
+    <Text className='local-note'>本地体验可切换成员验证点菜与权限；正式模式由微信身份识别，不提供身份切换。</Text>
+    <Primary onClick={() => setForm('profile')}>编辑我的口味与饮食禁忌</Primary>
+    <View className='card'><Text className='section-title'>共享空间</Text>{p.session.spaces.filter(x => x.members.some(m => m.id===me.id)).map(x => <Link key={x.id} onClick={() => { p.client.switchSpace(x.id); p.refresh() }}>{x.id===s.id?'✓ ':''}{x.name}</Link>)}<Link onClick={() => setForm('create')}>＋ 创建另一个空间</Link><Link onClick={() => setForm('join')}>使用邀请码加入</Link></View>
+    {me.role==='owner' && <View className='card'><Text className='section-title'>成员权限管理</Text>{s.members.filter(m => m.id!==me.id).map(m => <View key={m.id} className='row between'><Text>{m.name}</Text><Link onClick={() => p.run('member.update', { id:m.id, role:m.role==='admin'?'member':'admin' })}>{m.role==='admin'?'取消管理员':'设为管理员'}</Link><Link onClick={async () => { if (await confirm('移除成员', `确认将 ${m.name} 移出空间？`)) await p.run('member.remove', { id:m.id }) }}>移除</Link></View>)}</View>}
+    {invite && <View className='card pale'><Text className='section-title'>邀请码已生成</Text><Text className='muted'>24 小时有效，只能使用一次。本地模式仅适用于此设备已有的空间。</Text><Text className='invite-code'>{s.id}|{invite}</Text><Primary onClick={() => Taro.setClipboardData({ data:s.id+'|'+invite })}>复制邀请码</Primary><Link onClick={async () => { await p.run('space.revokeInvites'); setInvite('') }}>撤销全部未使用邀请</Link></View>}
+    <Text className='local-note'>正式微信版本需要 AppID 和云开发环境；本地数据仅保存在当前设备。</Text>
+    {form==='rename' && <FormSheet title='空间名称' fields={[{key:'name',label:'名称',value:s.name,required:true}]} submit='保存名称' onClose={() => setForm('')} onSubmit={async v => { await p.run('space.rename',v);setForm('') }}/>} 
+    {form==='profile' && <FormSheet title='我的饮食偏好' description='用顿号或逗号分隔。明确过敏原会在推荐及确认菜单时过滤；不确定配方仍需人工核实。' fields={[{key:'name',label:'昵称',value:me.name,required:true},{key:'preferences',label:'口味与目标',value:me.preferences.join('、'),placeholder:'少油少盐、不吃香菜、蔬菜优先'},{key:'allergies',label:'明确禁忌 / 过敏原',value:me.allergies.join('、'),placeholder:'花生、鱼类、乳制品'}]} submit='保存我的偏好' onClose={() => setForm('')} onSubmit={async v => { await p.run('member.update',{name:v.name,preferences:v.preferences.split(/[,，、]/).filter(Boolean),allergies:v.allergies.split(/[,，、]/).filter(Boolean)});setForm('') }}/>} 
+    {form==='create' && <FormSheet title='创建共享空间' fields={[{key:'name',label:'空间名称',required:true},{key:'nickname',label:'我的昵称',value:me.name,required:true}]} submit='创建空间' onClose={() => setForm('')} onSubmit={v => { p.client.create(v.name,v.nickname);p.refresh();setForm('') }}/>} 
+    {form==='join' && <FormSheet title='使用邀请码加入' fields={[{key:'code',label:'完整邀请码',required:true,placeholder:'空间ID|邀请码'},{key:'name',label:'加入后的昵称',value:me.name,required:true}]} submit='确认加入' onClose={() => setForm('')} onSubmit={v => { const [id,token]=v.code.split('|');p.client.join(id,token,v.name);p.refresh();setForm('') }}/>} 
+  </View>
+}

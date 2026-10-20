@@ -1,0 +1,39 @@
+import { createSpace, execute, copy } from '../domain/index.ts'
+import type { Space, Env, Outcome } from '../domain/index.ts'
+
+export interface StoragePort { get(key: string): unknown; set(key: string, value: unknown): void }
+export interface Session { schema: 1; actorId: string; activeSpaceId: string; spaces: Space[] }
+export const STORAGE_KEY = 'shike.session.v1'
+export function localId(): string { return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12) }
+export function seedSession(): Session {
+  const s = createSpace('local-home', '我们的小家', 'local-me', '我')
+  s.members[0].preferences = ['少油少盐', '不吃香菜']
+  s.members.push({ id: 'local-yuan', name: '阿远', role: 'member', preferences: [], allergies: [] }, { id: 'local-mom', name: '妈妈', role: 'admin', preferences: ['清淡饮食'], allergies: [] })
+  return { schema: 1, actorId: 'local-me', activeSpaceId: s.id, spaces: [s] }
+}
+export class LocalClient {
+  private session: Session
+  private storage: StoragePort
+  private environment: () => Env
+  constructor(storage: StoragePort, environment: () => Env = () => ({ now: Date.now(), id: localId, random: Math.random })) {
+    this.storage = storage; this.environment = environment
+    const saved = storage.get(STORAGE_KEY)
+    if (saved) {
+      const s = saved as Session
+      if (s.schema !== 1 || !s.actorId || !Array.isArray(s.spaces) || !s.spaces.every(x => Array.isArray(x.members) && Array.isArray(x.dishes) && Array.isArray(x.batches))) throw new Error('本地数据格式不受支持，请先备份，勿直接清空')
+      this.session = copy(s)
+    } else { this.session = seedSession(); storage.set(STORAGE_KEY, this.session) }
+  }
+  snapshot(): Session { return copy(this.session) }
+  private save(s: Session) { this.storage.set(STORAGE_KEY, s); this.session = copy(s) }
+  run(action: string, data: Record<string, unknown> = {}): Outcome {
+    const session = this.snapshot(), index = session.spaces.findIndex(s => s.id === session.activeSpaceId)
+    if (index < 0) throw new Error('请先创建或加入一个共享空间')
+    const out = execute(session.spaces[index], session.actorId, action, data, this.environment())
+    session.spaces[index] = out.space; this.save(session); return out
+  }
+  create(name: string, nickname: string): Space { const session = this.snapshot(), space = createSpace(this.environment().id(), name, session.actorId, nickname); session.spaces.push(space); session.activeSpaceId = space.id; this.save(session); return space }
+  switchSpace(id: string) { const session = this.snapshot(); if (!session.spaces.some(s => s.id === id && s.members.some(m => m.id === session.actorId))) throw new Error('你不是这个空间的成员'); session.activeSpaceId = id; this.save(session) }
+  switchActor(id: string) { const session = this.snapshot(), space = session.spaces.find(s => s.id === session.activeSpaceId); if (!space?.members.some(m => m.id === id)) throw new Error('找不到这位成员'); session.actorId = id; this.save(session) }
+  join(spaceId: string, token: string, name: string) { const session = this.snapshot(), index = session.spaces.findIndex(s => s.id === spaceId); if (index < 0) throw new Error('本地模式只能加入当前设备已有的空间'); const out = execute(session.spaces[index], session.actorId, 'space.join', { token, name }, this.environment()); session.spaces[index] = out.space; session.activeSpaceId = spaceId; this.save(session) }
+}

@@ -1,16 +1,26 @@
+import { useState, useEffect } from 'react'
 import { View, Text, Image, Button } from '@tarojs/components'
+import Taro from '@tarojs/taro'
 import food from '../../assets/salad.jpg'
+import { LocalClient } from '../../services/local'
+import { Planner } from '../../services/context'
+import type { Screen } from '../../services/context'
+import { notify } from '../../components/ui'
+import SpacePage from '../../features/Space'
 
+const titles: Record<Screen,string> = { home:'食刻',menu:'共享菜单',detail:'菜品详情',capture:'拍照录菜',recognition:'确认识别结果',recommend:'今晚的搭配',meal:'一起吃',wheel:'转盘选菜',inventory:'我的小冰箱',shopping:'采购清单',complete:'完成这一餐',space:'共享空间',history:'用餐记录' }
 export default function Index() {
-  return <View className='app-shell'>
-    <View className='app-header'><Text className='brand'>♧ 食刻</Text><Text className='mode-label'>本地体验</Text></View>
-    <View className='page-content'>
-      <Text className='eyebrow'>我们的小家</Text>
-      <Text className='page-title'>今晚，吃点好的</Text>
-      <Text className='muted'>把日子，吃成喜欢的样子</Text>
-      <View className='hero'><Image src={food} mode='aspectFill' className='hero-image'/><View className='hero-copy'><Text className='hero-title'>把秋天端上餐桌</Text><Text>共享菜单 · 一起好好吃</Text></View></View>
-      <View className='card'><Text className='section-title'>我们的共享餐桌</Text><Text className='muted'>家庭菜单、多人点菜和食材管理，即将在这里相遇。</Text></View>
-      <Button className='primary'>今天一起吃什么</Button>
-    </View>
-  </View>
+  const [client] = useState(() => new LocalClient({ get:k=>Taro.getStorageSync(k),set:(k,v)=>Taro.setStorageSync(k,v) }))
+  const [session,setSession] = useState(() => client.snapshot()), [screen,setScreen] = useState<Screen>('home'), [dishId,setDishId] = useState(''), [mealId,setMealId] = useState(''), [busy,setBusy] = useState(false)
+  function refresh() { setSession(client.snapshot()) }
+  function go(next: Screen,id?:string) { if(id){if(next==='detail')setDishId(id);else setMealId(id)}setScreen(next); void Taro.pageScrollTo({scrollTop:0,duration:0}) }
+  async function run(action:string,data:Record<string,unknown>={}) { setBusy(true);try{const out=client.run(action,data);refresh();return out.result}catch(e){void notify((e as Error).message);throw e}finally{setBusy(false)} }
+  useEffect(() => { const refreshFromStorage=()=>refresh(); if(process.env.TARO_ENV==='h5'){window.addEventListener('storage',refreshFromStorage);return()=>window.removeEventListener('storage',refreshFromStorage)} },[])
+  const space=session.spaces.find(s=>s.id===session.activeSpaceId)!, tab=['home','menu','meal','inventory'].includes(screen)
+  const top = process.env.TARO_ENV==='weapp' ? (Taro.getWindowInfo?.().statusBarHeight || 24) : 0
+  return <Planner.Provider value={{session,client,screen,dishId,mealId,busy,go,refresh,run}}><View className='app-shell'>
+    <View className='app-header' style={{paddingTop:top+14}}><Button className='brand' onClick={()=>go(screen==='home'?'space':'home')}>{screen==='home'?'♧':'‹'} {titles[screen]}</Button><Text className='mode-label'>本地体验 · 自动保存</Text></View>
+    {screen==='space'?<SpacePage/>:<View className='page-content'><Button className='eyebrow' onClick={()=>go('space')}>{space.name}⌄</Button><Text className='page-title'>今晚，吃点好的</Text><Text className='muted'>把日子，吃成喜欢的样子</Text><View className='hero'><Image src={food} mode='aspectFill' className='hero-image'/><View className='hero-copy'><Text className='hero-title'>把秋天端上餐桌</Text><Text>共享菜单 · 一起好好吃</Text></View></View><View className='card pale'><Text className='section-title'>{space.name}</Text><Text className='muted'>{space.members.length} 位家人一起打理</Text><Button className='link-button' onClick={()=>go('space')}>管理成员与饮食偏好 ›</Button></View></View>}
+    {tab && <View className='bottom-nav'>{[['home','⌂','今天'],['menu','▤','菜单'],['meal','♧','一起吃'],['inventory','▣','食材']].map(([id,ico,label])=><Button key={id} className={'tab-button '+(screen===id?'active':'')} onClick={()=>go(id as Screen)}><Text className='tab-icon'>{ico}</Text><Text>{label}</Text></Button>)}</View>}
+  </View></Planner.Provider>
 }
