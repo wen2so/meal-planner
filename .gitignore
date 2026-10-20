@@ -11,3 +11,5 @@ coverage/
 test-results/
 .swc/
 cloudfunctions/api/lib/
+config/*.local.json
+playwright-report/

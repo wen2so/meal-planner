@@ -11,7 +11,11 @@
     "test": "node --test test/*.test.ts",
     "check": "npm run typecheck && npm test && npm run build:weapp && npm run build:h5",
     "build:cloud": "tsc -p tsconfig.cloud.json",
-    "pretest": "npm run build:cloud"
+    "pretest": "npm run build:cloud",
+    "test:e2e": "playwright test",
+    "format": "prettier --write src config test cloudfunctions/api/*.js scripts/*.cjs playwright.config.ts README.md docs .prettierrc.json",
+    "format:check": "prettier --check src config test cloudfunctions/api/*.js scripts/*.cjs playwright.config.ts README.md docs .prettierrc.json",
+    "configure:wechat": "node scripts/configure-wechat.cjs"
   },
   "engines": {
     "node": ">=24"
@@ -29,6 +33,7 @@
   "devDependencies": {
     "@babel/core": "^7.28.0",
     "@babel/preset-react": "^7.29.7",
+    "@playwright/test": "1.56.1",
     "@pmmmwh/react-refresh-webpack-plugin": "^0.5.17",
     "@tarojs/cli": "4.3.0",
     "@tarojs/plugin-framework-react": "4.3.0",
@@ -39,6 +44,7 @@
     "@types/react": "^18.3.0",
     "@types/react-dom": "^18.3.0",
     "babel-preset-taro": "4.3.0",
+    "prettier": "3.6.2",
     "react-refresh": "^0.14.2",
     "typescript": "^5.9.0"
   }
