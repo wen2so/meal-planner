@@ -1,5 +1,6 @@
 import { createSpace, execute, copy } from '../domain/index.ts'
 import type { Space, Env, Outcome } from '../domain/index.ts'
+import { sampleDishes } from '../domain/fixtures.ts'
 
 export interface StoragePort { get(key: string): unknown; set(key: string, value: unknown): void }
 export interface Session { schema: 1; actorId: string; activeSpaceId: string; spaces: Space[] }
@@ -9,6 +10,7 @@ export function seedSession(): Session {
   const s = createSpace('local-home', '我们的小家', 'local-me', '我')
   s.members[0].preferences = ['少油少盐', '不吃香菜']
   s.members.push({ id: 'local-yuan', name: '阿远', role: 'member', preferences: [], allergies: [] }, { id: 'local-mom', name: '妈妈', role: 'admin', preferences: ['清淡饮食'], allergies: [] })
+  s.dishes=sampleDishes();s.wishes={'local-me':['fish','bowl','soup'],'local-yuan':['fish'],'local-mom':['bowl','soup']}
   return { schema: 1, actorId: 'local-me', activeSpaceId: s.id, spaces: [s] }
 }
 export class LocalClient {
@@ -24,7 +26,7 @@ export class LocalClient {
       this.session = copy(s)
     } else { this.session = seedSession(); storage.set(STORAGE_KEY, this.session) }
   }
-  snapshot(): Session { return copy(this.session) }
+  snapshot(): Session { const saved=this.storage.get(STORAGE_KEY) as Session; if(saved?.schema===1)this.session=copy(saved);return copy(this.session) }
   private save(s: Session) { this.storage.set(STORAGE_KEY, s); this.session = copy(s) }
   run(action: string, data: Record<string, unknown> = {}): Outcome {
     const session = this.snapshot(), index = session.spaces.findIndex(s => s.id === session.activeSpaceId)

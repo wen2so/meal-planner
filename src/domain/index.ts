@@ -20,6 +20,23 @@ export function day(now: number): string { return new Date(now + 8 * 3600000).to
 export function memberOf(s: Space, actorId: string): Member { const m = s.members.find(x => x.id === actorId); requireThat(m, '你尚未加入这个共享空间', 'FORBIDDEN'); return m }
 function manager(s: Space, actorId: string) { requireThat(memberOf(s, actorId).role !== 'member', '需要创建者或管理员权限', 'FORBIDDEN') }
 export function createSpace(id: string, name: string, actorId: string, nickname: string): Space { return { id, name: text(name, '空间名称', 24), ownerId: actorId, members: [{ id: actorId, name: text(nickname, '昵称', 16), role: 'owner', preferences: [], allergies: [] }], dishes: [], wishes: {}, meals: [], batches: [], movements: [], draws: [], invites: [], receipts: {}, revision: 1 } }
+export function normalizeIngredient(v: Ingredient): Ingredient {
+  const aliases: Record<string,string> = { '西红柿':'番茄','马铃薯':'土豆','克':'g','千克':'kg','毫升':'ml','升':'l' }
+  let name = text(v.name,'食材名称',24), qty = amount(v.qty,'食材数量'), unit = text(v.unit,'单位',8).toLowerCase()
+  name = aliases[name] || name; unit = aliases[unit] || unit
+  if (unit==='kg') { qty*=1000;unit='g' } if(unit==='l'){qty*=1000;unit='ml'}
+  requireThat(['g','ml','个','份','瓶','袋','根','颗','盒','把','片','勺'].includes(unit),'单位支持 g、kg、ml、l、个、份、瓶、袋、根、颗、盒、把、片、勺')
+  requireThat(qty<=100000,'换算后的数量不能超过 100000');return {name,qty,unit}
+}
+export function parseIngredients(value: string): Ingredient[] { return value.split(/\n/).filter(s=>s.trim()).map(s=>{const m=s.trim().match(/^(.+?)\s*(\d+(?:\.\d+)?)\s*([^\d\s]+)$/);requireThat(m,'食材请每行填写：名称 数量 单位，例如 鸡蛋 3 个');return normalizeIngredient({name:m[1].trim(),qty:Number(m[2]),unit:m[3]})}) }
+export function recipe(data: Record<string,unknown>, old: Partial<Dish>, actorId: string, env: Env): Dish {
+  requireThat(Array.isArray(data.ingredients) && data.ingredients.length>0 && data.ingredients.length<=40,'请填写 1–40 项食材及标准用量')
+  const ingredients = (data.ingredients as Ingredient[]).map(normalizeIngredient)
+  const photo = typeof data.photo==='string'?data.photo:''
+  requireThat(photo.length<=2200000,'图片过大，请压缩后再录入')
+  requireThat(!photo || /^(salad|bowl|soup|greens)$|^(https:\/\/|data:image\/(jpeg|png|webp);base64,|wxfile:\/\/|http:\/\/tmp\/|cloud:\/\/)/.test(photo),'图片来源不受支持')
+  return {id:old.id||env.id(),name:text(data.name,'菜名',24),category:text(data.category,'分类',12),photo,minutes:amount(data.minutes,'制作时间'),servings:amount(data.servings,'标准份数'),ingredients,steps:strings(data.steps||[]),tags:strings(data.tags||[]),allergens:strings(data.allergens||[]),verified:data.verified===true,creatorId:old.creatorId||actorId,revision:(old.revision||0)+1}
+}
 
 export function execute(original: Space, actorId: string, action: string, data: Record<string, unknown>, env: Env): Outcome {
   const s = copy(original)
@@ -35,6 +52,10 @@ export function execute(original: Space, actorId: string, action: string, data: 
   const actor = memberOf(s, actorId)
   let result: unknown = null
   switch (action) {
+    case 'dish.create': { requireThat(s.dishes.length<500,'当前空间最多维护 500 道菜品');const d=recipe(data,{},actorId,env);s.dishes.push(d);result=d.id;break }
+    case 'dish.update': { const i=s.dishes.findIndex(d=>d.id===data.id&&!d.archived);requireThat(i>=0,'菜品不存在或已归档');requireThat(s.dishes[i].revision===data.revision,'菜品已被其他成员修改，请刷新后重试','CONFLICT');s.dishes[i]=recipe(data,s.dishes[i],actorId,env);result=data.id;break }
+    case 'dish.archive': { const d=s.dishes.find(d=>d.id===data.id&&!d.archived);requireThat(d,'菜品不存在');requireThat(d.revision===data.revision,'菜品已被修改，请刷新后重试','CONFLICT');d.archived=true;d.revision++;break }
+    case 'wish.toggle': { requireThat(s.dishes.some(d=>d.id===data.id&&!d.archived),'菜品不存在');const ids=s.wishes[actorId]||[];s.wishes[actorId]=ids.includes(String(data.id))?ids.filter(id=>id!==data.id):[...ids,String(data.id)];break }
     case 'space.rename': manager(s, actorId); s.name = text(data.name, '空间名称', 24); break
     case 'space.invite': {
       manager(s, actorId); const token = env.id(); s.invites = s.invites.filter(i => i.expiresAt > env.now && i.remaining > 0)
