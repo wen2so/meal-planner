@@ -1,0 +1,10 @@
+{
+  "description": "食刻 · 家庭共享菜单",
+  "miniprogramRoot": "dist/weapp/",
+  "cloudfunctionRoot": "cloudfunctions/",
+  "compileType": "miniprogram",
+  "appid": "touristappid",
+  "projectname": "shike-meal-planner",
+  "setting": { "es6": true, "minified": true, "urlCheck": true },
+  "libVersion": "3.8.0"
+}
