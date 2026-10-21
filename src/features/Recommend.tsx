@@ -5,10 +5,17 @@ import { usePlanner, useSpace } from '../services/context'
 import { recommend, shortages } from '../domain/recommend'
 import type { Weather } from '../domain/recommend'
 import { day } from '../domain'
-import { Primary, NavLink, Tag, Empty, FormSheet } from '../components/ui'
+import { Primary, Link, NavLink, Tag, Empty, FormSheet, notify } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { photoUrl } from '../services/photos'
-import { getWeather } from '../services/weather'
+import {
+  clearSavedLocation,
+  getWeather,
+  getWeatherAt,
+  locate,
+  saveLocation,
+  savedLocation,
+} from '../services/weather'
 
 export function RecommendPage() {
   const p = usePlanner(),
@@ -21,18 +28,36 @@ export function RecommendPage() {
     [minutes, setMinutes] = useState(35),
     [settings, setSettings] = useState(false),
     [weather, setWeather] = useState<Weather | null>(null),
+    [locating, setLocating] = useState(false),
+    [weatherTick, setWeatherTick] = useState(0),
     [city, setCity] = useState<string>(() =>
       String(Taro.getStorageSync('meiwei-yuni.city') || '杭州')
     )
   useEffect(() => {
     let current = true
-    void getWeather(city).then((w) => {
+    const saved = savedLocation()
+    void (saved ? getWeatherAt(saved) : getWeather(city)).then((w) => {
       if (current) setWeather(w)
     })
     return () => {
       current = false
     }
-  }, [city])
+  }, [city, weatherTick])
+  async function useCurrentLocation() {
+    if (locating) return
+    setLocating(true)
+    try {
+      const location = await locate(),
+        result = await getWeatherAt(location)
+      saveLocation(location)
+      setWeather(result)
+      if (!result) void notify('天气暂不可用，已保存当前位置')
+    } catch (e) {
+      void notify((e as Error).message)
+    } finally {
+      setLocating(false)
+    }
+  }
   const rows = recommend(s, {
       diners,
       servings,
@@ -78,10 +103,17 @@ export function RecommendPage() {
           <View className="icon-text">
             <Icon name="cloud-sun" className="inline-icon" />
             <Text>
-              {city} · {weather ? weather.temperature + '°C' : '天气暂不可用'}
+              {weather ? weather.city : city} ·{' '}
+              {weather ? weather.temperature + '°C' : '天气暂不可用'}
             </Text>
           </View>
-          <NavLink onClick={() => setSettings(true)}>调整条件</NavLink>
+          <View className="row">
+            <Link onClick={useCurrentLocation}>
+              <Icon name="map-pin" className="inline-icon" />
+              {locating ? '定位中…' : '定位'}
+            </Link>
+            <NavLink onClick={() => setSettings(true)}>调整条件</NavLink>
+          </View>
         </View>
         <Text className="muted">
           {servings} 人份 · 单道 ≤ {minutes} 分钟 ·{' '}
@@ -197,8 +229,10 @@ export function RecommendPage() {
               )
             )
               throw new Error('份数需为 1–20，时间需为 1–300 分钟')
+            clearSavedLocation()
             setCity(v.city)
             Taro.setStorageSync('meiwei-yuni.city', v.city)
+            setWeatherTick((value) => value + 1)
             setServings(Number(v.servings))
             setMinutes(Number(v.minutes))
             setSettings(false)

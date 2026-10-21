@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react'
 import { View, Text, Image, Button } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { usePlanner, useSpace } from '../services/context'
-import { Tag, NavLink } from '../components/ui'
+import { Tag, NavLink, Link, notify } from '../components/ui'
 import { day, selectedIds } from '../domain'
 import type { Weather } from '../domain/recommend'
 import { photoUrl } from '../services/photos'
-import { getWeather } from '../services/weather'
+import { getWeather, getWeatherAt, locate, saveLocation, savedLocation } from '../services/weather'
 import { Icon } from '../components/Icon'
 import type { IconName } from '../components/Icon'
 import { APP_TAGLINE } from '../brand'
@@ -15,6 +15,7 @@ export default function HomePage() {
   const p = usePlanner(),
     s = useSpace(),
     [weather, setWeather] = useState<Weather | null>(null),
+    [locating, setLocating] = useState(false),
     city = String(Taro.getStorageSync('meiwei-yuni.city') || '杭州'),
     today = day(Date.now()),
     active = s.meals.find((m) => ['collecting', 'cooking'].includes(m.status)),
@@ -26,13 +27,29 @@ export default function HomePage() {
       .sort((a, b) => a.expiresOn.localeCompare(b.expiresOn))
   useEffect(() => {
     let current = true
-    void getWeather(city).then((w) => {
+    const saved = savedLocation()
+    void (saved ? getWeatherAt(saved) : getWeather(city)).then((w) => {
       if (current) setWeather(w)
     })
     return () => {
       current = false
     }
   }, [city])
+  async function useCurrentLocation() {
+    if (locating) return
+    setLocating(true)
+    try {
+      const location = await locate(),
+        result = await getWeatherAt(location)
+      saveLocation(location)
+      setWeather(result)
+      if (!result) void notify('天气暂不可用，已保存当前位置')
+    } catch (e) {
+      void notify((e as Error).message)
+    } finally {
+      setLocating(false)
+    }
+  }
   return (
     <View className="page-content">
       <Button className="eyebrow" onClick={() => p.go('space')}>
@@ -45,11 +62,15 @@ export default function HomePage() {
         <View className="icon-text">
           <Icon name="cloud-sun" className="inline-icon" />
           <Text className="muted">
-            {weather ? `${city} · ${weather.temperature}°C` : `${city} · 按季节推荐`}
+            {weather ? `${weather.city} · ${weather.temperature}°C` : `${city} · 按季节推荐`}
           </Text>
         </View>
         <Text className="small-muted">把日子，吃成喜欢的样子</Text>
       </View>
+      <Link onClick={useCurrentLocation}>
+        <Icon name="map-pin" className="inline-icon" />
+        {locating ? '定位中…' : '使用当前位置'}
+      </Link>
       <View className="hero" onClick={() => p.go('recommend')}>
         <Image src={photoUrl('salad')} mode="aspectFill" className="hero-image" />
         <View className="hero-top">

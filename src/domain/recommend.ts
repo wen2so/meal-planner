@@ -6,6 +6,7 @@ export interface Weather {
   code: number
   fetchedAt: number
   latitude?: number
+  longitude?: number
 }
 export interface Recommendation {
   dish: Dish
