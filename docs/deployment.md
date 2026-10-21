@@ -84,3 +84,5 @@ git check-ignore project.config.json
 - 检查胶囊位置、底部安全区、弹窗表单和手机键盘遮挡。
 
 天气请求使用 `https://api.open-meteo.com` 和 `https://geocoding-api.open-meteo.com`。本地开发已在 `project.config.json` 中关闭合法域名校验（`setting.urlCheck` 为 `false`），无需在微信后台配置。真机预览或正式发布时，才需要在微信公众平台后台的「开发设置 → 服务器域名」中把这两个域名加入 request 合法域名。天气不可用时仍按季节、偏好和库存推荐。
+
+首页和推荐页的「使用当前位置」会调用 `wx.getLocation`，使用 `wgs84` 坐标直接请求 Open-Meteo，不再经过城市名解析。坐标只保存在当前设备，不会上传到自建服务；拒绝授权或定位失败时继续使用「调整条件」里的手动城市。`app.json` 已声明 `requiredPrivateInfos: ["getLocation"]` 和 `permission.scope.userLocation`；正式发布前还需要在微信公众平台的《用户隐私保护指引》中声明位置用途，否则真机可能无法调用该接口。

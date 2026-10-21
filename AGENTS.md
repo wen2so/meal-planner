@@ -70,6 +70,7 @@
 - 成员校验、邀请、权限和库存扣减必须在服务端完成；客户端不得直接读写 `DATA_DIR`。
 - `publicSpace` 对普通成员隐藏邀请列表；`receipts`（额度、任务、防重）永远不返回客户端。
 - 图片必须上传到 `spaces/<空间ID>/<内部用户ID>/`，服务端校验路径；不能引用其他空间或他人的文件。
+- 位置只在用户主动点击「使用当前位置」后通过 `wx.getLocation` 获取；坐标保存在本机并直接请求 Open-Meteo，不写入共享空间或服务端。保留 `requiredPrivateInfos` 与隐私指引声明，拒绝授权时必须回退手动城市。
 - 图片存储支持 `STORAGE_DRIVER=local` 和 `STORAGE_DRIVER=oss`；OSS AccessKey、AppSecret、`SESSION_SECRET` 和 AI key 一样只放服务器环境变量，建议使用最小权限 RAM 用户。
 - 视觉模型输出必须清洗：只接受白名单字段，图片地址、身份和 `verified` 由服务端决定，默认 `false`。
 - 识别额度为每位用户每个空间每天 20 次；请求标识要复用成功结果。模型不可用时回退人工录入。
