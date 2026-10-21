@@ -1,20 +1,35 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { View, Text, Button } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { APP_NAME, APP_DESCRIPTION } from '../brand'
 import { usePlanner, useSpace } from '../services/context'
-import { Primary, Link, NavLink, FormSheet, Tag, confirm } from '../components/ui'
+import { Primary, Link, NavLink, FormSheet, Tag, confirm, notify } from '../components/ui'
 import { Icon } from '../components/Icon'
+import { COMMON_ALLERGENS, COMMON_PREFERENCES, splitTags, toggleTag } from '../services/constants'
 
 export default function SpacePage() {
   const p = usePlanner(),
     s = useSpace(),
     me = s.members.find((m) => m.id === p.session.actorId)!
   const [form, setForm] = useState(''),
-    [invite, setInvite] = useState('')
+    [invite, setInvite] = useState(''),
+    [inviting, setInviting] = useState(false),
+    invitingRef = useRef(false),
+    inviteInfo = s.invites.find((i) => i.token === invite),
+    inviteHours = inviteInfo
+      ? Math.max(0, Math.ceil((inviteInfo.expiresAt - Date.now()) / 3600000))
+      : 0
   async function makeInvite() {
-    const token = await p.run('space.invite')
-    if (typeof token === 'string') setInvite(token)
+    if (invitingRef.current) return
+    invitingRef.current = true
+    setInviting(true)
+    try {
+      const token = await p.run('space.invite', {}, '邀请已生成')
+      if (typeof token === 'string') setInvite(token)
+    } finally {
+      invitingRef.current = false
+      setInviting(false)
+    }
   }
   const canManage = me.role !== 'member'
   return (
@@ -33,7 +48,7 @@ export default function SpacePage() {
         {canManage && (
           <Link onClick={makeInvite}>
             <Icon name="user-plus" className="inline-icon" />
-            邀请成员
+            {inviting ? '正在生成…' : '邀请成员'}
           </Link>
         )}
       </View>
@@ -58,7 +73,7 @@ export default function SpacePage() {
         </View>
       ))}
       <Primary onClick={() => setForm('profile')}>编辑我的口味与饮食禁忌</Primary>
-      {me.role !== 'owner' && (
+      {me.role !== 'owner' ? (
         <Link
           onClick={async () => {
             if (
@@ -67,17 +82,19 @@ export default function SpacePage() {
                 `退出「${s.name}」后，需要新的邀请才能再次加入。已记录的历史会保留在空间中。`
               )
             ) {
-              await p.run('member.remove', { id: me.id })
-              p.go('home')
+              await p.run('member.remove', { id: me.id }, '已退出共享空间')
+              p.goTab('home')
             }
           }}
         >
           <Icon name="log-out" className="inline-icon" />
           退出这个共享空间
         </Link>
+      ) : (
+        <Text className="local-note">创建者需要先把创建者身份转让给其他成员，才能退出空间。</Text>
       )}
       <View className="card">
-        <Text className="section-title">共享空间</Text>
+        <Text className="section-title">我的共享空间</Text>
         {p.session.spaces
           .filter((x) => x.members.some((m) => m.id === me.id))
           .map((x) => (
@@ -86,6 +103,7 @@ export default function SpacePage() {
               onClick={async () => {
                 await p.client.switchSpace(x.id)
                 p.refresh()
+                void notify('已切换到「' + x.name + '」')
               }}
             >
               {x.id === s.id && <Icon name="check" className="inline-icon" />}
@@ -113,10 +131,14 @@ export default function SpacePage() {
                   <View className="row">
                     <Link
                       onClick={() =>
-                        p.run('member.update', {
-                          id: m.id,
-                          role: m.role === 'admin' ? 'member' : 'admin',
-                        })
+                        p.run(
+                          'member.update',
+                          {
+                            id: m.id,
+                            role: m.role === 'admin' ? 'member' : 'admin',
+                          },
+                          m.role === 'admin' ? '已取消管理员' : '已设为管理员'
+                        )
                       }
                     >
                       {m.role === 'admin' ? '取消管理员' : '设为管理员'}
@@ -124,7 +146,7 @@ export default function SpacePage() {
                     <Link
                       onClick={async () => {
                         if (await confirm('移除成员', `确认将 ${m.name} 移出空间？`))
-                          await p.run('member.remove', { id: m.id })
+                          await p.run('member.remove', { id: m.id }, '已移除成员')
                       }}
                     >
                       移除
@@ -139,7 +161,7 @@ export default function SpacePage() {
                         `确认把创建者转让给 ${m.name}？你会变为管理员，之后不能再直接移除成员。`
                       )
                     )
-                      await p.run('space.transfer', { id: m.id })
+                      await p.run('space.transfer', { id: m.id }, '已转让创建者')
                   }}
                 >
                   <Icon name="move-right" className="inline-icon" />
@@ -153,12 +175,26 @@ export default function SpacePage() {
         <View className="card pale">
           <Text className="section-title">邀请码已生成</Text>
           <Text className="muted">
-            24 小时有效，只能使用一次。把邀请码发给家人，确认昵称后即可加入。
+            24 小时有效，只能使用一次。
+            {inviteInfo
+              ? inviteHours > 0
+                ? ` 还剩约 ${inviteHours} 小时。`
+                : inviteInfo.expiresAt > Date.now()
+                  ? ' 不到 1 小时。'
+                  : ' 邀请码已经过期，请重新生成。'
+              : ''}
+            把邀请码发给家人，确认昵称后即可加入。
           </Text>
           <Text className="invite-code">
             {s.id}|{invite}
           </Text>
-          <Primary onClick={() => Taro.setClipboardData({ data: s.id + '|' + invite })}>
+          <Primary
+            onClick={() =>
+              Taro.setClipboardData({ data: s.id + '|' + invite }).then(() =>
+                notify('邀请码已复制')
+              )
+            }
+          >
             <Icon name="copy-white" className="button-icon" />
             复制邀请码
           </Primary>
@@ -168,8 +204,10 @@ export default function SpacePage() {
           </Button>
           <Link
             onClick={async () => {
-              await p.run('space.revokeInvites')
-              setInvite('')
+              if (await confirm('撤销邀请', '所有未使用的邀请码会立即失效。')) {
+                await p.run('space.revokeInvites', {}, '已撤销未使用的邀请')
+                setInvite('')
+              }
             }}
           >
             撤销全部未使用邀请
@@ -177,18 +215,31 @@ export default function SpacePage() {
         </View>
       )}
       <View className="card">
-        <Text className="section-title">{APP_NAME}</Text>
+        <Text className="section-title">关于 {APP_NAME}</Text>
         <Text className="muted">{APP_DESCRIPTION}</Text>
+        <Text className="small-muted block spaced-small">
+          天气数据来自 Open-Meteo；推荐仅作参考，特殊饮食请以医生建议为准。
+        </Text>
+        <Link
+          onClick={async () => {
+            if (
+              await confirm(
+                '导出空间数据',
+                '备份会复制到剪贴板，包含当前空间的菜单、库存和用餐记录。请只保存在自己信任的地方。'
+              )
+            ) {
+              await Taro.setClipboardData({
+                data: JSON.stringify({ ...s, invites: [], receipts: {} }),
+              })
+              void notify('空间数据已复制')
+            }
+          }}
+        >
+          <Icon name="copy" className="inline-icon" />
+          导出空间数据备份
+        </Link>
       </View>
       <Text className="local-note">家人加入后，可以一起维护菜单、库存和用餐记录。</Text>
-      <Link
-        onClick={() =>
-          Taro.setClipboardData({ data: JSON.stringify({ ...s, invites: [], receipts: {} }) })
-        }
-      >
-        <Icon name="copy" className="inline-icon" />
-        复制当前空间的数据备份
-      </Link>
       {form === 'rename' && (
         <FormSheet
           title="空间名称"
@@ -196,7 +247,7 @@ export default function SpacePage() {
           submit="保存名称"
           onClose={() => setForm('')}
           onSubmit={async (v) => {
-            await p.run('space.rename', v)
+            await p.run('space.rename', v, '空间名称已更新')
             setForm('')
           }}
         />
@@ -220,14 +271,59 @@ export default function SpacePage() {
               placeholder: '花生、鱼类、乳制品',
             },
           ]}
+          render={(values, setValues) => (
+            <View className="sheet-extra">
+              <Text className="field-label">常见过敏原，点一下加入</Text>
+              <View className="filter-row">
+                {COMMON_ALLERGENS.map((tag) => (
+                  <Button
+                    key={tag}
+                    className={
+                      'filter ' +
+                      (splitTags(values.allergies || '').includes(tag) ? 'selected' : '')
+                    }
+                    onClick={() =>
+                      setValues({ ...values, allergies: toggleTag(values.allergies || '', tag) })
+                    }
+                  >
+                    {tag}
+                  </Button>
+                ))}
+              </View>
+              <Text className="field-label">口味快捷选择</Text>
+              <View className="filter-row">
+                {COMMON_PREFERENCES.map((tag) => (
+                  <Button
+                    key={tag}
+                    className={
+                      'filter ' +
+                      (splitTags(values.preferences || '').includes(tag) ? 'selected' : '')
+                    }
+                    onClick={() =>
+                      setValues({
+                        ...values,
+                        preferences: toggleTag(values.preferences || '', tag),
+                      })
+                    }
+                  >
+                    {tag}
+                  </Button>
+                ))}
+              </View>
+            </View>
+          )}
           submit="保存我的偏好"
           onClose={() => setForm('')}
           onSubmit={async (v) => {
-            await p.run('member.update', {
-              name: v.name,
-              preferences: v.preferences.split(/[,，、]/).filter(Boolean),
-              allergies: v.allergies.split(/[,，、]/).filter(Boolean),
-            })
+            await p.run(
+              'member.update',
+              {
+                name: v.name,
+                preferences: splitTags(v.preferences),
+                allergies: splitTags(v.allergies),
+              },
+              '我的偏好已保存'
+            )
             setForm('')
           }}
         />
@@ -245,6 +341,7 @@ export default function SpacePage() {
             await p.client.create(v.name, v.nickname)
             p.refresh()
             setForm('')
+            void notify('新空间已创建')
           }}
         />
       )}
@@ -265,9 +362,11 @@ export default function SpacePage() {
           onClose={() => setForm('')}
           onSubmit={async (v) => {
             const [id, token] = v.code.split('|')
+            if (!id || !token) throw new Error('邀请码不完整，请粘贴家人分享的完整内容')
             await p.client.join(id, token, v.name)
             p.refresh()
             setForm('')
+            void notify('已加入共享空间')
           }}
         />
       )}

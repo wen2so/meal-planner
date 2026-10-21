@@ -8,40 +8,42 @@ import { conflict } from '../domain'
 import type { Draw } from '../domain'
 import { recommend } from '../domain/recommend'
 import { newId } from '../services/ids'
-import { addDishToMeal } from '../services/actions'
+import { addDishToMeal, collectingMealFor } from '../services/actions'
 
 export function WheelPage() {
   const p = usePlanner(),
     s = useSpace(),
-    [source, setSource] = useState('想吃清单'),
+    [source, setSource] = useState('我的想吃'),
     [weighted, setWeighted] = useState(false),
     [rotation, setRotation] = useState(0),
     [spinning, setSpinning] = useState(false),
     [draw, setDraw] = useState<Draw | null>(null),
     lock = useRef(false),
     timer = useRef<ReturnType<typeof setTimeout>>()
-  const meal = s.meals.find((m) => m.id === p.mealId && m.status === 'collecting'),
-    people = s.members.filter((m) => !meal || meal.diners.includes(m.id))
-  const rec = recommend(s, {
-    diners: people.map((m) => m.id),
-    servings: people.length,
-    maxMinutes: 120,
-    inventoryOnly: false,
-    light: true,
-    excludeRecent: false,
-    now: Date.now(),
-  })
-  const candidates = s.dishes
-    .filter(
+  const targetMeal = collectingMealFor(s, p.session.actorId, p.mealId),
+    scoped = s.members.filter((m) => !targetMeal || targetMeal.diners.includes(m.id)),
+    people = scoped.length ? scoped : s.members
+  const rec = people.length
+    ? recommend(s, {
+        diners: people.map((m) => m.id),
+        servings: people.length,
+        maxMinutes: 120,
+        inventoryOnly: false,
+        light: true,
+        excludeRecent: false,
+        now: Date.now(),
+      })
+    : []
+  const pool = s.dishes.filter(
       (d) =>
         !d.archived &&
         !conflict(d, people) &&
         (source === '全部菜品' ||
-          (source === '想吃清单'
+          (source === '我的想吃'
             ? (s.wishes[p.session.actorId] || []).includes(d.id)
             : rec.some((r) => r.dish.id === d.id)))
-    )
-    .slice(0, 20)
+    ),
+    candidates = pool.slice(0, 20)
   const size = Math.min(300, (Taro.getWindowInfo().windowWidth || 390) - 80),
     center = size / 2,
     radius = center - 10
@@ -95,7 +97,7 @@ export function WheelPage() {
         requestId: newId(),
         candidateIds: candidates.map((d) => d.id),
         weighted,
-        mealId: meal?.id,
+        mealId: targetMeal?.id,
         diners: people.map((m) => m.id),
       })) as Draw
       const i = result.candidateIds.indexOf(result.dishId),
@@ -107,6 +109,11 @@ export function WheelPage() {
         setDraw(result)
         setSpinning(false)
         lock.current = false
+        try {
+          void Promise.resolve(Taro.vibrateShort({ type: 'light' })).catch(() => {})
+        } catch {
+          /* 部分设备不支持震动 */
+        }
       }, 1450)
     } catch {
       setSpinning(false)
@@ -118,7 +125,7 @@ export function WheelPage() {
       <Text className="page-title">今晚的主角，由它决定</Text>
       <Text className="muted">一点点随机，给选择多一点轻松</Text>
       <View className="filter-row">
-        {['想吃清单', '今日推荐', '全部菜品'].map((v) => (
+        {['我的想吃', '今日推荐', '全部菜品'].map((v) => (
           <Button
             key={v}
             disabled={spinning}
@@ -148,6 +155,9 @@ export function WheelPage() {
               }}
             />
           </View>
+          {pool.length > candidates.length && (
+            <Text className="small-muted">候选较多，先展示前 20 道。</Text>
+          )}
           <View className="wheel-shell" style={{ width: size + 12, height: size + 12 }}>
             <View
               className="wheel-disc"
@@ -183,7 +193,8 @@ export function WheelPage() {
               draw
                 ? async () => {
                     try {
-                      await addDishToMeal(p, s, draw.dishId)
+                      const added = await addDishToMeal(p, s, draw.dishId)
+                      void notify(added.created ? '已发起一餐' : '已加入今晚菜单')
                     } catch (e) {
                       void notify((e as Error).message)
                     }
@@ -192,7 +203,13 @@ export function WheelPage() {
             }
           >
             <Icon name={draw ? 'plus-white' : 'sparkles-white'} className="button-icon" />
-            {spinning ? '转盘选择中…' : draw ? '加入今晚菜单' : '开始抽一道菜'}
+            {spinning
+              ? '转盘选择中…'
+              : draw
+                ? targetMeal
+                  ? '加入今晚菜单'
+                  : '发起一餐并加入'
+                : '开始抽一道菜'}
           </Primary>
           {draw && (
             <Button className="link-button center" onClick={spin}>
@@ -203,9 +220,10 @@ export function WheelPage() {
         </View>
       ) : (
         <Empty
+          icon="wheel"
           title="还没有符合条件的候选菜"
           description="先去菜单点亮几颗爱心；当餐禁忌会优先过滤。"
-          action={{ label: '去共享菜单', onClick: () => p.go('menu') }}
+          action={{ label: '去共享菜单', onClick: () => p.goTab('menu') }}
         />
       )}
     </View>

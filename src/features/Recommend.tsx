@@ -8,6 +8,7 @@ import { day } from '../domain'
 import { Primary, Link, NavLink, Tag, Empty, FormSheet, notify } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { photoUrl } from '../services/photos'
+import { friendlyDate, mealSlot } from '../services/format'
 import {
   clearSavedLocation,
   getWeather,
@@ -30,6 +31,8 @@ export function RecommendPage() {
     [weather, setWeather] = useState<Weather | null>(null),
     [locating, setLocating] = useState(false),
     [weatherTick, setWeatherTick] = useState(0),
+    [excludeIds, setExcludeIds] = useState<string[]>([]),
+    [target, setTarget] = useState(''),
     [city, setCity] = useState<string>(() =>
       String(Taro.getStorageSync('meiwei-yuni.city') || '杭州')
     )
@@ -43,6 +46,22 @@ export function RecommendPage() {
       current = false
     }
   }, [city, weatherTick])
+  useEffect(() => {
+    if (
+      target &&
+      target !== 'new' &&
+      !s.meals.some((m) => m.id === target && m.status === 'collecting')
+    )
+      setTarget('')
+  }, [target, s.meals])
+  useEffect(() => {
+    if (!diners.some((id) => !s.members.some((m) => m.id === id))) return
+    const next = diners.filter((id) => s.members.some((m) => m.id === id)),
+      safe = next.length ? next : s.members.slice(0, 1).map((m) => m.id)
+    setDiners(safe)
+    setServings(safe.length)
+    setExcludeIds([])
+  }, [diners, s.members])
   async function useCurrentLocation() {
     if (locating) return
     setLocating(true)
@@ -58,8 +77,20 @@ export function RecommendPage() {
       setLocating(false)
     }
   }
-  const rows = recommend(s, {
-      diners,
+  const activeMeals = s.meals.filter((m) => m.status === 'collecting'),
+    defaultTarget = activeMeals.find((m) => m.diners.includes(p.session.actorId))?.id || 'new',
+    targetId = target || defaultTarget,
+    targetMeal = activeMeals.find((m) => m.id === targetId),
+    targetIsNew = !targetMeal,
+    targetAllowsActor = !targetMeal || targetMeal.diners.includes(p.session.actorId),
+    validDiners = diners.filter((id) => s.members.some((m) => m.id === id)),
+    effectiveDiners = validDiners.length ? validDiners : s.members.slice(0, 1).map((m) => m.id),
+    dinerList = s.members.filter((m) => effectiveDiners.includes(m.id)),
+    hasBans = dinerList.some(
+      (m) => m.allergies.length > 0 || m.preferences.some((x) => /^不吃.+/.test(x))
+    ),
+    options = {
+      diners: effectiveDiners,
       servings,
       maxMinutes: minutes,
       inventoryOnly,
@@ -67,13 +98,76 @@ export function RecommendPage() {
       excludeRecent,
       now: Date.now(),
       weather: weather || undefined,
-    }),
+      excludeIds,
+    },
+    rows = recommend(s, options),
     missing = shortages(
       s,
       rows.map((r) => r.dish),
-      servings,
+      targetMeal?.servings || servings,
       Date.now()
     )
+  function toggleDiner(id: string) {
+    const ids = effectiveDiners.includes(id)
+      ? effectiveDiners.filter((x) => x !== id)
+      : [...effectiveDiners, id]
+    if (!ids.length) {
+      void notify('至少保留一位就餐成员')
+      return
+    }
+    setDiners(ids)
+    setServings(ids.length)
+    setExcludeIds([])
+  }
+  function refreshBatch() {
+    const current = rows.map((r) => r.dish.id),
+      next = recommend(s, { ...options, excludeIds: [...excludeIds, ...current] })
+    if (!next.length) {
+      if (excludeIds.length) {
+        setExcludeIds([])
+        void notify('已经看完全部搭配，从头再来')
+      } else void notify('暂时没有更多可替换的菜了')
+      return
+    }
+    setExcludeIds([...excludeIds, ...current])
+  }
+  function swapDish(id: string) {
+    const nextExclude = [...excludeIds, id],
+      next = recommend(s, { ...options, excludeIds: nextExclude })
+    if (!next.length) {
+      void notify('暂时没有更多可替换的菜了')
+      return
+    }
+    setExcludeIds(nextExclude)
+  }
+  async function addToMeal() {
+    const dishIds = rows.map((r) => r.dish.id)
+    if (targetMeal) {
+      if (!targetMeal.diners.includes(p.session.actorId)) {
+        void notify('你不在这一餐的就餐成员里，请选择“新的一餐”')
+        return
+      }
+      await p.run(
+        'meal.chooseMany',
+        { mealId: targetMeal.id, dishIds },
+        `已加入「${targetMeal.name}」`
+      )
+      p.go('meal', targetMeal.id)
+      return
+    }
+    const id = await p.run(
+      'meal.create',
+      {
+        name: mealSlot(),
+        date: day(Date.now()),
+        diners: effectiveDiners,
+        servings,
+        dishIds,
+      },
+      '已发起新的一餐'
+    )
+    p.go('meal', String(id))
+  }
   return (
     <View className="page-content">
       <Tag icon="sparkles">为你搭配</Tag>
@@ -83,23 +177,15 @@ export function RecommendPage() {
         {s.members.map((m) => (
           <Button
             key={m.id}
-            className={'filter ' + (diners.includes(m.id) ? 'selected' : '')}
-            onClick={() => {
-              const ids = diners.includes(m.id)
-                ? diners.filter((id) => id !== m.id)
-                : [...diners, m.id]
-              if (ids.length) {
-                setDiners(ids)
-                setServings(ids.length)
-              }
-            }}
+            className={'filter ' + (effectiveDiners.includes(m.id) ? 'selected' : '')}
+            onClick={() => toggleDiner(m.id)}
           >
             {m.name}
           </Button>
         ))}
       </View>
       <View className="card pale">
-        <View className="row between">
+        <View className="row between weather-row">
           <View className="icon-text">
             <Icon name="cloud-sun" className="inline-icon" />
             <Text>
@@ -117,7 +203,7 @@ export function RecommendPage() {
         </View>
         <Text className="muted">
           {servings} 人份 · 单道 ≤ {minutes} 分钟 ·{' '}
-          {weather ? '天气参考（2小时缓存）' : '继续按季节、偏好和库存推荐'}
+          {hasBans ? '已避开家人的明确禁忌' : '按口味、季节和库存搭配'}
         </Text>
       </View>
       <View className="option-grid">
@@ -136,26 +222,90 @@ export function RecommendPage() {
           </View>
         ))}
       </View>
+      {activeMeals.length > 0 && (
+        <View className="card pale">
+          <Text className="item-title">加入哪一餐？</Text>
+          <Text className="muted spaced-small">已有进行中的餐次，可以直接把你的搭配加进去。</Text>
+          <View className="filter-row">
+            {activeMeals.map((m) => (
+              <Button
+                key={m.id}
+                className={'filter ' + (targetId === m.id ? 'selected' : '')}
+                onClick={() => setTarget(m.id)}
+              >
+                {friendlyDate(m.date)} {m.name}
+              </Button>
+            ))}
+            <Button
+              className={'filter ' + (targetIsNew ? 'selected' : '')}
+              onClick={() => setTarget('new')}
+            >
+              新的一餐
+            </Button>
+          </View>
+          {!targetAllowsActor && (
+            <Text className="warning-text">你不在这一餐的就餐成员里，请选择“新的一餐”。</Text>
+          )}
+          {targetMeal &&
+            targetAllowsActor &&
+            targetMeal.diners.slice().sort().join(',') !==
+              effectiveDiners.slice().sort().join(',') && (
+              <Text className="warning-text">
+                这一餐的就餐成员与当前筛选不同，加入时仍会按这餐的禁忌检查。
+              </Text>
+            )}
+        </View>
+      )}
+      <View className="row between">
+        <Text className="section-title">这一餐的搭配</Text>
+        <View className="row">
+          {excludeIds.length > 0 && (
+            <Button className="link-button" onClick={() => setExcludeIds([])}>
+              恢复推荐
+            </Button>
+          )}
+          <Button className="link-button" onClick={refreshBatch}>
+            <Icon name="refresh-cw" className="inline-icon" />
+            换一批
+          </Button>
+        </View>
+      </View>
       {rows.length ? (
         rows.map((r) => (
-          <View
-            className="card meal-dish row"
-            key={r.dish.id}
-            onClick={() => p.go('detail', r.dish.id)}
-          >
-            <Image src={photoUrl(r.dish.photo)} mode="aspectFill" className="meal-thumb" />
-            <View className="meal-dish-copy">
+          <View className="card meal-dish row" key={r.dish.id}>
+            <View className="meal-thumb-wrap">
+              <Image
+                src={photoUrl(r.dish.photo)}
+                mode="aspectFill"
+                className="meal-thumb"
+                onClick={() => p.go('detail', r.dish.id)}
+              />
+              {!r.dish.photo && <Text className="meal-thumb-note">示意图</Text>}
+            </View>
+            <View className="meal-dish-copy" onClick={() => p.go('detail', r.dish.id)}>
               <Text className="item-title">{r.dish.name}</Text>
               <Text className="muted">{r.reasons.slice(0, 2).join(' · ')}</Text>
               <Tag warm={r.reasons.some((x) => x.includes('临期'))}>{r.dish.category}</Tag>
             </View>
+            <Button className="link-button" onClick={() => swapDish(r.dish.id)}>
+              换一道
+            </Button>
           </View>
         ))
       ) : (
         <Empty
-          title="没有满足条件的菜品"
-          description="保持禁忌约束，试试放宽库存或时间条件，或先补充已核对的配方。"
-          action={{ label: '去共享菜单', onClick: () => p.go('menu') }}
+          icon={excludeIds.length ? 'refresh-cw' : 'sparkles'}
+          title={excludeIds.length ? '这一轮都换完了' : '没有满足条件的菜品'}
+          description={
+            excludeIds.length
+              ? '恢复推荐，或者放宽库存、时间条件再试试。'
+              : '保持禁忌约束，试试放宽库存或时间条件，或先补充已核对的配方。'
+          }
+          action={
+            excludeIds.length
+              ? { label: '恢复推荐', onClick: () => setExcludeIds([]) }
+              : { label: '去共享菜单', onClick: () => p.goTab('menu') }
+          }
         />
       )}
       {rows.length > 0 && (
@@ -168,25 +318,16 @@ export function RecommendPage() {
             </Text>
           </View>
           <Text className="local-note">
-            规则推荐，可解释且不依赖大模型。按顺序制作约{' '}
-            {rows.reduce((n, r) => n + r.dish.minutes, 0)}{' '}
-            分钟；实际可用时间取决于并行操作。饮食标签不代表医疗建议。天气数据：Open-Meteo。
+            这几道菜依次做大约需要 {rows.reduce((n, r) => n + r.dish.minutes, 0)}{' '}
+            分钟；同时开火可以更快。饮食标签仅作参考，特殊饮食请以医生建议为准。
           </Text>
-          <Primary
-            disabled={p.busy}
-            onClick={async () => {
-              const id = await p.run('meal.create', {
-                name: '晚餐',
-                date: day(Date.now()),
-                diners,
-                servings,
-                dishIds: rows.map((r) => r.dish.id),
-              })
-              p.go('meal', String(id))
-            }}
-          >
+          <Primary disabled={p.busy || !targetAllowsActor} onClick={() => void addToMeal()}>
             <Icon name="utensils-white" className="button-icon" />
-            用这份搭配发起晚餐
+            {targetMeal
+              ? `加入「${targetMeal.name}」`
+              : activeMeals.length
+                ? `另发起一餐（${mealSlot()}）`
+                : `用这份搭配发起${mealSlot()}`}
           </Primary>
         </View>
       )}
@@ -199,6 +340,7 @@ export function RecommendPage() {
               label: '城市名称，如杭州、厦门或伦敦',
               value: city,
               required: true,
+              validate: (v) => (v.trim().length <= 30 ? undefined : '城市名称不能超过 30 字'),
             },
             {
               key: 'servings',
@@ -206,6 +348,8 @@ export function RecommendPage() {
               value: String(servings),
               type: 'digit',
               required: true,
+              validate: (v) => (Number(v) > 0 && Number(v) <= 20 ? undefined : '份数需为 1–20'),
+              help: '默认与就餐人数一致，可以改成含留饭的份数。',
             },
             {
               key: 'minutes',
@@ -213,29 +357,22 @@ export function RecommendPage() {
               value: String(minutes),
               type: 'number',
               required: true,
+              validate: (v) =>
+                Number(v) > 0 && Number(v) <= 300 ? undefined : '时间需为 1–300 分钟',
             },
           ]}
           submit="更新推荐"
           onClose={() => setSettings(false)}
           onSubmit={(v) => {
-            if (!v.city.trim() || v.city.length > 30)
-              throw new Error('请填写不超过 30 字的城市名称')
-            if (
-              !(
-                Number(v.servings) > 0 &&
-                Number(v.servings) <= 20 &&
-                Number(v.minutes) > 0 &&
-                Number(v.minutes) <= 300
-              )
-            )
-              throw new Error('份数需为 1–20，时间需为 1–300 分钟')
             clearSavedLocation()
-            setCity(v.city)
-            Taro.setStorageSync('meiwei-yuni.city', v.city)
+            setCity(v.city.trim())
+            Taro.setStorageSync('meiwei-yuni.city', v.city.trim())
             setWeatherTick((value) => value + 1)
             setServings(Number(v.servings))
             setMinutes(Number(v.minutes))
+            setExcludeIds([])
             setSettings(false)
+            void notify('搭配条件已更新')
           }}
         />
       )}
