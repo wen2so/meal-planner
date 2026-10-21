@@ -244,7 +244,7 @@ test('vision is optional: missing configuration returns a clear code without lea
     () => model('成品照片', 'spaces/s/u/a.jpg'),
     (error: Error & { code: string }) => {
       assert.equal(error.code, 'AI_NOT_CONFIGURED')
-      assert.match(error.message, /AI_API_KEY/)
+      assert.match(error.message, /图片识别暂不可用/)
       return true
     }
   )

@@ -7,7 +7,7 @@ import { Icon } from '../components/Icon'
 import { conflict } from '../domain'
 import type { Draw } from '../domain'
 import { recommend } from '../domain/recommend'
-import { localId } from '../services/local'
+import { newId } from '../services/ids'
 import { addDishToMeal } from '../services/actions'
 
 export function WheelPage() {
@@ -92,7 +92,7 @@ export function WheelPage() {
     setDraw(null)
     try {
       const result = (await p.run('draw.create', {
-        requestId: localId(),
+        requestId: newId(),
         candidateIds: candidates.map((d) => d.id),
         weighted,
         mealId: meal?.id,

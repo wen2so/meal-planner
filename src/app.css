@@ -37,13 +37,6 @@ button::after {
   font-size: 21px;
   font-weight: 600;
 }
-.mode-label {
-  font-size: 10px;
-  border: 1px solid #d9e2cf;
-  border-radius: 12px;
-  padding: 4px 9px;
-  color: #7f9470;
-}
 .page-content {
   padding: 12px 22px 24px;
 }
@@ -922,14 +915,6 @@ button::after {
   flex-shrink: 0;
   color: #263e32;
   white-space: nowrap;
-}
-.mode-label {
-  white-space: nowrap;
-  flex-shrink: 0;
-  font-size: 9px;
-  max-width: 104px;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .eyebrow {
   width: auto;

@@ -5,7 +5,7 @@ import { Primary, Link, NavLink, Empty, FormSheet } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { day } from '../domain'
 import type { Batch } from '../domain'
-import { localId } from '../services/local'
+import { newId } from '../services/ids'
 import { requirements, shortages } from '../domain/recommend'
 import { selectedIds } from '../domain'
 
@@ -19,7 +19,7 @@ export function ShoppingPage() {
     [amounts, setAmounts] = useState<Record<string, number>>({}),
     [details, setDetails] = useState<Record<string, { place: string; expiresOn: string }>>({}),
     [edit, setEdit] = useState<{ name: string; qty: number; unit: string } | null>(null),
-    [nonce, setNonce] = useState(localId)
+    [nonce, setNonce] = useState(newId)
   if (!m)
     return (
       <Empty
@@ -49,7 +49,7 @@ export function ShoppingPage() {
             <Button
               className={'check-square ' + (selected.includes(key(i)) ? 'checked' : '')}
               onClick={() => {
-                setNonce(localId())
+                setNonce(newId())
                 setSelected(
                   selected.includes(key(i))
                     ? selected.filter((v) => v !== key(i))
@@ -152,7 +152,7 @@ export function ShoppingPage() {
               ...details,
               [key(edit)]: { place: v.place, expiresOn: v.expiresOn },
             })
-            setNonce(localId())
+            setNonce(newId())
             setEdit(null)
           }}
         />

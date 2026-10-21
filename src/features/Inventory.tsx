@@ -6,7 +6,7 @@ import { Icon } from '../components/Icon'
 import type { IconName } from '../components/Icon'
 import { day } from '../domain'
 import type { Batch } from '../domain'
-import { localId } from '../services/local'
+import { newId } from '../services/ids'
 import { requirements, shortages } from '../domain/recommend'
 import { selectedIds } from '../domain'
 
@@ -41,7 +41,7 @@ export function InventoryPage() {
     [filter, setFilter] = useState('全部'),
     [adding, setAdding] = useState(false),
     [editing, setEditing] = useState<Batch | null>(null),
-    [nonce, setNonce] = useState(localId),
+    [nonce, setNonce] = useState(newId),
     [ledger, setLedger] = useState(false)
   const all = s.batches.filter((b) => b.qty > 0),
     today = day(Date.now()),
@@ -64,7 +64,7 @@ export function InventoryPage() {
         <Button
           className="square-add"
           onClick={() => {
-            setNonce(localId())
+            setNonce(newId())
             setAdding(true)
           }}
         >
@@ -100,7 +100,7 @@ export function InventoryPage() {
             className="card stock-row row between"
             key={b.id}
             onClick={() => {
-              setNonce(localId())
+              setNonce(newId())
               setEditing(b)
             }}
           >
@@ -145,7 +145,7 @@ export function InventoryPage() {
               </View>
             ))
           ) : (
-            <Text className="muted">还没有库存变动；初始记录为本地体验的示例库存。</Text>
+            <Text className="muted">还没有库存变动记录。</Text>
           )}
         </View>
       )}

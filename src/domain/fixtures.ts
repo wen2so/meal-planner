@@ -1,5 +1,5 @@
 import type { Dish } from './index'
-/** Only the explicitly labelled local experience is populated with sample recipes. */
+/** 示例菜品用于拍照识别示例与首页示意图。 */
 export function sampleDishes(): Dish[] {
   return [
     {
@@ -18,7 +18,7 @@ export function sampleDishes(): Dish[] {
       tags: ['高蛋白', '少油'],
       allergens: ['鱼类'],
       verified: true,
-      creatorId: 'local-yuan',
+      creatorId: 'sample-yuan',
       revision: 1,
     },
     {
@@ -37,7 +37,7 @@ export function sampleDishes(): Dish[] {
       tags: ['蔬菜优先', '快手菜'],
       allergens: [],
       verified: true,
-      creatorId: 'local-me',
+      creatorId: 'sample-me',
       revision: 1,
     },
     {
@@ -55,7 +55,7 @@ export function sampleDishes(): Dish[] {
       tags: ['应季', '少油'],
       allergens: ['乳制品'],
       verified: true,
-      creatorId: 'local-mom',
+      creatorId: 'sample-mom',
       revision: 1,
     },
     {
@@ -74,7 +74,7 @@ export function sampleDishes(): Dish[] {
       tags: ['快手菜', '蔬菜优先'],
       allergens: [],
       verified: false,
-      creatorId: 'local-me',
+      creatorId: 'sample-me',
       revision: 1,
     },
   ]

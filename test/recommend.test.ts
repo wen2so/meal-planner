@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { recommend, shortages } from '../src/domain/recommend.ts'
-import { seedSession } from '../src/services/local.ts'
+import { sampleSpace } from './fixture.ts'
 const options = {
-  diners: ['local-me', 'local-yuan', 'local-mom'],
+  diners: ['sample-me', 'sample-yuan', 'sample-mom'],
   servings: 3,
   maxMinutes: 35,
   inventoryOnly: false,
@@ -12,7 +12,7 @@ const options = {
   now: 1792483200000,
 }
 test('recommendations enforce every diner allergy and exclude unverified recipes', () => {
-  const s = seedSession().spaces[0]
+  const s = sampleSpace()
   s.members[1].allergies = ['鱼类']
   const rows = recommend(s, options)
   assert.ok(rows.length > 0)
@@ -22,7 +22,7 @@ test('recommendations enforce every diner allergy and exclude unverified recipes
   assert.equal(recommend(s, { ...options, inventoryOnly: true }).length, 0)
 })
 test('requirements combine duplicate ingredients and ignore expired batches', () => {
-  const s = seedSession().spaces[0]
+  const s = sampleSpace()
   s.batches = [
     {
       id: 'b',
@@ -43,7 +43,7 @@ test('requirements combine duplicate ingredients and ignore expired batches', ()
   )
 })
 test('explicit dislikes are hard constraints even without an allergy setting', () => {
-  const s = seedSession().spaces[0]
+  const s = sampleSpace()
   s.dishes[0].ingredients.push({ name: '香菜', qty: 5, unit: 'g' })
   assert.ok(!recommend(s, options).some((r) => r.dish.id === 'fish'))
 })

@@ -108,7 +108,7 @@ exports.makeVision = function makeVision(storage, env = process.env, fetcher = f
     requireThat(KINDS.includes(kind), '识别类型不受支持')
     requireThat(
       env.AI_API_KEY && env.AI_MODEL && env.AI_BASE_URL,
-      '服务端尚未配置 AI_API_KEY、AI_MODEL 和 AI_BASE_URL',
+      '图片识别暂不可用，请手动录入',
       'AI_NOT_CONFIGURED'
     )
     const base = new URL(env.AI_BASE_URL)

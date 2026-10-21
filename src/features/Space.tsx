@@ -3,26 +3,20 @@ import { View, Text, Button } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { APP_NAME, APP_DESCRIPTION } from '../brand'
 import { usePlanner, useSpace } from '../services/context'
-import { Primary, Link, NavLink, FormSheet, Tag, confirm, notify } from '../components/ui'
+import { Primary, Link, NavLink, FormSheet, Tag, confirm } from '../components/ui'
 import { Icon } from '../components/Icon'
-import { importLocalIntoRemote, localSnapshotForImport } from '../services/importLocal'
 
 export default function SpacePage() {
   const p = usePlanner(),
     s = useSpace(),
     me = s.members.find((m) => m.id === p.session.actorId)!
   const [form, setForm] = useState(''),
-    [invite, setInvite] = useState(''),
-    [importing, setImporting] = useState(false)
+    [invite, setInvite] = useState('')
   async function makeInvite() {
     const token = await p.run('space.invite')
     if (typeof token === 'string') setInvite(token)
   }
-  const canManage = me.role !== 'member',
-    local = p.client.mode === 'remote' ? localSnapshotForImport() : null,
-    localSpace = local?.spaces.find((x) => x.id === local?.activeSpaceId) || local?.spaces[0],
-    localDishes = (localSpace?.dishes || []).filter((d) => !d.archived).length,
-    localBatches = (localSpace?.batches || []).filter((b) => b.qty > 0).length
+  const canManage = me.role !== 'member'
   return (
     <View className="page-content">
       <Text className="page-title">我们的餐桌</Text>
@@ -61,27 +55,10 @@ export default function SpacePage() {
               )}
             </View>
           </View>
-          {p.client.mode === 'local' && (
-            <Button
-              className="icon-button"
-              onClick={() => {
-                p.client.switchActor(m.id)
-                p.refresh()
-                void notify('本地体验：已切换为' + m.name)
-              }}
-            >
-              切换
-            </Button>
-          )}
         </View>
       ))}
-      <Text className="local-note">
-        {p.client.mode === 'local'
-          ? '可切换当前设备中的成员，体验各自的点菜和管理权限。'
-          : '自建服务模式由当前微信身份识别成员，不能切换为其他成员。'}
-      </Text>
       <Primary onClick={() => setForm('profile')}>编辑我的口味与饮食禁忌</Primary>
-      {p.client.mode === 'remote' && me.role !== 'owner' && (
+      {me.role !== 'owner' && (
         <Link
           onClick={async () => {
             if (
@@ -124,36 +101,6 @@ export default function SpacePage() {
           使用邀请码加入
         </Link>
       </View>
-      {p.client.mode === 'remote' && localSpace && (localDishes > 0 || localBatches > 0) && (
-        <View className="card pale">
-          <Text className="section-title">把本地体验带过来</Text>
-          <Text className="muted">
-            当前设备还保存着 {localDishes} 道菜、{localBatches} 项库存。可一次性复制到当前共享空间；
-            同名菜品和同批次库存会跳过，不会覆盖服务端已有数据。
-          </Text>
-          <Primary
-            disabled={importing}
-            onClick={async () => {
-              if (!(await confirm('导入本地数据', '将本地菜品和库存复制到当前共享空间。'))) return
-              setImporting(true)
-              try {
-                const result = await importLocalIntoRemote(p)
-                void notify(
-                  `已导入 ${result.importedDishes} 道菜、${result.importedBatches} 项库存` +
-                    (result.failed ? `，${result.failed} 项失败` : '')
-                )
-              } catch (e) {
-                void notify((e as Error).message)
-              } finally {
-                setImporting(false)
-              }
-            }}
-          >
-            <Icon name="copy-white" className="button-icon" />
-            {importing ? '正在导入…' : '导入本地菜品与库存'}
-          </Primary>
-        </View>
-      )}
       {me.role === 'owner' && (
         <View className="card">
           <Text className="section-title">成员权限管理</Text>
@@ -206,9 +153,7 @@ export default function SpacePage() {
         <View className="card pale">
           <Text className="section-title">邀请码已生成</Text>
           <Text className="muted">
-            {p.client.mode === 'local'
-              ? '24 小时有效，只能使用一次；本地体验仅适用于当前设备已有的空间。'
-              : '24 小时有效，只能使用一次。通过微信分享邀请，对方确认昵称后即可加入。'}
+            24 小时有效，只能使用一次。把邀请码发给家人，确认昵称后即可加入。
           </Text>
           <Text className="invite-code">
             {s.id}|{invite}
@@ -217,12 +162,10 @@ export default function SpacePage() {
             <Icon name="copy-white" className="button-icon" />
             复制邀请码
           </Primary>
-          {p.client.mode === 'remote' && (
-            <Button className="primary share-button" openType="share">
-              <Icon name="share-2" className="button-icon" />
-              通过微信分享邀请
-            </Button>
-          )}
+          <Button className="primary share-button" openType="share">
+            <Icon name="share-2" className="button-icon" />
+            通过微信分享邀请
+          </Button>
           <Link
             onClick={async () => {
               await p.run('space.revokeInvites')
@@ -237,11 +180,7 @@ export default function SpacePage() {
         <Text className="section-title">{APP_NAME}</Text>
         <Text className="muted">{APP_DESCRIPTION}</Text>
       </View>
-      <Text className="local-note">
-        {p.client.mode === 'local'
-          ? '当前数据仅保存在此设备；配置自建服务地址后可跨设备共享同步。'
-          : '自建服务模式：共享空间按成员权限同步，数据保存在你的云服务器。'}
-      </Text>
+      <Text className="local-note">家人加入后，可以一起维护菜单、库存和用餐记录。</Text>
       <Link
         onClick={() =>
           Taro.setClipboardData({ data: JSON.stringify({ ...s, invites: [], receipts: {} }) })
@@ -312,11 +251,7 @@ export default function SpacePage() {
       {form === 'join' && (
         <FormSheet
           title="使用邀请码加入"
-          description={
-            p.client.mode === 'local'
-              ? '本地体验只能加入当前设备上已有的空间；跨设备加入请先配置自建服务地址。'
-              : '输入家人分享的完整邀请码，确认昵称后加入。'
-          }
+          description="输入家人分享的完整邀请码，确认昵称后加入。"
           fields={[
             {
               key: 'code',

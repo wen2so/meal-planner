@@ -1,8 +1,8 @@
 import Taro from '@tarojs/taro'
 import { copy, createSpace } from '../domain'
 import type { Space, Outcome } from '../domain'
-import type { Session } from './local'
-import { localId } from './local'
+import type { Session } from './session'
+import { newId } from './ids'
 import type { PlannerClient } from './client'
 import type { RecognitionDraft } from './context'
 import { setRemotePhotoUrls } from './photos'
@@ -40,7 +40,6 @@ function readBase64(filePath: string): Promise<string> {
  * 客户端不能直接访问服务器数据目录，也不信任本地声明的成员身份。
  */
 export class RemoteClient implements PlannerClient {
-  readonly mode = 'remote' as const
   private apiBase: string
   private token = ''
   private session!: Session
@@ -48,7 +47,7 @@ export class RemoteClient implements PlannerClient {
   private uploaded = new Map<string, string>()
   constructor(apiBase: string) {
     const base = String(apiBase || '').replace(/\/$/, '')
-    if (!/^https?:\/\/[^\s]+$/i.test(base)) throw new Error('服务地址必须是 http(s) URL')
+    if (!/^https?:\/\/[^\s]+$/i.test(base)) throw new Error('服务暂时不可用，请稍后重试')
     this.apiBase = base
   }
   private async send(
@@ -66,7 +65,7 @@ export class RemoteClient implements PlannerClient {
       header,
       timeout: 25000,
     }).catch(() => {
-      throw new Error('服务连接失败，请检查网络、服务地址与 HTTPS 配置')
+      throw new Error('网络连接失败，请稍后重试')
     })
     return { statusCode: response.statusCode, data: response.data as Response<unknown> }
   }
@@ -109,7 +108,7 @@ export class RemoteClient implements PlannerClient {
     await this.read()
   }
   snapshot() {
-    if (!this.session) throw new Error('共享数据尚未加载')
+    if (!this.session) throw new Error('数据加载中，请稍候')
     return copy(this.session)
   }
   read(): Promise<Session> {
@@ -126,7 +125,7 @@ export class RemoteClient implements PlannerClient {
       })
     // 切换空间时若旧请求晚到，不覆盖用户已经选择的空间。
     if (requested && this.session.activeSpaceId !== requested) return this.snapshot()
-    if (!r.space || !r.actorId || !r.spaces?.length) throw new Error('服务端没有返回可用的共享空间')
+    if (!r.space || !r.actorId || !r.spaces?.length) throw new Error('数据加载失败，请稍后重试')
     const incoming = r.space,
       cached = this.session?.spaces.find((s) => s.id === incoming.id),
       space = cached && cached.revision > incoming.revision ? cached : incoming
@@ -192,9 +191,6 @@ export class RemoteClient implements PlannerClient {
     const result = await this.call<Response<unknown>>('/api/space/get', { spaceId: id })
     this.replace(result.space!, true)
   }
-  switchActor() {
-    throw new Error('自建服务模式由微信身份识别，无法切换为其他成员')
-  }
   async join(spaceId: string, token: string, name: string) {
     const result = await this.call<Response<unknown>>('/api/execute', {
       spaceId,
@@ -212,7 +208,7 @@ export class RemoteClient implements PlannerClient {
         photo: fileId,
         requestId,
       })
-    if (!result.draft) throw new Error('识别没有返回可用结果')
+    if (!result.draft) throw new Error('识别结果为空，请手动录入')
     return result.draft
   }
 }

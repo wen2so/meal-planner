@@ -1,4 +1,4 @@
-/** Deterministic business rules for the local mini-program. */
+/** Deterministic business rules for the mini-program. */
 import { applyInventory } from './inventory.ts'
 export type Role = 'owner' | 'admin' | 'member'
 export interface Member {

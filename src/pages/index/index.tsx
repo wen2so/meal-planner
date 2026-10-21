@@ -5,10 +5,9 @@ import { APP_NAME, APP_TAGLINE } from '../../brand'
 import { RecoveryBoundary, RecoveryPanel } from '../../components/Recovery'
 import { Icon } from '../../components/Icon'
 import type { IconName } from '../../components/Icon'
-import { LocalClient, STORAGE_KEY } from '../../services/local'
-import type { Session } from '../../services/local'
-import type { PlannerClient } from '../../services/client'
 import { RemoteClient } from '../../services/remote'
+import type { Session } from '../../services/session'
+import type { PlannerClient } from '../../services/client'
 import { Planner } from '../../services/context'
 import type { Screen, RecognitionDraft } from '../../services/context'
 import { notify, FormSheet } from '../../components/ui'
@@ -64,25 +63,9 @@ const pages = {
   complete: CompletePage,
   history: HistoryPage,
 }
-function localClient() {
-  return new LocalClient({
-    get: (k) => {
-      const value = Taro.getStorageSync(k)
-      if (
-        (k === STORAGE_KEY || k === 'shike.session.v1') &&
-        !value &&
-        Taro.getStorageInfoSync().keys.includes(k)
-      )
-        throw new Error('本地数据无法读取，原数据已保留，请先备份')
-      return value
-    },
-    set: (k, v) => Taro.setStorageSync(k, v),
-  })
-}
 function bootClient(): { client: PlannerClient; error: null } | { client: null; error: Error } {
   try {
-    const remote = APP_API_BASE && process.env.TARO_ENV === 'weapp'
-    return { client: remote ? new RemoteClient(APP_API_BASE) : localClient(), error: null }
+    return { client: new RemoteClient(APP_API_BASE), error: null }
   } catch (error) {
     return { client: null, error: error as Error }
   }
@@ -98,9 +81,7 @@ export default function Index() {
   )
 }
 function PlannerPage({ client }: { client: PlannerClient }) {
-  const [session, setSession] = useState<Session | null>(() =>
-      client.mode === 'local' ? client.snapshot() : null
-    ),
+  const [session, setSession] = useState<Session | null>(null),
     [screen, setScreen] = useState<Screen>('home'),
     [dishId, setDishId] = useState(''),
     [mealId, setMealId] = useState(''),
@@ -164,7 +145,7 @@ function PlannerPage({ client }: { client: PlannerClient }) {
     }
     pull.current()
     const timer = setInterval(() => {
-      if (client.mode === 'remote' && visible.current) pull.current()
+      if (visible.current) pull.current()
     }, 12000)
     return () => {
       alive.current = false
@@ -197,7 +178,7 @@ function PlannerPage({ client }: { client: PlannerClient }) {
   }, [client, session, shareSpaceId])
   useDidShow(() => {
     visible.current = true
-    if (client.mode === 'remote') pull.current()
+    pull.current()
   })
   useDidHide(() => {
     visible.current = false
@@ -260,26 +241,15 @@ function PlannerPage({ client }: { client: PlannerClient }) {
             {screen === 'home' ? <Icon name="leaf" /> : <Icon name="chevron-left" />}
             <Text className="brand-text">{titles[screen]}</Text>
           </Button>
-          <Text className="mode-label">
-            {client.mode === 'local'
-              ? '本地体验 · 自动保存'
-              : startupError
-                ? '服务连接暂不可用'
-                : '自建服务 · 共享同步'}
-          </Text>
         </View>
-        {client.mode === 'remote' && startupError && (
-          <View className="sync-banner">正在显示上次同步的数据，连接恢复后将自动刷新。</View>
+        {startupError && (
+          <View className="sync-banner">网络暂时不可用，正在显示上次内容；恢复后会自动刷新。</View>
         )}
         <Page />
         {invitation && (
           <FormSheet
             title="加入共享餐桌"
-            description={
-              client.mode === 'local'
-                ? '本地体验仅支持当前设备已有的空间；跨设备邀请需要配置自建服务地址。'
-                : '确认昵称后加入邀请中的共享空间。'
-            }
+            description="确认昵称后加入邀请中的共享空间。"
             fields={[{ key: 'name', label: '加入后的昵称', required: true }]}
             submit="确认加入"
             onClose={() => setInvitation(null)}

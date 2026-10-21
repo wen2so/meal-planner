@@ -6,7 +6,7 @@ import { Primary, Link, Tag, FormSheet, Empty, notify } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { DishForm } from './Dishes'
 import { photoUrl, pickPhoto } from '../services/photos'
-import { localId } from '../services/local'
+import { newId } from '../services/ids'
 import { sampleDishes } from '../domain/fixtures'
 
 export function CapturePage() {
@@ -15,15 +15,13 @@ export function CapturePage() {
     [photo, setPhoto] = useState(''),
     [manual, setManual] = useState(false),
     [recognizing, setRecognizing] = useState(false),
-    [requestId, setRequestId] = useState(localId)
-  function next(sample: boolean) {
+    [requestId, setRequestId] = useState(newId)
+  function useSample() {
     p.setDraft({
       kind,
-      photo: sample ? 'salad' : photo,
-      source: sample ? 'sample' : 'manual',
-      dish: sample
-        ? { ...sampleDishes()[0], name: '香煎三文鱼拼盘（少油版）', verified: false }
-        : { photo, verified: false },
+      photo: 'salad',
+      source: 'sample',
+      dish: { ...sampleDishes()[0], name: '香煎三文鱼拼盘（少油版）', verified: false },
     })
     p.go('recognition')
   }
@@ -47,7 +45,7 @@ export function CapturePage() {
         onClick={async () => {
           try {
             setPhoto(await pickPhoto())
-            setRequestId(localId())
+            setRequestId(newId())
           } catch (e) {
             void notify((e as Error).message || '未选择图片')
           }
@@ -75,15 +73,12 @@ export function CapturePage() {
         </View>
       </View>
       <Text className="local-note">
-        {p.client.mode === 'local'
-          ? '本地体验未接入视觉模型。示例入口使用预置结果；自己的照片进入人工填写流程。配置自建服务地址与视觉模型后可自动识别。'
-          : '照片会上传给服务端配置的视觉模型，只生成待确认初稿；示例入口不会调用模型。'}
+        照片会交给识别服务生成待确认初稿，保存前请核对；示例入口不会调用识别模型。
       </Text>
       {photo && (
         <Primary
           disabled={recognizing}
           onClick={async () => {
-            if (p.client.mode === 'local') return next(false)
             setRecognizing(true)
             try {
               p.setDraft(await p.client.recognize(kind, photo, requestId))
@@ -95,18 +90,11 @@ export function CapturePage() {
             }
           }}
         >
-          <Icon
-            name={p.client.mode === 'remote' ? 'sparkles-white' : 'check-white'}
-            className="button-icon"
-          />
-          {recognizing
-            ? '正在识别，请稍候…'
-            : p.client.mode === 'remote'
-              ? '识别这张照片'
-              : '使用这张照片，人工核对录入'}
+          <Icon name="sparkles-white" className="button-icon" />
+          {recognizing ? '正在识别，请稍候…' : '识别这张照片'}
         </Primary>
       )}
-      <Primary onClick={() => next(true)} className={photo ? 'secondary' : ''}>
+      <Primary onClick={useSample} className={photo ? 'secondary' : ''}>
         体验示例识别结果
       </Primary>
       <Link onClick={() => setManual(true)}>
@@ -121,7 +109,7 @@ export function RecognitionPage() {
   const p = usePlanner(),
     [editing, setEditing] = useState(false),
     [stockForm, setStockForm] = useState(false),
-    [stockRequestId] = useState(localId),
+    [stockRequestId] = useState(newId),
     d = p.draft
   if (!d)
     return (

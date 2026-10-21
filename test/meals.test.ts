@@ -1,40 +1,40 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { seedSession } from '../src/services/local.ts'
+import { sampleSpace } from './fixture.ts'
 import { execute } from '../src/domain/index.ts'
 const env = { now: 1792483200000, id: () => 'meal', random: () => 0.2 }
 test('members maintain independent selections; confirmation rejects stale votes and snapshots recipes', () => {
-  let s = seedSession().spaces[0]
+  let s = sampleSpace()
   s = execute(
     s,
-    'local-me',
+    'sample-me',
     'meal.create',
     { name: '晚餐', date: '2026-10-20', diners: s.members.map((m) => m.id), servings: 3 },
     env
   ).space
   s = execute(
     s,
-    'local-yuan',
+    'sample-yuan',
     'meal.choose',
     { mealId: 'meal', dishId: 'fish', selected: true },
     env
   ).space
   s = execute(
     s,
-    'local-me',
+    'sample-me',
     'meal.choose',
     { mealId: 'meal', dishId: 'fish', selected: true },
     env
   ).space
-  assert.deepEqual(s.meals[0].selections['local-yuan'], ['fish'])
+  assert.deepEqual(s.meals[0].selections['sample-yuan'], ['fish'])
   assert.throws(
-    () => execute(s, 'local-me', 'meal.confirm', { mealId: 'meal', revision: 1 }, env),
+    () => execute(s, 'sample-me', 'meal.confirm', { mealId: 'meal', revision: 1 }, env),
     /其他成员/
   )
   const before = s.batches
   s = execute(
     s,
-    'local-me',
+    'sample-me',
     'meal.confirm',
     { mealId: 'meal', revision: s.meals[0].revision },
     env
@@ -47,7 +47,7 @@ test('members maintain independent selections; confirmation rejects stale votes 
     () =>
       execute(
         s,
-        'local-yuan',
+        'sample-yuan',
         'meal.choose',
         { mealId: 'meal', dishId: 'soup', selected: true },
         env
@@ -56,13 +56,13 @@ test('members maintain independent selections; confirmation rejects stale votes 
   )
 })
 test('hard allergy constraints apply to recommendation candidates and meal selection', () => {
-  let s = seedSession().spaces[0]
+  let s = sampleSpace()
   s.members[1].allergies = ['鱼类']
   assert.throws(
     () =>
       execute(
         s,
-        'local-me',
+        'sample-me',
         'meal.create',
         {
           name: '晚餐',
@@ -77,7 +77,7 @@ test('hard allergy constraints apply to recommendation candidates and meal selec
   )
   s = execute(
     s,
-    'local-me',
+    'sample-me',
     'meal.create',
     { name: '晚餐', date: '2026-10-20', diners: s.members.map((m) => m.id), servings: 3 },
     env
@@ -86,7 +86,7 @@ test('hard allergy constraints apply to recommendation candidates and meal selec
     () =>
       execute(
         s,
-        'local-yuan',
+        'sample-yuan',
         'meal.choose',
         { mealId: 'meal', dishId: 'greens', selected: true },
         env
@@ -97,9 +97,9 @@ test('hard allergy constraints apply to recommendation candidates and meal selec
     () =>
       execute(
         s,
-        'local-me',
+        'sample-me',
         'meal.create',
-        { name: '错误', date: '2026-02-31', diners: ['local-me'] },
+        { name: '错误', date: '2026-02-31', diners: ['sample-me'] },
         env
       ),
     /真实日期/

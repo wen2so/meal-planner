@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { seedSession } from '../src/services/local.ts'
+import { sampleSpace } from './fixture.ts'
 import { execute, copy, day } from '../src/domain/index.ts'
 let id = 0
 const env = { now: Date.now(), id: () => 'b' + ++id, random: () => 0.2 }
 test('batch additions normalize units; operation receipts prevent duplicate stock mutations', () => {
-  let s = seedSession().spaces[0],
+  let s = sampleSpace(),
     data = {
       requestId: 'add1',
       name: '西红柿',
@@ -14,18 +14,18 @@ test('batch additions normalize units; operation receipts prevent duplicate stoc
       place: '冷藏',
       expiresOn: '2030-01-01',
     }
-  const first = execute(s, 'local-me', 'stock.add', data, env)
+  const first = execute(s, 'sample-me', 'stock.add', data, env)
   s = first.space
   assert.equal(s.batches.at(-1)!.qty, 500)
   assert.equal(s.batches.at(-1)!.name, '番茄')
-  const retry = execute(s, 'local-me', 'stock.add', data, env).space
+  const retry = execute(s, 'sample-me', 'stock.add', data, env).space
   assert.equal(retry.batches.length, s.batches.length)
   assert.equal(retry.movements.length, 1)
   assert.throws(
     () =>
       execute(
         s,
-        'local-me',
+        'sample-me',
         'stock.adjust',
         { id: s.batches.at(-1)!.id, qty: 20, expectedQty: 1, requestId: 'bad' },
         env
@@ -34,10 +34,10 @@ test('batch additions normalize units; operation receipts prevent duplicate stoc
   )
 })
 test('completion is atomic, uses earliest expiry and never deducts twice', () => {
-  let s = seedSession().spaces[0]
+  let s = sampleSpace()
   s = execute(
     s,
-    'local-me',
+    'sample-me',
     'meal.create',
     {
       name: '晚餐',
@@ -49,7 +49,7 @@ test('completion is atomic, uses earliest expiry and never deducts twice', () =>
     env
   ).space
   const mealId = s.meals[0].id
-  s = execute(s, 'local-me', 'meal.confirm', { mealId, revision: 1 }, env).space
+  s = execute(s, 'sample-me', 'meal.confirm', { mealId, revision: 1 }, env).space
   s.batches = [
     {
       id: 'early',
@@ -75,7 +75,7 @@ test('completion is atomic, uses earliest expiry and never deducts twice', () =>
     () =>
       execute(
         s,
-        'local-me',
+        'sample-me',
         'meal.complete',
         {
           mealId,
@@ -96,11 +96,11 @@ test('completion is atomic, uses earliest expiry and never deducts twice', () =>
     consumed: [{ name: '南瓜', qty: 150, unit: 'g' }],
     feedback: '很喜欢',
   }
-  s = execute(s, 'local-me', 'meal.complete', data, env).space
+  s = execute(s, 'sample-me', 'meal.complete', data, env).space
   assert.equal(s.batches[0].qty, 0)
   assert.equal(s.batches[1].qty, 150)
   assert.equal(s.meals[0].status, 'completed')
-  const retry = execute(s, 'local-me', 'meal.complete', data, env).space
+  const retry = execute(s, 'sample-me', 'meal.complete', data, env).space
   assert.equal(retry.batches[1].qty, 150)
   assert.equal(retry.movements.length, 2)
 })
