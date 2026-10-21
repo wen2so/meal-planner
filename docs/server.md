@@ -146,6 +146,30 @@ OSS_PREFIX=meiwei-yuni/
 - 图片会发送给你配置的视觉模型服务商。请按实际用途在小程序隐私保护指引中说明相机、相册和图片处理用途；不要将识别结果当作医疗诊断。
 - 服务端不会打印请求令牌、AppSecret 或 AI key。日志只记录非敏感错误。
 
+## 图片生命周期与清理
+
+- 菜品照片、历史用餐快照中的照片和识别中的 AI 初稿都会被视为“被引用”；只要还被引用，清理任务不会删除。
+- 替换菜品照片、取消识别或删除空间后留下的孤儿图片，会在超过 `CLEANUP_RETENTION_DAYS`（默认 7 天）后由清理任务删除。
+- 手动试运行（不删除）：
+
+```sh
+npm run server:cleanup:dry
+```
+
+- 手动执行清理：
+
+```sh
+npm run server:cleanup
+```
+
+- 容器部署时可以在宿主机 crontab 中每天执行一次：
+
+```cron
+15 4 * * * /usr/bin/docker exec meiwei-yuni-api node cleanup.js >> /var/log/meiwei-yuni-cleanup.log 2>&1
+```
+
+清理脚本会先读取所有空间 JSON，收集菜品、历史快照和 AI 初稿引用的文件 ID，再列出 OSS/本地存储中的对象；只删除超过保留期且未被引用的文件。多实例部署时建议由单独的定时任务实例执行，避免并发清理。
+
 ## 备份与迁移
 
 - 备份 `DATA_DIR`（空间 JSON）和 `STORAGE_DIR`（图片），两者应一起备份。

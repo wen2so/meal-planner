@@ -28,6 +28,7 @@
 | `npm run build:server`                    | 将 `src/domain` 编译到 `server/lib`                  |
 | `npm run server:install`                  | 安装服务端依赖（阿里云 OSS 驱动需要）                |
 | `npm run server:start`                    | 启动自建 Node 服务                                   |
+| `npm run server:cleanup` / `:dry`         | 清理未被引用的 OSS/本地图片                          |
 | `npm run configure:wechat`                | 写入本地 AppID / API 地址（仅本地文件）              |
 
 提交前至少运行 `npm run check` 和 `npm run format:check`。服务端相关改动还要运行 `npm test`。
