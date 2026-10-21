@@ -5,7 +5,8 @@ import { usePlanner, useSpace } from '../services/context'
 import { recommend, shortages } from '../domain/recommend'
 import type { Weather } from '../domain/recommend'
 import { day } from '../domain'
-import { Primary, Link, Tag, Empty, FormSheet } from '../components/ui'
+import { Primary, NavLink, Tag, Empty, FormSheet } from '../components/ui'
+import { Icon } from '../components/Icon'
 import { photoUrl } from '../services/photos'
 import { getWeather } from '../services/weather'
 
@@ -50,7 +51,7 @@ export function RecommendPage() {
     )
   return (
     <View className="page-content">
-      <Tag>✦ 为你搭配</Tag>
+      <Tag icon="sparkles">为你搭配</Tag>
       <Text className="page-title spaced-small">这一餐，刚刚好</Text>
       <Text className="muted">照顾大家的口味，也照顾冰箱里的新鲜</Text>
       <View className="filter-row">
@@ -74,10 +75,13 @@ export function RecommendPage() {
       </View>
       <View className="card pale">
         <View className="row between">
-          <Text>
-            {city} · {weather ? weather.temperature + '°C' : '天气暂不可用'}
-          </Text>
-          <Link onClick={() => setSettings(true)}>调整条件 ›</Link>
+          <View className="icon-text">
+            <Icon name="cloud-sun" className="inline-icon" />
+            <Text>
+              {city} · {weather ? weather.temperature + '°C' : '天气暂不可用'}
+            </Text>
+          </View>
+          <NavLink onClick={() => setSettings(true)}>调整条件</NavLink>
         </View>
         <Text className="muted">
           {servings} 人份 · 单道 ≤ {minutes} 分钟 ·{' '}
@@ -149,6 +153,7 @@ export function RecommendPage() {
               p.go('meal', String(id))
             }}
           >
+            <Icon name="utensils-white" className="button-icon" />
             用这份搭配发起晚餐
           </Primary>
         </View>

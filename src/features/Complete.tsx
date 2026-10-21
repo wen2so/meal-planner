@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { View, Text, Button, Image } from '@tarojs/components'
 import { usePlanner, useSpace } from '../services/context'
-import { Primary, Link, FormSheet, Empty, Tag } from '../components/ui'
+import { Primary, Link, NavLink, FormSheet, Empty, Tag } from '../components/ui'
+import { Icon } from '../components/Icon'
 import { canManageMeal } from '../domain'
 import type { Ingredient } from '../domain'
 import { requirements } from '../domain/recommend'
@@ -37,7 +38,9 @@ export function CompletePage() {
   return (
     <View className="page-content">
       <View className="completion-hero">
-        <View className="completion-symbol">{done ? '✓' : '♧'}</View>
+        <View className="completion-symbol">
+          <Icon name={done ? 'circle-check' : 'chef-hat'} />
+        </View>
         <Text className="page-title">{done ? '今晚，吃得很开心' : '这一餐，收个尾'}</Text>
         <Text className="muted">
           {m.date} {m.name} · {m.servings} 人份 · {m.dishes.length} 道菜
@@ -61,7 +64,8 @@ export function CompletePage() {
               </Text>
             ) : (
               <Link onClick={() => setEditing(i)}>
-                {actual[key(i)] ?? i.qty} {i.unit} · 修改
+                <Icon name="pencil" className="inline-icon" />
+                {actual[key(i)] ?? i.qty} {i.unit}
               </Link>
             )}
           </View>
@@ -88,7 +92,10 @@ export function CompletePage() {
                 className={'rating-button ' + (rating === r ? 'selected' : '')}
                 onClick={() => setRating(r)}
               >
-                {r === '很喜欢' ? '♡ ' : r === '还不错' ? '☺ ' : '↻ '}
+                <Icon
+                  name={r === '很喜欢' ? 'heart' : r === '还不错' ? 'smile' : 'rotate-ccw'}
+                  className="inline-icon"
+                />
                 {r}
               </Button>
             ))}
@@ -98,7 +105,10 @@ export function CompletePage() {
       {error && (
         <View className="card warm-card">
           <Text className="warning-text">{error}</Text>
-          <Link onClick={() => p.go('shopping', m.id)}>登记实际采购，再回来确认 ›</Link>
+          <Link onClick={() => p.go('shopping', m.id)}>
+            <Icon name="shopping-basket" className="inline-icon" />
+            登记实际采购，再回来确认
+          </Link>
         </View>
       )}
       {done ? (
@@ -120,12 +130,13 @@ export function CompletePage() {
             }
           }}
         >
+          <Icon name="check-white" className="button-icon" />
           确认消耗，完成这一餐
         </Primary>
       ) : (
         <Text className="local-note">请由发起人或管理员确认实际消耗。</Text>
       )}
-      <Link onClick={() => p.go('meal', m.id)}>回到这次用餐活动 ›</Link>
+      <NavLink onClick={() => p.go('meal', m.id)}>回到这次用餐活动</NavLink>
       {editing && (
         <FormSheet
           title={'实际用了多少 · ' + editing.name}
@@ -176,7 +187,10 @@ export function HistoryPage() {
               ))}
             </View>
             <Text className="muted">{m.dishes.map((d) => d.name).join('、')}</Text>
-            <Text className="warning-text">♡ {m.feedback || '留住一餐好滋味'}</Text>
+            <View className="warning-text icon-text">
+              <Icon name="heart-filled" className="inline-icon" />
+              <Text>{m.feedback || '留住一餐好滋味'}</Text>
+            </View>
           </View>
         ))
       ) : (

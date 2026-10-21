@@ -3,6 +3,7 @@ import { View, Text, Button, Canvas, Switch } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { usePlanner, useSpace } from '../services/context'
 import { Primary, Empty, Tag, notify } from '../components/ui'
+import { Icon } from '../components/Icon'
 import { conflict } from '../domain'
 import type { Draw } from '../domain'
 import { recommend } from '../domain/recommend'
@@ -190,10 +191,12 @@ export function WheelPage() {
                 : spin
             }
           >
+            <Icon name={draw ? 'plus-white' : 'sparkles-white'} className="button-icon" />
             {spinning ? '转盘选择中…' : draw ? '加入今晚菜单' : '开始抽一道菜'}
           </Primary>
           {draw && (
             <Button className="link-button center" onClick={spin}>
+              <Icon name="rotate-ccw" className="inline-icon" />
               再转一次，换个灵感
             </Button>
           )}

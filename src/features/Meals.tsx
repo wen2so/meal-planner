@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { View, Text, Image, Button } from '@tarojs/components'
 import { usePlanner, useSpace } from '../services/context'
-import { Primary, Link, FormSheet, Tag, Empty, confirm, notify } from '../components/ui'
+import { Primary, Link, NavLink, FormSheet, Tag, Empty, confirm, notify } from '../components/ui'
+import { Icon } from '../components/Icon'
 import { selectedIds, canManageMeal, day, conflict } from '../domain'
 import { photoUrl } from '../services/photos'
 
@@ -39,7 +40,8 @@ export function MealPage() {
           {m?.status === 'completed' ? '这一餐，圆满收尾' : '今晚，一起好好吃'}
         </Text>
         <Button className="icon-button" onClick={() => setCreating(true)}>
-          发起一餐 ＋
+          <Icon name="plus" className="inline-icon" />
+          发起一餐
         </Button>
       </View>
       <View className="row between">
@@ -91,7 +93,7 @@ export function MealPage() {
                 </View>
                 <Text>{m.diners.length} 位家人就餐</Text>
               </View>
-              <Link onClick={() => p.go('space')}>成员 ›</Link>
+              <NavLink onClick={() => p.go('space')}>成员</NavLink>
             </View>
             <Text className="muted spaced-small">
               禁忌：
@@ -104,7 +106,7 @@ export function MealPage() {
           </View>
           <View className="row between">
             <Text className="section-title">大家想吃这些</Text>
-            {!locked && <Link onClick={() => p.go('wheel', m.id)}>转盘帮我选 ›</Link>}
+            {!locked && <NavLink onClick={() => p.go('wheel', m.id)}>转盘帮我选</NavLink>}
           </View>
           {!locked && (
             <View className="filter-row">
@@ -147,10 +149,13 @@ export function MealPage() {
                       className={'choose-button ' + (mine.includes(d.id) ? 'selected' : '')}
                       onClick={() => choose(d.id)}
                     >
-                      {mine.includes(d.id) ? '✓' : '＋'}
+                      <Icon
+                        name={mine.includes(d.id) ? 'check-white' : 'plus'}
+                        className="choose-icon"
+                      />
                     </Button>
                   )}
-                  {locked && picked && <Text className="selected-mark">✓</Text>}
+                  {locked && picked && <Icon name="check" className="selected-mark" />}
                 </View>
               )
             })
@@ -181,13 +186,17 @@ export function MealPage() {
                 }
               }}
             >
+              <Icon name="check-white" className="button-icon" />
               确认今晚菜单
             </Primary>
           )}
           {m.status === 'cooking' && (
             <View>
-              <Primary onClick={() => p.go('complete', m.id)}>做完了，核对食材消耗</Primary>
-              <Link onClick={() => p.go('shopping', m.id)}>查看这餐的采购清单 ›</Link>
+              <Primary onClick={() => p.go('complete', m.id)}>
+                <Icon name="utensils-white" className="button-icon" />
+                做完了，核对食材消耗
+              </Primary>
+              <NavLink onClick={() => p.go('shopping', m.id)}>查看这餐的采购清单</NavLink>
               {manager && (
                 <Link
                   onClick={async () => {
@@ -217,7 +226,7 @@ export function MealPage() {
           )}
         </View>
       )}
-      <Link onClick={() => p.go('history')}>查看以前一起吃过的饭 ›</Link>
+      <NavLink onClick={() => p.go('history')}>查看以前一起吃过的饭</NavLink>
       {creating && (
         <FormSheet
           title="发起一餐"

@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { View, Text, Button } from '@tarojs/components'
 import { usePlanner, useSpace } from '../services/context'
-import { Primary, Link, Tag, Empty, FormSheet } from '../components/ui'
+import { NavLink, Tag, Empty, FormSheet } from '../components/ui'
+import { Icon } from '../components/Icon'
+import type { IconName } from '../components/Icon'
 import { day } from '../domain'
 import type { Batch } from '../domain'
 import { localId } from '../services/local'
@@ -13,16 +15,25 @@ export function expiry(b: Batch) {
   const days = Math.round((Date.parse(b.expiresOn) - Date.parse(day(Date.now()))) / 86400000)
   return days < 0 ? '已过期' : days === 0 ? '今天到期' : '还有 ' + days + ' 天'
 }
-const art: Record<string, string> = {
-  南瓜: '🎃',
-  菠菜: '🥬',
-  三文鱼: '🐟',
-  鸡蛋: '🥚',
-  牛奶: '🥛',
-  胡萝卜: '🥕',
-  牛油果: '🥑',
-  柠檬: '🍋',
-  大米: '🌾',
+const art: Record<string, IconName> = {
+  南瓜: 'sprout',
+  菠菜: 'leaf',
+  三文鱼: 'fish',
+  鸡蛋: 'egg',
+  牛奶: 'milk',
+  胡萝卜: 'carrot',
+  牛油果: 'avocado',
+  柠檬: 'citrus',
+  大米: 'wheat',
+  西兰花: 'broccoli',
+  虾: 'shrimp',
+  苹果: 'apple',
+  葡萄: 'grape',
+  樱桃: 'cherry',
+  香蕉: 'banana',
+  牛肉: 'beef',
+  鸡腿: 'drumstick',
+  火腿: 'ham',
 }
 export function InventoryPage() {
   const p = usePlanner(),
@@ -57,7 +68,7 @@ export function InventoryPage() {
             setAdding(true)
           }}
         >
-          ＋
+          <Icon name="plus-white" />
         </Button>
       </View>
       <View className="card inventory-stats row">
@@ -93,7 +104,9 @@ export function InventoryPage() {
               setEditing(b)
             }}
           >
-            <Text className="ingredient-art">{art[b.name] || '🌿'}</Text>
+            <View className="ingredient-art">
+              <Icon name={art[b.name] || 'sprout'} />
+            </View>
             <View className="stock-copy">
               <Text className="item-title">{b.name}</Text>
               <Text className="muted">
@@ -110,12 +123,12 @@ export function InventoryPage() {
         <View className="card pale" onClick={() => p.go('shopping', meal.id)}>
           <View className="row between">
             <Text className="section-title">这餐还差哪些食材？</Text>
-            <Text>→</Text>
+            <Icon name="chevron-right" className="inline-icon" />
           </View>
           <Text className="muted">采购清单已按标准配方合并，过期批次不计入可用量。</Text>
         </View>
       )}
-      <Link onClick={() => setLedger(!ledger)}>{ledger ? '收起' : '查看'}库存变动流水 ›</Link>
+      <NavLink onClick={() => setLedger(!ledger)}>{ledger ? '收起' : '查看'}库存变动流水</NavLink>
       {ledger && (
         <View className="card">
           {s.movements.length ? (

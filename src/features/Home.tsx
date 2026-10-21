@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { View, Text, Image, Button } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { usePlanner, useSpace } from '../services/context'
-import { Tag, Link } from '../components/ui'
+import { Tag, NavLink } from '../components/ui'
 import { day, selectedIds } from '../domain'
 import type { Weather } from '../domain/recommend'
 import { photoUrl } from '../services/photos'
@@ -36,26 +36,32 @@ export default function HomePage() {
   return (
     <View className="page-content">
       <Button className="eyebrow" onClick={() => p.go('space')}>
-        {s.name}⌄
+        {s.name}
+        <Icon name="chevron-down" className="eyebrow-icon" />
       </Button>
       <Text className="page-title">今晚，吃点好的</Text>
       <Text className="muted brand-tagline">{APP_TAGLINE}</Text>
       <View className="row between">
-        <Text className="muted">
-          {weather ? `${city} · ${weather.temperature}°C` : `${city} · 按季节推荐`}
-        </Text>
+        <View className="icon-text">
+          <Icon name="cloud-sun" className="inline-icon" />
+          <Text className="muted">
+            {weather ? `${city} · ${weather.temperature}°C` : `${city} · 按季节推荐`}
+          </Text>
+        </View>
         <Text className="small-muted">把日子，吃成喜欢的样子</Text>
       </View>
       <View className="hero" onClick={() => p.go('recommend')}>
         <Image src={photoUrl('salad')} mode="aspectFill" className="hero-image" />
         <View className="hero-top">
-          <Tag>✦ 为你搭配</Tag>
+          <Tag icon="sparkles">为你搭配</Tag>
         </View>
         <View className="hero-copy">
           <Text className="hero-title">把喜欢端上餐桌</Text>
           <View className="row between">
             <Text>偏好 · 库存 · 时令 · 一起吃</Text>
-            <Text className="hero-arrow">→</Text>
+            <View className="hero-arrow">
+              <Icon name="arrow" />
+            </View>
           </View>
         </View>
       </View>
@@ -127,7 +133,7 @@ export default function HomePage() {
       </View>
       <View className="row between">
         <Text className="section-title">冰箱里的小提醒</Text>
-        <Link onClick={() => p.go('inventory')}>查看全部 ›</Link>
+        <NavLink onClick={() => p.go('inventory')}>查看全部</NavLink>
       </View>
       <View
         className={'card ' + (soon.length ? 'warm-card' : '')}
@@ -139,7 +145,7 @@ export default function HomePage() {
             : '食材日期、余量和采购，都可以在小冰箱里管理。'}
         </Text>
       </View>
-      <Link onClick={() => p.go('history')}>看看以前一起吃过的饭 ›</Link>
+      <NavLink onClick={() => p.go('history')}>看看以前一起吃过的饭</NavLink>
     </View>
   )
 }
