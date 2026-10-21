@@ -33,6 +33,51 @@ test('batch additions normalize units; operation receipts prevent duplicate stoc
     /刚有变动/
   )
 })
+test('batch metadata and quantity can be corrected atomically', () => {
+  let s = sampleSpace(),
+    batch = s.batches.find((b) => b.id === 'pumpkin')!
+  const data = {
+    requestId: 'fix-pumpkin',
+    id: batch.id,
+    name: '贝贝南瓜',
+    place: '常温',
+    expiresOn: '2030-02-01',
+    qty: 500,
+    expectedQty: batch.qty,
+  }
+  const first = execute(s, 'sample-me', 'stock.update', data, env)
+  s = first.space
+  batch = s.batches.find((b) => b.id === 'pumpkin')!
+  assert.equal(batch.name, '贝贝南瓜')
+  assert.equal(batch.place, '常温')
+  assert.equal(batch.expiresOn, '2030-02-01')
+  assert.equal(batch.qty, 500)
+  assert.equal(s.movements[0].delta, -100)
+  const retry = execute(s, 'sample-me', 'stock.update', data, env).space
+  assert.equal(retry.movements.length, s.movements.length)
+  assert.throws(
+    () =>
+      execute(
+        s,
+        'sample-me',
+        'stock.update',
+        { ...data, requestId: 'bad-place', place: '阳台' },
+        env
+      ),
+    /冷藏、冷冻或常温/
+  )
+  assert.throws(
+    () =>
+      execute(
+        s,
+        'sample-me',
+        'stock.update',
+        { ...data, requestId: 'bad-date', expiresOn: '2030-02-31' },
+        env
+      ),
+    /真实日期/
+  )
+})
 test('completion is atomic, uses earliest expiry and never deducts twice', () => {
   let s = sampleSpace()
   s = execute(

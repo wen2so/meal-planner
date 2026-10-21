@@ -106,6 +106,30 @@ test('invited members can join through the server handler and read the joined sp
   assert.ok(boot.spaces.some((s: { id: string }) => s.id === 'space'))
 })
 
+test('invitation preview validates the token before asking for a nickname', async () => {
+  const owner = createSpace('space', '家', 'owner', '我'),
+    store = memoryStore([owner]),
+    handle = createHandler(store, async () => null, env)
+  const token = (
+    await handle(
+      { action: 'execute', spaceId: 'space', command: 'space.invite', data: {} },
+      'owner'
+    )
+  ).result
+  const preview = await handle(
+    { action: 'space.inviteInfo', spaceId: 'space', data: { token } },
+    'outsider'
+  )
+  assert.equal(preview.invite.spaceName, '家')
+  await assert.rejects(
+    () =>
+      handle(
+        { action: 'space.inviteInfo', spaceId: 'space', data: { token: 'wrong' } },
+        'outsider'
+      ),
+    /邀请无效/
+  )
+})
 test('vision output is treated as a draft and cannot inject URLs or mark itself verified', () => {
   const draft = parseVision(
     JSON.stringify({

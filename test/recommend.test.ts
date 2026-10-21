@@ -42,6 +42,14 @@ test('requirements combine duplicate ingredients and ignore expired batches', ()
     200
   )
 })
+test('excluded dishes are not offered again in the next recommendation', () => {
+  const s = sampleSpace(),
+    first = recommend(s, options)
+  assert.ok(first.length > 0)
+  const excluded = first.map((r) => r.dish.id),
+    next = recommend(s, { ...options, excludeIds: excluded })
+  assert.ok(next.every((r) => !excluded.includes(r.dish.id)))
+})
 test('explicit dislikes are hard constraints even without an allergy setting', () => {
   const s = sampleSpace()
   s.dishes[0].ingredients.push({ name: '香菜', qty: 5, unit: 'g' })

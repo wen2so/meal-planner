@@ -49,9 +49,48 @@ export function applyInventory(
       String(data.expiresOn || ''),
       '手动入库'
     )
-  else if (action === 'stock.adjust') {
+  else if (action === 'stock.update') {
     const b = s.batches.find((b) => b.id === data.id)
-    requireThat(b, '库存批次不存在')
+    requireThat(b, '这批食材不存在或已被移除')
+    const place = text(data.place ?? b.place, '存放位置')
+    requireThat(['冷藏', '冷冻', '常温'].includes(place), '存放位置请选择冷藏、冷冻或常温')
+    const expiresOn = data.expiresOn === undefined ? b.expiresOn : String(data.expiresOn || '')
+    if (expiresOn) validDate(expiresOn)
+    const name = normalizeIngredient({
+      name: text(data.name ?? b.name, '食材名称', 24),
+      qty: 1,
+      unit: b.unit,
+    }).name
+    let delta = 0
+    if (data.qty !== undefined) {
+      requireThat(
+        b.qty === Number(data.expectedQty),
+        '这批食材刚有变动，请刷新后重新盘点',
+        'CONFLICT'
+      )
+      const qty = amount(data.qty, '实际余量', true)
+      delta = Math.round((qty - b.qty) * 1000) / 1000
+      b.qty = qty
+    }
+    const changed = name !== b.name || place !== b.place || expiresOn !== b.expiresOn
+    b.name = name
+    b.place = place
+    b.expiresOn = expiresOn
+    if (delta || changed)
+      s.movements.unshift({
+        id: env.id(),
+        batchId: b.id,
+        name: b.name,
+        delta,
+        unit: b.unit,
+        reason: delta ? (data.reason === 'discard' ? '丢弃' : '盘点修正') : '信息更正',
+        actorId,
+        at: env.now,
+      })
+    result = b.id
+  } else if (action === 'stock.adjust') {
+    const b = s.batches.find((b) => b.id === data.id)
+    requireThat(b, '这批食材不存在或已被移除')
     requireThat(
       b.qty === Number(data.expectedQty),
       '这批食材刚有变动，请刷新后重新盘点',
@@ -76,7 +115,7 @@ export function applyInventory(
     requireThat(['collecting', 'cooking'].includes(meal.status), '这次用餐已结束，请使用手动入库')
     requireThat(
       Array.isArray(data.items) && data.items.length > 0 && data.items.length <= 40,
-      '请选择实际购买的食材'
+      '请选择 1–40 项实际购买的食材'
     )
     result = (data.items as (Ingredient & { place?: string; expiresOn?: string })[]).map((i) =>
       add(i, i.place || '冷藏', i.expiresOn || '', '采购入库 · ' + meal.name)

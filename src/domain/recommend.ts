@@ -58,6 +58,7 @@ export function recommend(
     excludeRecent: boolean
     now: number
     weather?: Weather
+    excludeIds?: string[]
   }
 ): Recommendation[] {
   requireThat(options.diners.length > 0, '先选择就餐成员')
@@ -72,6 +73,7 @@ export function recommend(
         !d.archived &&
         !conflict(d, diners) &&
         d.minutes <= options.maxMinutes &&
+        !(options.excludeIds || []).includes(d.id) &&
         (!options.excludeRecent || !recent.includes(d.id))
     )
     .map((d) => {

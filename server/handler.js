@@ -80,6 +80,15 @@ exports.createHandler = function createHandler(store, recognize, makeEnv) {
       return { space: publicSpace(space, actorId) }
     }
     const spaceId = assertSpaceId(event.spaceId)
+    if (action === 'space.inviteInfo') {
+      const space = await store.get(spaceId),
+        token = text(data.token, '邀请码')
+      const invite = space.invites.find(
+        (i) => i.token === token && i.expiresAt > env.now && i.remaining > 0
+      )
+      requireThat(invite, '邀请无效、已过期或已使用', 'FORBIDDEN')
+      return { invite: { spaceName: space.name, expiresAt: invite.expiresAt } }
+    }
     if (action === 'space.get') {
       const space = await store.get(spaceId)
       memberOf(space, actorId)

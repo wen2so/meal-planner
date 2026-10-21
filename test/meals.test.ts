@@ -55,6 +55,40 @@ test('members maintain independent selections; confirmation rejects stale votes 
     /锁定/
   )
 })
+test('batch selection adds several dishes for the current diner and rejects conflicts', () => {
+  let s = sampleSpace()
+  s = execute(
+    s,
+    'sample-me',
+    'meal.create',
+    { name: '晚餐', date: '2026-10-20', diners: s.members.map((m) => m.id), servings: 3 },
+    env
+  ).space
+  s = execute(
+    s,
+    'sample-me',
+    'meal.chooseMany',
+    { mealId: 'meal', dishIds: ['fish', 'bowl'] },
+    env
+  ).space
+  assert.deepEqual(s.meals[0].selections['sample-me'], ['fish', 'bowl'])
+  assert.throws(
+    () =>
+      execute(
+        s,
+        'sample-me',
+        'meal.chooseMany',
+        { mealId: 'meal', dishIds: ['soup', 'missing'] },
+        env
+      ),
+    /不存在/
+  )
+  s.members[1].allergies = ['鱼类']
+  assert.throws(
+    () => execute(s, 'sample-me', 'meal.chooseMany', { mealId: 'meal', dishIds: ['greens'] }, env),
+    /尚未人工核对/
+  )
+})
 test('hard allergy constraints apply to recommendation candidates and meal selection', () => {
   let s = sampleSpace()
   s.members[1].allergies = ['鱼类']
