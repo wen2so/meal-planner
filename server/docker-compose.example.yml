@@ -1,0 +1,35 @@
+# 部署目录示例：/opt/meiwei-yuni
+# 将 server/ 的内容放到 ./app，先运行:
+#   docker run --rm -v "$PWD/app:/app" -w /app node:22-alpine npm ci --omit=dev
+# 然后 docker compose up -d
+services:
+  api:
+    image: node:22-alpine
+    container_name: meiwei-yuni-api
+    working_dir: /app
+    command: ['node', '--max-old-space-size=224', 'index.js']
+    env_file: .env
+    volumes:
+      - ./app:/app
+      - ./data:/app/data
+    # 仅绑定回环地址，由 1Panel OpenResty / Nginx 反向代理并终止 TLS。
+    ports:
+      - '127.0.0.1:8787:8787'
+    restart: unless-stopped
+    mem_limit: 320m
+    init: true
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:8787/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
