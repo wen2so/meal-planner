@@ -4,8 +4,12 @@ import bowl from '../assets/bowl.jpg'
 import soup from '../assets/soup.jpg'
 import greens from '../assets/greens.jpg'
 const photos: Record<string, string> = { salad, bowl, soup, greens }
+const remotePhotoUrls: Record<string, string> = {}
+export function setRemotePhotoUrls(urls: Record<string, string>) {
+  Object.assign(remotePhotoUrls, urls)
+}
 export function photoUrl(photo: string) {
-  return photos[photo] || photo || salad
+  return photos[photo] || remotePhotoUrls[photo] || photo || salad
 }
 export async function pickPhoto(): Promise<string> {
   const r = await Taro.chooseImage({

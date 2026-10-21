@@ -1,0 +1,218 @@
+import Taro from '@tarojs/taro'
+import { copy, createSpace } from '../domain'
+import type { Space, Outcome } from '../domain'
+import type { Session } from './local'
+import { localId } from './local'
+import type { PlannerClient } from './client'
+import type { RecognitionDraft } from './context'
+import { setRemotePhotoUrls } from './photos'
+
+interface Response<T> {
+  ok: boolean
+  error?: { code: string; message: string }
+  actorId?: string
+  spaces?: Partial<Space>[]
+  space?: Space
+  result?: unknown
+  draft?: RecognitionDraft
+  urls?: Record<string, string>
+  token?: string
+  fileId?: string
+  url?: string
+  left?: boolean
+}
+const TOKEN_KEY = 'meiwei-yuni.remote.token'
+const ACTIVE_SPACE_KEY = 'meiwei-yuni.remote.space'
+
+function readBase64(filePath: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    Taro.getFileSystemManager().readFile({
+      filePath,
+      encoding: 'base64',
+      success: (result) => resolve(String(result.data)),
+      fail: (error) => reject(new Error(error.errMsg || '读取图片失败')),
+    })
+  })
+}
+
+/**
+ * 自建服务客户端：登录换取令牌，所有共享空间读写都经过 HTTPS API。
+ * 客户端不能直接访问服务器数据目录，也不信任本地声明的成员身份。
+ */
+export class RemoteClient implements PlannerClient {
+  readonly mode = 'remote' as const
+  private apiBase: string
+  private token = ''
+  private session!: Session
+  private reading: Promise<Session> | null = null
+  private uploaded = new Map<string, string>()
+  constructor(apiBase: string) {
+    const base = String(apiBase || '').replace(/\/$/, '')
+    if (!/^https?:\/\/[^\s]+$/i.test(base)) throw new Error('服务地址必须是 http(s) URL')
+    this.apiBase = base
+  }
+  private async send(
+    path: string,
+    payload: Record<string, unknown>,
+    withAuth: boolean
+  ): Promise<{ statusCode: number; data: Response<unknown> }> {
+    if (withAuth) await this.ensureToken()
+    const header: Record<string, string> = { 'Content-Type': 'application/json' }
+    if (withAuth) header.Authorization = 'Bearer ' + this.token
+    const response = await Taro.request({
+      url: this.apiBase + path,
+      method: 'POST',
+      data: payload,
+      header,
+      timeout: 25000,
+    }).catch(() => {
+      throw new Error('服务连接失败，请检查网络、服务地址与 HTTPS 配置')
+    })
+    return { statusCode: response.statusCode, data: response.data as Response<unknown> }
+  }
+  private async ensureToken() {
+    if (this.token) return
+    const saved = Taro.getStorageSync(TOKEN_KEY)
+    if (typeof saved === 'string' && saved) {
+      this.token = saved
+      return
+    }
+    const login = await Taro.login().catch(() => {
+      throw new Error('微信登录失败，请重新打开小程序')
+    })
+    const response = await this.send('/api/login', { code: login.code }, false),
+      result = response.data
+    if (response.statusCode < 200 || response.statusCode >= 300 || !result?.token)
+      throw new Error(result?.error?.message || '微信登录失败，请稍后重试')
+    this.token = result.token
+    Taro.setStorageSync(TOKEN_KEY, this.token)
+  }
+  private async call<T extends Response<unknown>>(
+    path: string,
+    payload: Record<string, unknown> = {}
+  ): Promise<T> {
+    let response = await this.send(path, payload, true)
+    if (response.statusCode === 401) {
+      this.token = ''
+      Taro.removeStorageSync(TOKEN_KEY)
+      response = await this.send(path, payload, true)
+    }
+    const result = response.data as T
+    if (response.statusCode < 200 || response.statusCode >= 300 || !result?.ok) {
+      throw new Error(result?.error?.message || '服务返回异常，请稍后重试')
+    }
+    if (result.urls) setRemotePhotoUrls(result.urls)
+    if (result.fileId && result.url) setRemotePhotoUrls({ [result.fileId]: result.url })
+    return result
+  }
+  async ready() {
+    await this.read()
+  }
+  snapshot() {
+    if (!this.session) throw new Error('共享数据尚未加载')
+    return copy(this.session)
+  }
+  read(): Promise<Session> {
+    if (this.reading) return this.reading
+    this.reading = this.load().finally(() => {
+      this.reading = null
+    })
+    return this.reading
+  }
+  private async load() {
+    const requested = this.session?.activeSpaceId,
+      r = await this.call<Response<Session>>('/api/bootstrap', {
+        spaceId: requested || String(Taro.getStorageSync(ACTIVE_SPACE_KEY) || ''),
+      })
+    // 切换空间时若旧请求晚到，不覆盖用户已经选择的空间。
+    if (requested && this.session.activeSpaceId !== requested) return this.snapshot()
+    if (!r.space || !r.actorId || !r.spaces?.length) throw new Error('服务端没有返回可用的共享空间')
+    const incoming = r.space,
+      cached = this.session?.spaces.find((s) => s.id === incoming.id),
+      space = cached && cached.revision > incoming.revision ? cached : incoming
+    this.session = {
+      schema: 1,
+      actorId: r.actorId,
+      activeSpaceId: space.id,
+      spaces: r.spaces.map((summary) =>
+        summary.id === space.id
+          ? space
+          : { ...createSpace(summary.id!, summary.name!, summary.ownerId!, '家人'), ...summary }
+      ),
+    }
+    Taro.setStorageSync(ACTIVE_SPACE_KEY, space.id)
+    return this.snapshot()
+  }
+  private replace(space: Space, activate = false) {
+    const index = this.session.spaces.findIndex((s) => s.id === space.id)
+    if (index >= 0) {
+      if (this.session.spaces[index].revision <= space.revision) this.session.spaces[index] = space
+    } else this.session.spaces.push(space)
+    if (activate) this.session.activeSpaceId = space.id
+    Taro.setStorageSync(ACTIVE_SPACE_KEY, this.session.activeSpaceId)
+  }
+  private async upload(photo: string) {
+    if (['salad', 'bowl', 'soup', 'greens'].includes(photo) || photo.startsWith('spaces/'))
+      return photo
+    const cacheKey = this.session.activeSpaceId + ':' + photo
+    if (this.uploaded.has(cacheKey)) return this.uploaded.get(cacheKey)!
+    const ext = /\.(png|webp|jpe?g)(?:$|\?)/i.exec(photo)?.[1]?.toLowerCase() || 'jpg',
+      data = await readBase64(photo),
+      result = await this.call<Response<unknown>>('/api/upload', {
+        spaceId: this.session.activeSpaceId,
+        data,
+        ext,
+      })
+    if (!result.fileId) throw new Error('图片上传失败')
+    this.uploaded.set(cacheKey, result.fileId)
+    return result.fileId
+  }
+  async run(command: string, data: Record<string, unknown> = {}): Promise<Outcome> {
+    const payload = { ...data }
+    if (typeof payload.photo === 'string' && payload.photo)
+      payload.photo = await this.upload(payload.photo)
+    const result = await this.call<Response<Outcome>>('/api/execute', {
+      spaceId: this.session.activeSpaceId,
+      command,
+      data: payload,
+    })
+    if (result.left) await this.read()
+    else this.replace(result.space!)
+    return {
+      space: this.session.spaces.find((s) => s.id === this.session.activeSpaceId)!,
+      result: result.result,
+    }
+  }
+  async create(name: string, nickname: string) {
+    const result = await this.call<Response<unknown>>('/api/space/create', { name, nickname })
+    this.replace(result.space!, true)
+    return result.space!
+  }
+  async switchSpace(id: string) {
+    const result = await this.call<Response<unknown>>('/api/space/get', { spaceId: id })
+    this.replace(result.space!, true)
+  }
+  switchActor() {
+    throw new Error('自建服务模式由微信身份识别，无法切换为其他成员')
+  }
+  async join(spaceId: string, token: string, name: string) {
+    const result = await this.call<Response<unknown>>('/api/execute', {
+      spaceId,
+      command: 'space.join',
+      data: { token, name },
+    })
+    if (!result.space) throw new Error('加入共享空间失败')
+    this.replace(result.space, true)
+  }
+  async recognize(kind: RecognitionDraft['kind'], photo: string, requestId: string) {
+    const fileId = await this.upload(photo),
+      result = await this.call<Response<unknown>>('/api/recognize', {
+        spaceId: this.session.activeSpaceId,
+        kind,
+        photo: fileId,
+        requestId,
+      })
+    if (!result.draft) throw new Error('识别没有返回可用结果')
+    return result.draft
+  }
+}
