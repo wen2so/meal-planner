@@ -13,8 +13,12 @@
 | `SESSION_SECRET`                          | 必需     | 至少 24 个字符，用于签发和校验登录令牌                                                      |
 | HTTPS API 域名                            | 必需     | 例如 `https://api.example.com`；加入微信小程序 request / uploadFile / downloadFile 合法域名 |
 | `DATA_DIR`                                | 可选     | 空间 JSON 目录，默认 `server/data`                                                          |
-| `STORAGE_DIR`                             | 可选     | 图片目录，默认 `DATA_DIR/storage`；可指向挂载的云存储                                       |
-| `PUBLIC_BASE_URL`                         | 建议     | 生成图片 URL 的对外地址；应等于 HTTPS API 域名                                              |
+| `STORAGE_DRIVER`                          | 可选     | `local`（默认，落盘）或 `oss`（阿里云 OSS）                                                 |
+| `STORAGE_DIR`                             | 可选     | local 模式的图片目录，默认 `DATA_DIR/storage`；可指向挂载的云存储                           |
+| `OSS_REGION` / `OSS_BUCKET`               | OSS 必需 | 例如 `oss-cn-hangzhou` 和你的 Bucket                                                        |
+| `OSS_ACCESS_KEY_ID` / `_SECRET`           | OSS 必需 | 建议使用只授权该 Bucket 前缀的 RAM 用户                                                     |
+| `OSS_PUBLIC_BASE_URL`                     | 可选     | 自定义域名 / CDN；私有 Bucket 不填时返回 1 小时签名 URL                                     |
+| `PUBLIC_BASE_URL`                         | 建议     | local 图片 URL 的对外地址；应等于 HTTPS API 域名                                            |
 | `AI_BASE_URL` / `AI_MODEL` / `AI_API_KEY` | 可选     | 兼容 OpenAI Chat Completions 的视觉模型；密钥只放服务器                                     |
 
 AppID 不是密钥，可以写入本地配置；`WECHAT_APP_SECRET`、`SESSION_SECRET` 和 `AI_API_KEY` 不要提交到 Git，也不要发在聊天里。
@@ -66,6 +70,55 @@ npm run build:weapp
 
 7. 用微信开发者工具导入仓库根目录，真机预览并测试登录、共享空间和图片。
 
+## 阿里云部署选项
+
+### 方案一：ECS / 轻量应用服务器 + OSS（推荐，改动最少）
+
+- ECS 或轻量应用服务器运行 `server/`，`DATA_DIR` 放服务器磁盘或挂载的 NAS。
+- 图片放 OSS：安装服务端依赖并配置：
+
+```sh
+npm run server:install
+```
+
+```sh
+STORAGE_DRIVER=oss
+OSS_REGION=oss-cn-hangzhou
+OSS_BUCKET=your-bucket
+OSS_ACCESS_KEY_ID=...
+OSS_ACCESS_KEY_SECRET=...
+# 可选；不填则返回私有 Bucket 的临时签名 URL
+OSS_PUBLIC_BASE_URL=https://cdn.example.com
+OSS_PREFIX=meiwei-yuni/
+```
+
+- 建议使用 RAM 用户，只授予该 Bucket 下 `meiwei-yuni/*` 的读写权限；AccessKey 只放 ECS 环境变量。
+- OSS Bucket 可以设为私有。未配置 `OSS_PUBLIC_BASE_URL` 时，服务端返回约 1 小时有效的签名 URL，客户端会在后续同步中刷新。
+- 小程序后台把 API 域名加入 request / uploadFile / downloadFile 合法域名；如果图片使用独立 OSS/CDN 域名，也要加入 downloadFile 合法域名。
+
+### 方案二：函数计算 FC + OSS + Tablestore / RDS（完全不用 ECS）
+
+- 用函数计算的 **Web 函数** 运行现有 Node HTTP 服务，监听平台要求的端口（通常 9000），配置 HTTP 触发器即可；不需要 API Gateway 也可以直接获得 HTTPS 地址。
+- 图片用 OSS（同上）。
+- 空间 JSON 不能持久保存在函数实例磁盘上。两种做法：
+  1. **Tablestore / RDS**：把 `server/store.js` 换成对应存储适配器；需要先建表并配置连接信息。这是多实例下可靠的方案。
+  2. **挂载 NAS**：把 `DATA_DIR` 指向 NAS；当前文件锁只在单实例内有效，需要把函数最大实例数限制为 1，或补分布式锁。
+- 当前仓库的默认 `FileStore` 是单实例文件存储；选择 FC 前请告诉我你更倾向 Tablestore 还是 RDS，我再补对应适配器和迁移脚本。
+- 视觉识别可以用阿里云百炼的 OpenAI 兼容地址，例如 `AI_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1`，再填支持图片输入的模型名和 API Key。
+
+### 方案三：SAE + NAS + OSS（不想管理 ECS，但想保留现有文件存储）
+
+- 把 `server/` 打成容器部署到 Serverless 应用引擎 SAE，挂载 NAS 作为 `DATA_DIR`，图片用 OSS。
+- 这样不用维护 ECS，代码基本不变；仍需注意多实例下文件锁只覆盖单进程，建议固定单实例或换成共享数据库。
+
+### 完全不用服务器的结论
+
+如果目标是“没有任何服务器/实例”：
+
+- **函数计算 FC Web 函数 + OSS + Tablestore（或 RDS）** 是最接近的 serverless 组合。
+- 只靠 OSS 保存 JSON 也能做，但需要新增带条件写入的 OSS Store 适配器，且空间列表要扫描对象；对家庭规模可用，不如 Tablestore/RDS 直观。
+- 无论哪种方案，微信登录 `code` 换 `openid` 都必须在一个能保管 AppSecret 的服务端执行，不能放在小程序里。
+
 ## 服务端接口
 
 - `POST /api/login`：`{ code }`，返回短期登录令牌和内部用户 ID。
@@ -74,7 +127,7 @@ npm run build:weapp
 - `POST /api/execute`：`{ spaceId, command, data }`，执行与本地模式相同的业务动作。
 - `POST /api/recognize`：`{ spaceId, kind, photo, requestId }`，生成待确认识别初稿。
 - `POST /api/upload`：`{ spaceId, data(base64), ext }`，保存图片并返回文件 ID 与 URL。
-- `GET /uploads/spaces/...`：读取图片；路径不可枚举，图片 URL 不做签名。
+- `GET /uploads/spaces/...`：local 模式的图片读取；OSS 模式直接返回 OSS 签名 URL 或自定义域名 URL。
 - `GET /health`：健康检查。
 
 所有业务请求使用 `Authorization: Bearer <token>`。令牌由 `SESSION_SECRET` 做 HMAC-SHA256 签名，默认 30 天有效；过期后客户端会用新的 `Taro.login()` code 自动重新登录。

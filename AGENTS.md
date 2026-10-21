@@ -26,6 +26,7 @@
 | `npm run format` / `npm run format:check` | Prettier 写入 / 检查                                 |
 | `npm run icons`                           | 从 Lucide 重新生成 `src/assets/icons/` 与 `icons.ts` |
 | `npm run build:server`                    | 将 `src/domain` 编译到 `server/lib`                  |
+| `npm run server:install`                  | 安装服务端依赖（阿里云 OSS 驱动需要）                |
 | `npm run server:start`                    | 启动自建 Node 服务                                   |
 | `npm run configure:wechat`                | 写入本地 AppID / API 地址（仅本地文件）              |
 
@@ -68,6 +69,7 @@
 - 成员校验、邀请、权限和库存扣减必须在服务端完成；客户端不得直接读写 `DATA_DIR`。
 - `publicSpace` 对普通成员隐藏邀请列表；`receipts`（额度、任务、防重）永远不返回客户端。
 - 图片必须上传到 `spaces/<空间ID>/<内部用户ID>/`，服务端校验路径；不能引用其他空间或他人的文件。
+- 图片存储支持 `STORAGE_DRIVER=local` 和 `STORAGE_DRIVER=oss`；OSS AccessKey、AppSecret、`SESSION_SECRET` 和 AI key 一样只放服务器环境变量，建议使用最小权限 RAM 用户。
 - 视觉模型输出必须清洗：只接受白名单字段，图片地址、身份和 `verified` 由服务端决定，默认 `false`。
 - 识别额度为每位用户每个空间每天 20 次；请求标识要复用成功结果。模型不可用时回退人工录入。
 - 单空间上限 20 位成员 / 500 道菜品；单次写入小于 900KB。
