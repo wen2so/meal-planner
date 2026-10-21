@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { View, Text, Image, Button } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { usePlanner, useSpace } from '../services/context'
-import { Tag, NavLink, Link, notify } from '../components/ui'
+import { Tag, NavLink, Link, Primary, notify } from '../components/ui'
 import { day, selectedIds } from '../domain'
 import type { Weather } from '../domain/recommend'
 import { photoUrl } from '../services/photos'
@@ -10,16 +10,24 @@ import { getWeather, getWeatherAt, locate, saveLocation, savedLocation } from '.
 import { Icon } from '../components/Icon'
 import type { IconName } from '../components/Icon'
 import { APP_TAGLINE } from '../brand'
+import { dayGreeting, friendlyDate } from '../services/format'
+import { DishForm } from './Dishes'
 
 export default function HomePage() {
   const p = usePlanner(),
     s = useSpace(),
     [weather, setWeather] = useState<Weather | null>(null),
     [locating, setLocating] = useState(false),
+    [located, setLocated] = useState(() => !!savedLocation()),
+    [adding, setAdding] = useState(false),
     city = String(Taro.getStorageSync('meiwei-yuni.city') || '杭州'),
     today = day(Date.now()),
-    active = s.meals.find((m) => ['collecting', 'cooking'].includes(m.status)),
+    activeMeals = s.meals.filter((m) => ['collecting', 'cooking'].includes(m.status)),
+    active = activeMeals[0],
     completed = s.meals.find((m) => m.status === 'completed' && m.date === today),
+    hasDishes = s.dishes.some((d) => !d.archived),
+    diners = active ? s.members.filter((m) => active.diners.includes(m.id)) : [],
+    expired = s.batches.filter((b) => b.qty > 0 && b.expiresOn && b.expiresOn < today),
     soon = s.batches
       .filter(
         (b) => b.qty > 0 && b.expiresOn >= today && b.expiresOn <= day(Date.now() + 3 * 86400000)
@@ -42,6 +50,7 @@ export default function HomePage() {
       const location = await locate(),
         result = await getWeatherAt(location)
       saveLocation(location)
+      setLocated(true)
       setWeather(result)
       if (!result) void notify('天气暂不可用，已保存当前位置')
     } catch (e) {
@@ -56,21 +65,133 @@ export default function HomePage() {
         {s.name}
         <Icon name="chevron-down" className="eyebrow-icon" />
       </Button>
-      <Text className="page-title">今晚，吃点好的</Text>
+      <Text className="page-title">{dayGreeting()}，吃点好的</Text>
       <Text className="muted brand-tagline">{APP_TAGLINE}</Text>
-      <View className="row between">
+      <View className="row between home-weather">
         <View className="icon-text">
           <Icon name="cloud-sun" className="inline-icon" />
           <Text className="muted">
-            {weather ? `${weather.city} · ${weather.temperature}°C` : `${city} · 按季节推荐`}
+            {weather
+              ? `${weather.city} · ${weather.temperature}°C`
+              : located
+                ? '当前位置 · 按季节推荐'
+                : `${city} · 按季节推荐`}
           </Text>
         </View>
-        <Text className="small-muted">把日子，吃成喜欢的样子</Text>
+        <Link onClick={useCurrentLocation}>
+          <Icon name="map-pin" className="inline-icon" />
+          {locating ? '定位中…' : located ? '更新定位' : '使用当前位置'}
+        </Link>
       </View>
-      <Link onClick={useCurrentLocation}>
-        <Icon name="map-pin" className="inline-icon" />
-        {locating ? '定位中…' : '使用当前位置'}
-      </Link>
+      {!hasDishes ? (
+        <View className="card pale setup-card">
+          <Text className="section-title">先把一道拿手菜放进来</Text>
+          <Text className="muted">
+            拍张照片，或者手动写下配方。有了第一道菜，就能一起点菜、用转盘和看推荐了。
+          </Text>
+          <Primary onClick={() => setAdding(true)}>手动录入第一道菜</Primary>
+          <Link onClick={() => p.go('capture')}>
+            <Icon name="camera" className="inline-icon" />
+            拍照或从相册选择
+          </Link>
+        </View>
+      ) : active ? (
+        <View>
+          <View className="card pale home-meal" onClick={() => p.go('meal', active.id)}>
+            <View className="row between">
+              <View>
+                <Text className="section-title">{active.name}，等你来</Text>
+                <Text className="small-muted">
+                  {friendlyDate(active.date)} · {active.servings} 人份
+                </Text>
+              </View>
+              <Tag warm={active.status === 'cooking'}>
+                {active.status === 'cooking' ? '制作中' : '点菜中'}
+              </Tag>
+            </View>
+            <View className="row">
+              <View className="avatar-group">
+                {diners.slice(0, 3).map((m) => (
+                  <Text className="avatar" key={m.id}>
+                    {m.name.slice(0, 1)}
+                  </Text>
+                ))}
+              </View>
+              <View>
+                <Text className="muted">
+                  {diners
+                    .map((m) => m.name)
+                    .slice(0, 3)
+                    .join('、')}
+                </Text>
+                <Text className="small-muted">
+                  {active.diners.length} 人参与 ·{' '}
+                  {active.status === 'cooking' ? active.dishes.length : selectedIds(active).length}{' '}
+                  道菜已选
+                </Text>
+              </View>
+            </View>
+          </View>
+          {activeMeals.length > 1 && (
+            <NavLink onClick={() => p.go('meal')}>
+              还有 {activeMeals.length - 1} 餐在同时点菜
+            </NavLink>
+          )}
+        </View>
+      ) : completed ? (
+        <View className="card pale home-meal" onClick={() => p.go('complete', completed.id)}>
+          <View className="row between">
+            <View>
+              <Text className="section-title">{completed.name}，圆满收尾</Text>
+              <Text className="small-muted">
+                {friendlyDate(completed.date)} · {completed.dishes.length} 道菜
+              </Text>
+            </View>
+            <Tag>已完成</Tag>
+          </View>
+          <View className="row">
+            <View className="avatar-group">
+              {s.members.slice(0, 3).map((m) => (
+                <Text className="avatar" key={m.id}>
+                  {m.name.slice(0, 1)}
+                </Text>
+              ))}
+            </View>
+            <View>
+              <Text className="muted">记下喜欢，下次继续</Text>
+              <Text className="small-muted">这一餐已经记入用餐回忆</Text>
+            </View>
+          </View>
+        </View>
+      ) : (
+        <View className="card pale home-meal" onClick={() => p.go('meal')}>
+          <View className="row between">
+            <View>
+              <Text className="section-title">今天的第一餐，从你开始</Text>
+              <Text className="small-muted">一起决定今天吃什么</Text>
+            </View>
+            <Tag>发起一餐</Tag>
+          </View>
+          <View className="row">
+            <View className="avatar-group">
+              {s.members.slice(0, 3).map((m) => (
+                <Text className="avatar" key={m.id}>
+                  {m.name.slice(0, 1)}
+                </Text>
+              ))}
+            </View>
+            <View>
+              <Text className="muted">
+                {s.members
+                  .map((m) => m.name)
+                  .slice(0, 3)
+                  .join('、')}
+              </Text>
+              <Text className="small-muted">把家人叫上桌，各自选想吃的菜</Text>
+            </View>
+          </View>
+        </View>
+      )}
       <View className="hero" onClick={() => p.go('recommend')}>
         <Image src={photoUrl('salad')} mode="aspectFill" className="hero-image" />
         <View className="hero-top">
@@ -103,70 +224,44 @@ export default function HomePage() {
           </Button>
         ))}
       </View>
-      <View
-        className="card pale home-meal"
-        onClick={() =>
-          p.go(active ? 'meal' : completed ? 'complete' : 'meal', active?.id || completed?.id)
-        }
-      >
-        <View className="row between">
-          <Text className="section-title">
-            {active
-              ? '今晚的餐桌，等你来'
-              : completed
-                ? '今晚的餐桌，圆满收尾'
-                : '今天的第一餐，从你开始'}
-          </Text>
-          <Tag>
-            {active
-              ? active.status === 'cooking'
-                ? '制作中'
-                : '点菜中'
-              : completed
-                ? '已完成'
-                : '发起一餐'}
-          </Tag>
-        </View>
-        <View className="row">
-          <View className="avatar-group">
-            {s.members.slice(0, 3).map((m) => (
-              <Text className="avatar" key={m.id}>
-                {m.name.slice(0, 1)}
-              </Text>
-            ))}
-          </View>
-          <View>
-            <Text className="muted">
-              {s.members
-                .map((m) => m.name)
-                .slice(0, 3)
-                .join('、')}
-            </Text>
-            <Text className="small-muted">
-              {active
-                ? `${active.diners.length} 人参与 · ${active.status === 'cooking' ? active.dishes.length : selectedIds(active).length} 道菜已选`
-                : completed
-                  ? '记下喜欢，下次继续'
-                  : '一起决定今天吃什么'}
-            </Text>
-          </View>
-        </View>
-      </View>
       <View className="row between">
         <Text className="section-title">冰箱里的小提醒</Text>
         <NavLink onClick={() => p.go('inventory')}>查看全部</NavLink>
       </View>
       <View
-        className={'card ' + (soon.length ? 'warm-card' : '')}
+        className={'card ' + (expired.length || soon.length ? 'warm-card' : '')}
         onClick={() => p.go('inventory')}
       >
-        <Text className="muted">
-          {soon.length
-            ? `${soon[0].name} ${soon[0].expiresOn === today ? '今天' : '在 ' + soon[0].expiresOn + ' 前'}到期，优先安排一下？`
-            : '食材日期、余量和采购，都可以在小冰箱里管理。'}
-        </Text>
+        <View className="row between">
+          <Text className="muted">
+            {expired.length
+              ? `有 ${expired.length} 项食材已经过期，记得清理。`
+              : soon.length
+                ? `${soon[0].name} ${
+                    soon[0].expiresOn === today
+                      ? '今天到期'
+                      : friendlyDate(soon[0].expiresOn) + '前到期'
+                  }${soon.length > 1 ? `，还有 ${soon.length - 1} 项临期` : ''}。`
+                : '食材日期、余量和采购，都可以在小冰箱里管理。'}
+          </Text>
+          {(expired.length > 0 || soon.length > 0) && (
+            <Tag warm>{expired.length ? `过期 ${expired.length}` : `临期 ${soon.length}`}</Tag>
+          )}
+        </View>
+        {expired.length > 0 && soon.length > 0 && (
+          <Text className="muted">另有 {soon.length} 项临期，优先安排一下？</Text>
+        )}
       </View>
       <NavLink onClick={() => p.go('history')}>看看以前一起吃过的饭</NavLink>
+      {adding && (
+        <DishForm
+          onClose={() => setAdding(false)}
+          onSaved={() => {
+            setAdding(false)
+            p.goTab('menu')
+          }}
+        />
+      )}
     </View>
   )
 }

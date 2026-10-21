@@ -8,6 +8,7 @@ import { DishForm } from './Dishes'
 import { photoUrl, pickPhoto } from '../services/photos'
 import { newId } from '../services/ids'
 import { sampleDishes } from '../domain/fixtures'
+import { STORAGE_PLACES, UNITS } from '../services/constants'
 
 export function CapturePage() {
   const p = usePlanner(),
@@ -73,7 +74,7 @@ export function CapturePage() {
         </View>
       </View>
       <Text className="local-note">
-        照片会交给识别服务生成待确认初稿，保存前请核对；示例入口不会调用识别模型。
+        识别只生成待核对的草稿，确认前不会保存；示例只用于体验，不会上传照片。
       </Text>
       {photo && (
         <Primary
@@ -114,6 +115,7 @@ export function RecognitionPage() {
   if (!d)
     return (
       <Empty
+        icon="camera"
         title="先选择一张照片"
         action={{ label: '返回拍照录菜', onClick: () => p.go('capture') }}
       />
@@ -124,7 +126,7 @@ export function RecognitionPage() {
       <View className="row recognition-heading">
         <Image className="recognition-thumb" src={photoUrl(d.photo)} mode="aspectFill" />
         <View>
-          <Tag>{d.source === 'sample' ? '示例识别初稿' : 'AI 初稿'}</Tag>
+          <Tag>{d.source === 'sample' ? '示例识别初稿' : '自动识别初稿'}</Tag>
           <Text className="item-title block spaced-small">来核对一下，再保存</Text>
           <Text className="muted">确认之前，不会写入正式数据</Text>
         </View>
@@ -188,19 +190,38 @@ export function RecognitionPage() {
               value: stock?.qty ? String(stock.qty) : '',
               type: 'digit',
               required: true,
+              validate: (v) => (Number(v) > 0 && Number(v) <= 100000 ? undefined : '余量需大于 0'),
             },
-            { key: 'unit', label: '单位', value: stock?.unit || 'g', required: true },
-            { key: 'place', label: '存放位置', value: '冷藏', required: true },
-            { key: 'expiresOn', label: '保质日期（YYYY-MM-DD，可空）' },
+            {
+              key: 'unit',
+              label: '单位',
+              value: stock?.unit || 'g',
+              type: 'select',
+              options: UNITS,
+              required: true,
+            },
+            {
+              key: 'place',
+              label: '存放位置',
+              value: '冷藏',
+              type: 'select',
+              options: STORAGE_PLACES,
+              required: true,
+            },
+            { key: 'expiresOn', label: '保质日期（可空）', type: 'date' },
           ]}
           submit="确认入库"
           onClose={() => setStockForm(false)}
           onSubmit={async (v) => {
-            await p.run('stock.add', {
-              ...v,
-              qty: Number(v.qty),
-              requestId: stockRequestId,
-            })
+            await p.run(
+              'stock.add',
+              {
+                ...v,
+                qty: Number(v.qty),
+                requestId: stockRequestId,
+              },
+              '已入库'
+            )
             p.go('inventory')
           }}
         />

@@ -1,13 +1,41 @@
-import { useState } from 'react'
-import { View, Text, Image, Input, Button } from '@tarojs/components'
+import { useRef, useState } from 'react'
+import { View, Text, Image, Input, Button, Picker } from '@tarojs/components'
+import Taro from '@tarojs/taro'
 import { usePlanner, useSpace } from '../services/context'
-import { FormSheet, Primary, Link, NavLink, Tag, Empty, confirm, notify } from '../components/ui'
+import {
+  FormSheet,
+  Primary,
+  Link,
+  NavLink,
+  Tag,
+  Empty,
+  SrOnly,
+  confirm,
+  notify,
+} from '../components/ui'
 import { Icon } from '../components/Icon'
-import { parseIngredients } from '../domain'
-import type { Dish } from '../domain'
+import { normalizeIngredient } from '../domain'
+import type { Dish, Ingredient } from '../domain'
 import { photoUrl, pickPhoto } from '../services/photos'
-import { addDishToMeal } from '../services/actions'
+import { addDishToMeal, collectingMealFor } from '../services/actions'
+import {
+  COMMON_ALLERGENS,
+  DISH_CATEGORIES,
+  UNITS,
+  splitTags,
+  toggleTag,
+} from '../services/constants'
+import { WishButton, wishCount } from '../components/WishButton'
 
+interface IngredientRow {
+  name: string
+  qty: string
+  unit: string
+}
+function rowsOf(dish?: Partial<Dish>): IngredientRow[] {
+  if (!dish?.ingredients?.length) return [{ name: '', qty: '', unit: 'g' }]
+  return dish.ingredients.map((i) => ({ name: i.name, qty: String(i.qty), unit: i.unit }))
+}
 export function DishForm({
   dish,
   onClose,
@@ -20,38 +48,111 @@ export function DishForm({
   onSaved?: (id: string) => void
 }) {
   const p = usePlanner(),
+    s = useSpace(),
     d = dish || initial,
-    [photo, setPhoto] = useState(d?.photo || '')
+    [photo, setPhoto] = useState(d?.photo || ''),
+    [rows, setRows] = useState<IngredientRow[]>(() => rowsOf(d)),
+    [rowError, setRowError] = useState(''),
+    initialRows = useRef(rowsOf(d)),
+    categoryOptions = [
+      ...new Set([
+        ...DISH_CATEGORIES,
+        ...s.dishes.filter((x) => !x.archived).map((x) => x.category),
+      ]),
+    ],
+    rowsChanged = JSON.stringify(rows) !== JSON.stringify(initialRows.current)
+  function updateRow(index: number, patch: Partial<IngredientRow>) {
+    setRows((current) => current.map((row, i) => (i === index ? { ...row, ...patch } : row)))
+    if (rowError) setRowError('')
+  }
   return (
     <FormSheet
       title={dish ? '编辑共享配方' : '录入一道拿手菜'}
-      description="食材每行一项，按标准份数填写用量；不确定的配方保持“待核对”。"
+      description="食材按标准份数填写用量；不确定的配方保持“待核对”。"
+      dirty={rowsChanged || photo !== (d?.photo || '')}
       header={
-        <View className="row form-photo">
-          <Image className="photo-thumb" mode="aspectFill" src={photoUrl(photo)} />
-          <Link
-            onClick={async () => {
-              try {
-                setPhoto(await pickPhoto())
-              } catch (e) {
-                void notify((e as Error).message || '未选择图片')
-              }
-            }}
+        <View>
+          <View className="row form-photo">
+            <Image className="photo-thumb" mode="aspectFill" src={photoUrl(photo)} />
+            <View>
+              <Link
+                onClick={async () => {
+                  try {
+                    setPhoto(await pickPhoto())
+                  } catch (e) {
+                    void notify((e as Error).message || '未选择图片')
+                  }
+                }}
+              >
+                <Icon name="camera" className="inline-icon" />
+                {photo ? '换一张菜品照片' : '选择自己的菜品照片'}
+              </Link>
+              <Text className="small-muted">未选择时使用示意图</Text>
+            </View>
+          </View>
+          <Text className="field-label ingredient-heading">食材与用量</Text>
+          {rows.map((row, index) => (
+            <View className="ingredient-edit-row" key={index}>
+              <Input
+                className="form-input ingredient-name"
+                value={row.name}
+                placeholder="食材，如番茄"
+                placeholderClass="input-placeholder"
+                onInput={(e) => updateRow(index, { name: e.detail.value })}
+              />
+              <Input
+                className="form-input ingredient-qty"
+                type="digit"
+                value={row.qty}
+                placeholder="用量"
+                placeholderClass="input-placeholder"
+                onInput={(e) => updateRow(index, { qty: e.detail.value })}
+              />
+              <Picker
+                mode="selector"
+                range={UNITS}
+                value={Math.max(0, UNITS.indexOf(row.unit))}
+                onChange={(e) => updateRow(index, { unit: UNITS[Number(e.detail.value)] || 'g' })}
+              >
+                <View className="form-input ingredient-unit">{row.unit}</View>
+              </Picker>
+              <Button
+                className="icon-button ingredient-remove"
+                disabled={rows.length <= 1}
+                onClick={() => setRows((current) => current.filter((_, i) => i !== index))}
+              >
+                <Icon name="trash-2" className="inline-icon" />
+                <SrOnly>删除这项食材</SrOnly>
+              </Button>
+            </View>
+          ))}
+          <Button
+            className="link-button"
+            onClick={() => setRows((current) => [...current, { name: '', qty: '', unit: 'g' }])}
           >
-            <Icon name="camera" className="inline-icon" />
-            选择自己的菜品照片
-          </Link>
+            <Icon name="plus" className="inline-icon" />
+            添加一项食材
+          </Button>
+          {rowError && <Text className="field-error">{rowError}</Text>}
         </View>
       }
       fields={[
         { key: 'name', label: '菜品名称', value: d?.name, required: true },
-        { key: 'category', label: '分类', value: d?.category || '家常', required: true },
+        {
+          key: 'category',
+          label: '分类',
+          value: d?.category || '家常',
+          type: 'select',
+          options: categoryOptions,
+          required: true,
+        },
         {
           key: 'minutes',
           label: '预计时间（分钟）',
           value: String(d?.minutes || 20),
           type: 'number',
           required: true,
+          validate: (v) => (Number(v) > 0 && Number(v) <= 300 ? undefined : '时间需为 1–300 分钟'),
         },
         {
           key: 'servings',
@@ -59,16 +160,14 @@ export function DishForm({
           value: String(d?.servings || 2),
           type: 'digit',
           required: true,
+          validate: (v) => (Number(v) > 0 && Number(v) <= 20 ? undefined : '份数需为 1–20 人'),
         },
         {
-          key: 'ingredients',
-          label: '食材与用量',
-          value: d?.ingredients?.map((i) => `${i.name} ${i.qty} ${i.unit}`).join('\n'),
+          key: 'steps',
+          label: '做法（每行一步）',
+          value: d?.steps?.join('\n'),
           type: 'textarea',
-          placeholder: '三文鱼 300 g\n时蔬 200 g\n柠檬 0.5 个',
-          required: true,
         },
-        { key: 'steps', label: '做法（每行一步）', value: d?.steps?.join('\n'), type: 'textarea' },
         {
           key: 'tags',
           label: '标签（顿号分隔）',
@@ -86,11 +185,47 @@ export function DishForm({
           label: '我已核对食材、调味与过敏原',
           value: d?.verified ? 'yes' : 'no',
           type: 'boolean',
+          help: '有家人登记了禁忌时，未核对的配方不会参与推荐和点菜。',
         },
       ]}
+      render={(values, setValues) => (
+        <View className="sheet-extra">
+          <Text className="field-label">常见过敏原，点一下加入</Text>
+          <View className="filter-row">
+            {COMMON_ALLERGENS.map((allergen) => (
+              <Button
+                key={allergen}
+                className={
+                  'filter ' +
+                  (splitTags(values.allergens || '').includes(allergen) ? 'selected' : '')
+                }
+                onClick={() =>
+                  setValues({ ...values, allergens: toggleTag(values.allergens || '', allergen) })
+                }
+              >
+                {allergen}
+              </Button>
+            ))}
+          </View>
+        </View>
+      )}
       submit={dish ? '保存共享配方' : '确认保存到共享菜单'}
       onClose={onClose}
       onSubmit={async (v) => {
+        setRowError('')
+        let ingredients: Ingredient[]
+        try {
+          ingredients = rows.map((row) =>
+            normalizeIngredient({
+              name: row.name,
+              qty: Number(row.qty),
+              unit: row.unit,
+            })
+          )
+        } catch (e) {
+          setRowError((e as Error).message)
+          throw e
+        }
         const result = await p.run(dish ? 'dish.update' : 'dish.create', {
           id: dish?.id,
           revision: dish?.revision,
@@ -99,10 +234,10 @@ export function DishForm({
           photo,
           minutes: Number(v.minutes),
           servings: Number(v.servings),
-          ingredients: parseIngredients(v.ingredients),
+          ingredients,
           steps: v.steps.split('\n').filter(Boolean),
-          tags: v.tags.split(/[,，、]/).filter(Boolean),
-          allergens: v.allergens.split(/[,，、]/).filter(Boolean),
+          tags: splitTags(v.tags),
+          allergens: splitTags(v.allergens),
           verified: v.verified === 'yes',
         })
         onClose()
@@ -119,18 +254,30 @@ export function MenuPage() {
     [search, setSearch] = useState(''),
     [adding, setAdding] = useState(false),
     wishes = s.wishes[p.session.actorId] || []
-  const categories = [
+  const query = search.trim(),
+    categories = [
       '全部',
       ...new Set(s.dishes.filter((d) => !d.archived).map((d) => d.category)),
-      '想吃',
+      '我的想吃',
     ],
     dishes = s.dishes.filter(
       (d) =>
         !d.archived &&
         (category === '全部' ||
-          (category === '想吃' ? wishes.includes(d.id) : d.category === category)) &&
-        d.name.includes(search)
+          (category === '我的想吃' ? wishes.includes(d.id) : d.category === category)) &&
+        (!query ||
+          d.name.includes(query) ||
+          d.tags.some((t) => t.includes(query)) ||
+          d.ingredients.some((i) => i.name.includes(query)))
     )
+  async function addDish() {
+    const result = await Taro.showActionSheet({
+      itemList: ['拍照或从相册选择', '手动录入'],
+    }).catch(() => null)
+    if (!result) return
+    if (result.tapIndex === 0) p.go('capture')
+    else setAdding(true)
+  }
   return (
     <View className="page-content">
       <View className="row between">
@@ -140,17 +287,26 @@ export function MenuPage() {
             {s.dishes.filter((d) => !d.archived).length} 道收藏 · {s.members.length} 人一起打理
           </Text>
         </View>
-        <Button className="square-add" onClick={() => p.go('capture')}>
+        <Button className="square-add" onClick={() => void addDish()}>
           <Icon name="plus-white" />
+          <SrOnly>添加菜品</SrOnly>
         </Button>
       </View>
       <View className="search-box">
         <Icon name="search" className="search-icon" />
         <Input
-          placeholder="找一道今天想吃的菜"
+          placeholder="找菜名、食材或标签"
           value={search}
+          confirmType="search"
+          placeholderClass="input-placeholder"
           onInput={(e) => setSearch(e.detail.value)}
         />
+        {search && (
+          <Button className="search-clear" onClick={() => setSearch('')}>
+            <Icon name="x" />
+            <SrOnly>清除搜索</SrOnly>
+          </Button>
+        )}
       </View>
       <View className="filter-row">
         {categories.map((c) => (
@@ -165,48 +321,56 @@ export function MenuPage() {
       </View>
       {dishes.length ? (
         <View className="dish-grid">
-          {dishes.map((d) => (
-            <View className="dish-card" key={d.id}>
-              <View className="dish-photo-wrap" onClick={() => p.go('detail', d.id)}>
-                <Image src={photoUrl(d.photo)} className="dish-photo" mode="aspectFill" />
-                {!d.photo && <Text className="image-note">示意图</Text>}
-              </View>
-              <Button
-                className={'wish-button ' + (wishes.includes(d.id) ? 'on' : '')}
-                onClick={() => void p.run('wish.toggle', { id: d.id }).catch(() => {})}
-              >
-                <Icon
-                  name={wishes.includes(d.id) ? 'heart-filled' : 'heart'}
-                  className="wish-icon"
-                />
-              </Button>
-              <View className="dish-copy" onClick={() => p.go('detail', d.id)}>
-                <Text className="dish-name">{d.name}</Text>
-                <View className="row between">
-                  <View className="small-muted icon-text">
-                    <Icon name="clock" className="inline-icon" />
-                    <Text>{d.minutes} 分钟</Text>
-                  </View>
-                  <Text className="small-muted">
-                    {s.members.find((m) => m.id === d.creatorId)?.name || '家人'}的拿手菜
-                  </Text>
+          {dishes.map((d) => {
+            const count = wishCount(s.wishes, d.id)
+            return (
+              <View className="dish-card" key={d.id}>
+                <View className="dish-photo-wrap" onClick={() => p.go('detail', d.id)}>
+                  <Image src={photoUrl(d.photo)} className="dish-photo" mode="aspectFill" />
+                  {!d.photo && <Text className="image-note">示意图</Text>}
                 </View>
-                <Tag>{d.tags[0] || d.category}</Tag>
+                <WishButton dishId={d.id} />
+                <View className="dish-copy" onClick={() => p.go('detail', d.id)}>
+                  <Text className="dish-name">{d.name}</Text>
+                  <View className="row between">
+                    <View className="small-muted icon-text">
+                      <Icon name="clock" className="inline-icon" />
+                      <Text>{d.minutes} 分钟</Text>
+                    </View>
+                    <Text className="small-muted">
+                      {s.members.find((m) => m.id === d.creatorId)?.name || '家人'}的拿手菜
+                    </Text>
+                  </View>
+                  <View className="tag-row">
+                    <Tag>{d.tags[0] || d.category}</Tag>
+                    {count > 0 && <Tag warm>{count} 人想吃</Tag>}
+                  </View>
+                </View>
               </View>
-            </View>
-          ))}
+            )
+          })}
         </View>
       ) : (
         <Empty
-          title={search ? '暂时没找到这道菜' : '把第一道拿手菜放进来'}
-          description="自己录入，也可以从示例照片开始体验。"
-          action={{ label: '手动录入菜品', onClick: () => setAdding(true) }}
+          title={query ? '暂时没找到这道菜' : '把第一道拿手菜放进来'}
+          description={
+            query
+              ? `没有找到包含“${query}”的菜品，换个菜名、食材或标签试试。`
+              : '自己录入，也可以从示例照片开始体验。'
+          }
+          action={
+            query
+              ? { label: '清除搜索', onClick: () => setSearch('') }
+              : { label: '添加一道菜', onClick: () => void addDish() }
+          }
         />
       )}
-      <Link onClick={() => setAdding(true)}>
-        <Icon name="plus" className="inline-icon" />
-        手动录入一道菜
-      </Link>
+      {dishes.length > 0 && (
+        <Link onClick={() => void addDish()}>
+          <Icon name="plus" className="inline-icon" />
+          添加菜品
+        </Link>
+      )}
       {adding && <DishForm onClose={() => setAdding(false)} />}
     </View>
   )
@@ -219,13 +383,19 @@ export function DetailPage() {
   if (!d || d.archived)
     return (
       <Empty
+        icon="circle-alert"
         title="菜品不存在或已归档"
-        action={{ label: '回到共享菜单', onClick: () => p.go('menu') }}
+        action={{ label: '回到共享菜单', onClick: () => p.goTab('menu') }}
       />
     )
+  const target = collectingMealFor(s, p.session.actorId, p.mealId),
+    count = wishCount(s.wishes, d.id)
   return (
     <View>
-      <Image className="detail-hero" src={photoUrl(d.photo)} mode="aspectFill" />
+      <View className="detail-hero-wrap">
+        <Image className="detail-hero" src={photoUrl(d.photo)} mode="aspectFill" />
+        {!d.photo && <Text className="image-note">示意图</Text>}
+      </View>
       <View className="page-content detail-body">
         <View className="row between">
           <Text className="page-title">{d.name}</Text>
@@ -234,23 +404,13 @@ export function DetailPage() {
               <Icon name="share-2-green" className="inline-icon" />
               分享
             </Button>
-            <Button
-              className={
-                'wish-button inline ' +
-                ((s.wishes[p.session.actorId] || []).includes(d.id) ? 'on' : '')
-              }
-              onClick={() => void p.run('wish.toggle', { id: d.id }).catch(() => {})}
-            >
-              <Icon
-                name={(s.wishes[p.session.actorId] || []).includes(d.id) ? 'heart-filled' : 'heart'}
-                className="wish-icon"
-              />
-            </Button>
+            <WishButton dishId={d.id} className="inline" />
           </View>
         </View>
         <Text className="muted">
           {s.members.find((m) => m.id === d.creatorId)?.name || '家人'}贡献的拿手菜 · {d.servings}{' '}
           人份标准配方
+          {count > 0 ? ` · ${count} 人想吃` : ''}
         </Text>
         <View className="tag-list">
           <Tag>{d.minutes} 分钟</Tag>
@@ -288,32 +448,29 @@ export function DetailPage() {
         <Primary
           onClick={async () => {
             try {
-              await addDishToMeal(p, s, d.id)
+              const added = await addDishToMeal(p, s, d.id)
+              void notify(added.created ? '已发起一餐' : '已加入今晚菜单')
             } catch (e) {
               void notify((e as Error).message)
             }
           }}
         >
           <Icon name="plus-white" className="button-icon" />
-          加入今晚菜单
+          {target ? '加入今晚菜单' : '发起一餐并加入'}
         </Primary>
-        <Link onClick={() => setEditing(true)}>
-          <Icon name="pencil" className="inline-icon" />
-          编辑这道拿手菜
-        </Link>
         <Link
           onClick={async () => {
             if (await confirm('归档菜品', '菜品将从菜单隐藏，历史用餐记录会保留。')) {
-              await p.run('dish.archive', { id: d.id, revision: d.revision })
-              p.go('menu')
+              await p.run('dish.archive', { id: d.id, revision: d.revision }, '菜品已归档')
+              p.goTab('menu')
             }
           }}
         >
           <Icon name="archive" className="inline-icon" />
           归档这道菜
         </Link>
-        {editing && <DishForm dish={d} onClose={() => setEditing(false)} />}
       </View>
+      {editing && <DishForm dish={d} onClose={() => setEditing(false)} />}
     </View>
   )
 }
