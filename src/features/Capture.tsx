@@ -124,9 +124,7 @@ export function RecognitionPage() {
       <View className="row recognition-heading">
         <Image className="recognition-thumb" src={photoUrl(d.photo)} mode="aspectFill" />
         <View>
-          <Tag>
-            {d.source === 'sample' ? '示例识别初稿' : d.source === 'ai' ? 'AI 初稿' : '人工填写'}
-          </Tag>
+          <Tag>{d.source === 'sample' ? '示例识别初稿' : 'AI 初稿'}</Tag>
           <Text className="item-title block spaced-small">来核对一下，再保存</Text>
           <Text className="muted">确认之前，不会写入正式数据</Text>
         </View>

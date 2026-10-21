@@ -5,7 +5,7 @@ import type { Dish } from '../domain'
 export interface RecognitionDraft {
   kind: '成品照片' | '菜谱截图' | '食材照片'
   photo: string
-  source: 'sample' | 'manual' | 'ai'
+  source: 'sample' | 'ai'
   dish: Partial<Dish>
 }
 export type Screen =
