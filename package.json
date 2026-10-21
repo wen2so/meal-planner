@@ -9,6 +9,7 @@
     "prebuild:weapp": "node scripts/prepare-wechat.cjs",
     "build:weapp": "taro build --type weapp",
     "build:server": "tsc -p tsconfig.server.json",
+    "server:install": "npm ci --prefix server",
     "server:start": "node server/index.js",
     "icons": "node scripts/generate-icons.cjs",
     "pretest": "npm run build:server",

@@ -97,7 +97,20 @@ function createServer(options = {}) {
   const dataDir = path.resolve(env.DATA_DIR || path.join(__dirname, 'data')),
     storageDir = path.resolve(env.STORAGE_DIR || path.join(dataDir, 'storage')),
     store = new FileStore(path.join(dataDir, 'spaces')),
-    storage = createStorage(storageDir),
+    storage = createStorage({
+      directory: storageDir,
+      driver: env.STORAGE_DRIVER || 'local',
+      oss: {
+        region: env.OSS_REGION,
+        bucket: env.OSS_BUCKET,
+        accessKeyId: env.OSS_ACCESS_KEY_ID,
+        accessKeySecret: env.OSS_ACCESS_KEY_SECRET,
+        endpoint: env.OSS_ENDPOINT,
+        prefix: env.OSS_PREFIX || 'meiwei-yuni/',
+        publicBaseUrl: env.OSS_PUBLIC_BASE_URL,
+        expires: env.OSS_URL_EXPIRES,
+      },
+    }),
     handler = createHandler(store, makeVision(storage, env, options.fetcher || fetch), () => ({
       now: Date.now(),
       id: () => crypto.randomUUID(),
@@ -122,6 +135,8 @@ function createServer(options = {}) {
         return
       }
       if (req.method === 'GET' && pathname.startsWith('/uploads/')) {
+        if (storage.driver !== 'local')
+          throw new DomainError('NOT_FOUND', '图片由 OSS 提供，请使用响应中的图片地址')
         const fileId = decodeURIComponent(pathname.slice('/uploads/'.length)),
           buffer = await storage.read(fileId).catch((error) => {
             if (error.code === 'ENOENT') throw new DomainError('NOT_FOUND', '图片不存在')

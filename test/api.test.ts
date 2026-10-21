@@ -6,10 +6,20 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createSpace, copy } from '../src/domain/index.ts'
 const require = createRequire(import.meta.url)
+const serverRequire = createRequire(new URL('../server/package.json', import.meta.url))
+const hasOss = (() => {
+  try {
+    serverRequire.resolve('ali-oss')
+    return true
+  } catch {
+    return false
+  }
+})()
 const { createHandler } = require('../server/handler.js')
 const { parseVision, makeVision } = require('../server/vision.js')
 const { signSession, verifySession } = require('../server/auth.js')
 const { FileStore } = require('../server/store.js')
+const { createStorage } = require('../server/storage.js')
 const { createServer } = require('../server/index.js')
 
 type Space = ReturnType<typeof createSpace>
@@ -275,6 +285,31 @@ test('file store persists spaces and serializes concurrent updates', async (t) =
   assert.equal(all.length, 1)
   assert.match(saved.name, /第[一二]次改名/)
 })
+
+test(
+  'OSS storage returns signed object URLs without exposing the secret',
+  { skip: hasOss ? false : 'ali-oss 未安装（运行 npm run server:install）' },
+  () => {
+    const storage = createStorage({
+      driver: 'oss',
+      oss: {
+        region: 'oss-cn-hangzhou',
+        bucket: 'test-bucket',
+        accessKeyId: 'unit-test-id',
+        accessKeySecret: 'unit-test-secret',
+        prefix: 'meiwei-yuni/',
+      },
+    })
+    assert.equal(storage.driver, 'oss')
+    const url = storage.url('spaces/space/owner/photo.jpg', 'https://api.example.com')
+    assert.match(
+      url,
+      /^https:\/\/test-bucket\.oss-cn-hangzhou\.aliyuncs\.com\/meiwei-yuni\/spaces\/space\/owner\/photo\.jpg\?/
+    )
+    assert.ok(url.includes('Signature='))
+    assert.ok(!url.includes('unit-test-secret'))
+  }
+)
 
 test('server routes login, bootstrap and image upload over HTTP', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'meiwei-http-'))
