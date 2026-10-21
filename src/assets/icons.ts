@@ -12,6 +12,7 @@ import icon_chevron_right from './icons/chevron-right.png'
 import icon_chevron_down from './icons/chevron-down.png'
 import icon_x from './icons/x.png'
 import icon_plus from './icons/plus.png'
+import icon_minus from './icons/minus.png'
 import icon_plus_white from './icons/plus-white.png'
 import icon_search from './icons/search.png'
 import icon_clock from './icons/clock.png'
@@ -96,6 +97,7 @@ export const icons = {
   'chevron-down': icon_chevron_down,
   x: icon_x,
   plus: icon_plus,
+  minus: icon_minus,
   'plus-white': icon_plus_white,
   search: icon_search,
   clock: icon_clock,

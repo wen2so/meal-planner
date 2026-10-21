@@ -16,8 +16,8 @@ const lucideDir = path.join(path.dirname(require.resolve('lucide-static/package.
 const COLORS = {
   green: '#345D43',
   white: '#FFFFFF',
-  orange: '#D9854A',
-  muted: '#96A088',
+  orange: '#A85F2E',
+  muted: '#5B6E50',
 }
 
 // 名称: [Lucide 图标名, 颜色, 输出像素, 是否填充]
@@ -38,6 +38,7 @@ const ICONS = {
   'chevron-down': ['chevron-down', 'green'],
   x: ['x', 'green'],
   plus: ['plus', 'green'],
+  minus: ['minus', 'green'],
   'plus-white': ['plus', 'white'],
   search: ['search', 'muted'],
   clock: ['clock', 'muted'],

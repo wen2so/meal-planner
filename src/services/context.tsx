@@ -16,6 +16,7 @@ export type Screen =
   | 'recognition'
   | 'recommend'
   | 'meal'
+  | 'cooking'
   | 'wheel'
   | 'inventory'
   | 'shopping'
@@ -30,8 +31,9 @@ export interface PlannerContext {
   mealId: string
   busy: boolean
   go: (screen: Screen, id?: string) => void
+  goTab: (screen: Screen) => void
   refresh: () => void
-  run: (action: string, data?: Record<string, unknown>) => Promise<unknown>
+  run: (action: string, data?: Record<string, unknown>, success?: string) => Promise<unknown>
   draft: RecognitionDraft | null
   setDraft: (draft: RecognitionDraft) => void
 }

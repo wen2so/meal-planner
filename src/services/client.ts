@@ -10,6 +10,7 @@ export interface PlannerClient {
   create(name: string, nickname: string): Space | Promise<Space>
   switchSpace(id: string): void | Promise<void>
   join(spaceId: string, token: string, name: string): void | Promise<void>
+  inviteInfo(spaceId: string, token: string): Promise<{ spaceName: string; expiresAt: number }>
   recognize(
     kind: RecognitionDraft['kind'],
     photo: string,

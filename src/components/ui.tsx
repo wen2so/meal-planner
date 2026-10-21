@@ -1,10 +1,16 @@
-import { useState, useRef, PropsWithChildren, ReactNode } from 'react'
-import { View, Text, Button, Input, Textarea, Switch } from '@tarojs/components'
+import { PropsWithChildren, ReactNode, useRef, useState } from 'react'
+import { View, Text, Button, Input, Textarea, Switch, Picker } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { Icon } from './Icon'
 import type { IconName } from './Icon'
 
-export const notify = (title: string) => Taro.showToast({ title, icon: 'none', duration: 2500 })
+let lastToast = { title: '', at: 0 }
+export const notify = (title: string) => {
+  const now = Date.now()
+  if (title === lastToast.title && now - lastToast.at < 800) return
+  lastToast = { title, at: now }
+  void Taro.showToast({ title, icon: 'none', duration: 2500 })
+}
 export async function confirm(title: string, content: string) {
   return (await Taro.showModal({ title, content, confirmColor: '#345d43' })).confirm
 }
@@ -58,18 +64,23 @@ export function Tag({
     </View>
   )
 }
+export function SrOnly({ children }: PropsWithChildren) {
+  return <Text className="sr-only">{children}</Text>
+}
 export function Empty({
   title,
   description,
   action,
+  icon = 'sprout',
 }: {
   title: string
   description?: string
   action?: { label: string; onClick: () => void }
+  icon?: IconName
 }) {
   return (
     <View className="empty">
-      <Icon name="sprout" className="empty-icon" />
+      <Icon name={icon} className="empty-icon" />
       <Text className="section-title">{title}</Text>
       <Text className="muted">{description}</Text>
       {action && <Primary onClick={action.onClick}>{action.label}</Primary>}
@@ -80,9 +91,15 @@ export interface Field {
   key: string
   label: string
   value?: string
-  type?: 'text' | 'number' | 'digit' | 'textarea' | 'boolean'
+  type?: 'text' | 'number' | 'digit' | 'textarea' | 'boolean' | 'date' | 'select'
   placeholder?: string
   required?: boolean
+  options?: string[]
+  help?: string
+  validate?: (value: string, values: Record<string, string>) => string | undefined
+}
+function todayString() {
+  return new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)
 }
 export function FormSheet({
   title,
@@ -92,24 +109,55 @@ export function FormSheet({
   onSubmit,
   description,
   header,
+  render,
+  dirty = false,
 }: {
   title: string
   fields: Field[]
   submit: string
   description?: string
   header?: ReactNode
+  render?: (
+    values: Record<string, string>,
+    setValues: (next: Record<string, string>) => void
+  ) => ReactNode
+  dirty?: boolean
   onClose: () => void
   onSubmit: (values: Record<string, string>) => void | Promise<void>
 }) {
-  const [values, setValues] = useState<Record<string, string>>(() =>
+  const initialRef = useRef<Record<string, string>>(
     Object.fromEntries(fields.map((f) => [f.key, f.value || '']))
   )
+  const [values, setValues] = useState<Record<string, string>>(() => ({ ...initialRef.current }))
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [focusKey, setFocusKey] = useState('')
   const [saving, setSaving] = useState(false),
     savingRef = useRef(false)
+  const changed =
+    dirty || fields.some((f) => (values[f.key] || '') !== (initialRef.current[f.key] || ''))
+  async function attemptClose() {
+    if (savingRef.current) return
+    if (changed && !(await confirm('放弃编辑', '已填写的内容不会保存。'))) return
+    onClose()
+  }
   async function save() {
     if (savingRef.current) return
-    if (fields.some((f) => f.required && !values[f.key]?.trim()))
-      return void notify('请填写必填信息')
+    const next: Record<string, string> = {}
+    fields.forEach((f) => {
+      const value = values[f.key] || ''
+      if (f.required && !value.trim()) next[f.key] = '请填写' + f.label
+      else if (f.validate) {
+        const message = f.validate(value, values)
+        if (message) next[f.key] = message
+      }
+    })
+    setErrors(next)
+    const first = fields.find((f) => next[f.key])
+    if (first) {
+      if (!['select', 'date', 'boolean'].includes(first.type || 'text')) setFocusKey(first.key)
+      void notify('请检查填写内容')
+      return
+    }
     savingRef.current = true
     setSaving(true)
     try {
@@ -121,55 +169,115 @@ export function FormSheet({
       setSaving(false)
     }
   }
+  function update(key: string, value: string) {
+    setValues((current) => ({ ...current, [key]: value }))
+    if (errors[key]) setErrors((current) => ({ ...current, [key]: '' }))
+  }
   return (
-    <View className="sheet-mask" onClick={onClose}>
+    <View className="sheet-mask" onClick={() => void attemptClose()}>
       <View className="sheet" onClick={(e) => e.stopPropagation()}>
-        <View className="sheet-handle" />
-        <View className="row between">
-          <Text className="sheet-title">{title}</Text>
-          <Button className="icon-button close-button" onClick={onClose}>
-            <Icon name="x" className="inline-icon" />
-          </Button>
+        <View className="sheet-body">
+          <View className="sheet-handle" />
+          <View className="row between">
+            <Text className="sheet-title">{title}</Text>
+            <Button className="icon-button close-button" onClick={() => void attemptClose()}>
+              <Icon name="x" className="inline-icon" />
+              <SrOnly>关闭</SrOnly>
+            </Button>
+          </View>
+          {description && <Text className="muted">{description}</Text>}
+          {header}
+          <View className="sheet-fields">
+            {fields.map((f) => {
+              const options =
+                f.options && !f.options.includes(values[f.key] || '')
+                  ? [values[f.key], ...f.options].filter(Boolean)
+                  : f.options || []
+              return (
+                <View className="field" key={f.key}>
+                  <Text className="field-label">
+                    {f.label}
+                    {f.required ? ' *' : ''}
+                  </Text>
+                  {f.type === 'boolean' ? (
+                    <Switch
+                      checked={values[f.key] === 'yes'}
+                      color="#345d43"
+                      onChange={(e) => update(f.key, e.detail.value ? 'yes' : 'no')}
+                    />
+                  ) : f.type === 'select' ? (
+                    <Picker
+                      mode="selector"
+                      range={options}
+                      value={Math.max(0, options.indexOf(values[f.key] || ''))}
+                      onChange={(e) => update(f.key, options[Number(e.detail.value)] || '')}
+                    >
+                      <View className="form-input picker-input">
+                        <Text>{values[f.key] || f.placeholder || '请选择'}</Text>
+                        <Icon name="chevron-down" className="picker-arrow" />
+                      </View>
+                    </Picker>
+                  ) : f.type === 'date' ? (
+                    <View className="picker-row">
+                      <Picker
+                        mode="date"
+                        value={values[f.key] || todayString()}
+                        onChange={(e) => update(f.key, String(e.detail.value))}
+                      >
+                        <View className="form-input picker-input">
+                          <Text>{values[f.key] || '未设置'}</Text>
+                          <Icon name="chevron-down" className="picker-arrow" />
+                        </View>
+                      </Picker>
+                      {!f.required && values[f.key] && (
+                        <Button
+                          className="link-button date-clear"
+                          onClick={() => update(f.key, '')}
+                        >
+                          清除
+                        </Button>
+                      )}
+                    </View>
+                  ) : f.type === 'textarea' ? (
+                    <Textarea
+                      className="form-input textarea"
+                      maxlength={6000}
+                      value={values[f.key]}
+                      placeholder={f.placeholder}
+                      placeholderClass="input-placeholder"
+                      cursorSpacing={24}
+                      adjustPosition
+                      onInput={(e) => update(f.key, e.detail.value)}
+                    />
+                  ) : (
+                    <Input
+                      className="form-input"
+                      type={f.type || 'text'}
+                      maxlength={500}
+                      value={values[f.key]}
+                      placeholder={f.placeholder}
+                      placeholderClass="input-placeholder"
+                      cursorSpacing={24}
+                      adjustPosition
+                      focus={focusKey === f.key}
+                      onBlur={() => setFocusKey('')}
+                      onInput={(e) => update(f.key, e.detail.value)}
+                    />
+                  )}
+                  {f.help && <Text className="field-help">{f.help}</Text>}
+                  {errors[f.key] && <Text className="field-error">{errors[f.key]}</Text>}
+                </View>
+              )
+            })}
+          </View>
+          {render?.(values, setValues)}
         </View>
-        {description && <Text className="muted">{description}</Text>}
-        {header}
-        <View className="sheet-fields">
-          {fields.map((f) => (
-            <View className="field" key={f.key}>
-              <Text className="field-label">
-                {f.label}
-                {f.required ? ' *' : ''}
-              </Text>
-              {f.type === 'boolean' ? (
-                <Switch
-                  checked={values[f.key] === 'yes'}
-                  color="#345d43"
-                  onChange={(e) => setValues({ ...values, [f.key]: e.detail.value ? 'yes' : 'no' })}
-                />
-              ) : f.type === 'textarea' ? (
-                <Textarea
-                  className="form-input textarea"
-                  maxlength={6000}
-                  value={values[f.key]}
-                  placeholder={f.placeholder}
-                  onInput={(e) => setValues({ ...values, [f.key]: e.detail.value })}
-                />
-              ) : (
-                <Input
-                  className="form-input"
-                  type={f.type || 'text'}
-                  maxlength={500}
-                  value={values[f.key]}
-                  placeholder={f.placeholder}
-                  onInput={(e) => setValues({ ...values, [f.key]: e.detail.value })}
-                />
-              )}
-            </View>
-          ))}
+        <View className="sheet-footer">
+          <Primary onClick={save} disabled={saving}>
+            {saving ? '保存中…' : submit}
+          </Primary>
+          <View className="safe-bottom" />
         </View>
-        <Primary onClick={save} disabled={saving}>
-          {saving ? '保存中…' : submit}
-        </Primary>
       </View>
     </View>
   )

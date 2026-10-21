@@ -20,6 +20,7 @@ interface Response<T> {
   fileId?: string
   url?: string
   left?: boolean
+  invite?: { spaceName: string; expiresAt: number }
 }
 const TOKEN_KEY = 'meiwei-yuni.remote.token'
 const ACTIVE_SPACE_KEY = 'meiwei-yuni.remote.space'
@@ -199,6 +200,14 @@ export class RemoteClient implements PlannerClient {
     })
     if (!result.space) throw new Error('加入共享空间失败')
     this.replace(result.space, true)
+  }
+  async inviteInfo(spaceId: string, token: string) {
+    const result = await this.call<Response<unknown>>('/api/space/inviteInfo', {
+      spaceId,
+      data: { token },
+    })
+    if (!result.invite) throw new Error('邀请无效、已过期或已使用')
+    return result.invite
   }
   async recognize(kind: RecognitionDraft['kind'], photo: string, requestId: string) {
     const fileId = await this.upload(photo),
