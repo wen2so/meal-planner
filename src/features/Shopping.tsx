@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { View, Text, Button } from '@tarojs/components'
 import { usePlanner, useSpace } from '../services/context'
-import { Primary, Link, Tag, Empty, FormSheet } from '../components/ui'
+import { Primary, Link, NavLink, Empty, FormSheet } from '../components/ui'
+import { Icon } from '../components/Icon'
 import { day } from '../domain'
 import type { Batch } from '../domain'
 import { localId } from '../services/local'
@@ -16,6 +17,7 @@ export function ShoppingPage() {
       s.meals.find((m) => ['collecting', 'cooking'].includes(m.status)),
     [selected, setSelected] = useState<string[]>([]),
     [amounts, setAmounts] = useState<Record<string, number>>({}),
+    [details, setDetails] = useState<Record<string, { place: string; expiresOn: string }>>({}),
     [edit, setEdit] = useState<{ name: string; qty: number; unit: string } | null>(null),
     [nonce, setNonce] = useState(localId)
   if (!m)
@@ -55,16 +57,22 @@ export function ShoppingPage() {
                 )
               }}
             >
-              {selected.includes(key(i)) ? '✓' : ''}
+              {selected.includes(key(i)) && <Icon name="check-white" className="inline-icon" />}
             </Button>
             <View className="stock-copy">
               <Text className="item-title">{i.name}</Text>
               <Text className="muted">
                 缺少 {i.qty} {i.unit}
+                {details[key(i)]
+                  ? ' · 入库 ' +
+                    details[key(i)].place +
+                    (details[key(i)].expiresOn ? ' · ' + details[key(i)].expiresOn : '')
+                  : ''}
               </Text>
             </View>
             <Link onClick={() => setEdit(i)}>
-              购买 {amounts[key(i)] ?? i.qty} {i.unit} · 修改
+              <Icon name="pencil" className="inline-icon" />
+              购买 {amounts[key(i)] ?? i.qty} {i.unit}
             </Link>
           </View>
         </View>
@@ -81,13 +89,14 @@ export function ShoppingPage() {
                 .map((i) => ({
                   ...i,
                   qty: amounts[key(i)] ?? i.qty,
-                  place: '冷藏',
-                  expiresOn: '',
+                  place: details[key(i)]?.place || '冷藏',
+                  expiresOn: details[key(i)]?.expiresOn || '',
                 })),
             })
             setSelected([])
           }}
         >
+          <Icon name="check-white" className="button-icon" />
           确认已购并入库（{selected.length} 项）
         </Primary>
       )}
@@ -97,7 +106,10 @@ export function ShoppingPage() {
           .filter((i) => !missing.some((v) => key(v) === key(i)))
           .map((i) => (
             <View key={key(i)} className="ingredient-row">
-              <Text>✓ {i.name}</Text>
+              <View className="icon-text">
+                <Icon name="check" className="inline-icon" />
+                <Text>{i.name}</Text>
+              </View>
               <Text>
                 满足 {i.qty} {i.unit}
               </Text>
@@ -105,11 +117,11 @@ export function ShoppingPage() {
           ))}
         {!needs.length && <Text className="muted">先选好这餐的菜品，再生成采购需求。</Text>}
       </View>
-      <Link onClick={() => p.go('inventory')}>返回我的小冰箱 ›</Link>
+      <NavLink onClick={() => p.go('inventory')}>返回我的小冰箱</NavLink>
       {edit && (
         <FormSheet
           title={'实际购买 · ' + edit.name}
-          description={'单位为 ' + edit.unit + '，购买后日期暂记为待确认，可在食材入库时另行登记。'}
+          description={'单位为 ' + edit.unit + '，入库位置和保质日期可稍后在食材页调整。'}
           fields={[
             {
               key: 'qty',
@@ -118,13 +130,28 @@ export function ShoppingPage() {
               type: 'digit',
               required: true,
             },
+            {
+              key: 'place',
+              label: '存放位置（冷藏 / 冷冻 / 常温）',
+              value: details[key(edit)]?.place || '冷藏',
+              required: true,
+            },
+            {
+              key: 'expiresOn',
+              label: '保质日期 YYYY-MM-DD（可空）',
+              value: details[key(edit)]?.expiresOn || '',
+            },
           ]}
-          submit="更新购买数量"
+          submit="更新购买信息"
           onClose={() => setEdit(null)}
           onSubmit={(v) => {
             const qty = Number(v.qty)
             if (!(qty > 0 && qty <= 100000)) throw new Error('购买量必须为正数，且不超过 100000')
             setAmounts({ ...amounts, [key(edit)]: qty })
+            setDetails({
+              ...details,
+              [key(edit)]: { place: v.place, expiresOn: v.expiresOn },
+            })
             setNonce(localId())
             setEdit(null)
           }}
