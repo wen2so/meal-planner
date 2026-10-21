@@ -1,4 +1,16 @@
 import { defineConfig } from '@tarojs/cli'
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+const localFile = resolve(__dirname, 'environment.local.json')
+let localApiBase = ''
+try {
+  localApiBase = JSON.parse(readFileSync(localFile, 'utf8')).apiBase || ''
+} catch {
+  localApiBase = ''
+}
+const apiBase = String(process.env.TARO_APP_API_BASE || localApiBase || '').replace(/\/$/, '')
+if (apiBase && !/^https?:\/\/[^\s]+$/i.test(apiBase)) throw new Error('服务地址必须是 http(s) URL')
 
 export default defineConfig({
   projectName: 'meiwei-yuni',
@@ -10,5 +22,9 @@ export default defineConfig({
   framework: 'react',
   compiler: 'webpack5',
   cache: { enable: false },
-  mini: {},
+  defineConstants: { APP_API_BASE: JSON.stringify(apiBase) },
+  mini: {
+    // 微信 <image> 对 Data URI 的支持因客户端版本而异，图标统一输出为文件。
+    imageUrlLoaderOption: { limit: -1 },
+  },
 })

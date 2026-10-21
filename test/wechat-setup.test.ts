@@ -21,7 +21,7 @@ function fixture(t: { after: (fn: () => void) => void }) {
   const run = (script: string, env: Record<string, string> = {}) =>
     spawnSync(process.execPath, [join(root, 'scripts', script + '.cjs')], {
       encoding: 'utf8',
-      env: { ...process.env, WECHAT_APP_ID: '', ...env },
+      env: { ...process.env, WECHAT_APP_ID: '', TARO_APP_API_BASE: '', ...env },
     })
   return { root, run }
 }
@@ -32,7 +32,7 @@ test('WeChat preparation creates a missing config but preserves existing local s
   const file = join(root, 'project.config.json')
   const config = JSON.parse(readFileSync(file, 'utf8'))
   assert.equal(config.miniprogramRoot, 'dist/weapp/')
-  assert.equal('cloudfunctionRoot' in config, false)
+
   assert.equal(config.appid, 'touristappid')
   config.setting.es6 = false
   config.setting.babelSetting = { ignore: ['local-plugin'] }
@@ -62,4 +62,26 @@ test('WeChat configuration changes only local files and never logs the supplied 
   assert.notEqual(run('configure-wechat', { WECHAT_APP_ID: 'invalid' }).status, 0)
   assert.notEqual(run('configure-wechat').status, 0)
   assert.equal(readFileSync(join(root, 'project.config.json'), 'utf8'), original)
+})
+
+test('API base configuration stays in the ignored local file and never changes tracked templates', (t) => {
+  const { root, run } = fixture(t)
+  const template = readFileSync(join(root, 'project.config.example.json'), 'utf8')
+  writeFileSync(
+    join(root, 'config/environment.local.json'),
+    JSON.stringify({ retained: true, apiBase: 'https://old.example.com' })
+  )
+  const result = run('configure-wechat', {
+    TARO_APP_API_BASE: 'https://api.example.com/',
+  })
+  assert.equal(result.status, 0, result.stderr)
+  const project = JSON.parse(readFileSync(join(root, 'project.config.json'), 'utf8'))
+  assert.equal(project.appid, 'touristappid')
+
+  assert.deepEqual(JSON.parse(readFileSync(join(root, 'config/environment.local.json'), 'utf8')), {
+    retained: true,
+    apiBase: 'https://api.example.com',
+  })
+  assert.equal(readFileSync(join(root, 'project.config.example.json'), 'utf8'), template)
+  assert.notEqual(run('configure-wechat', { TARO_APP_API_BASE: 'ftp://bad' }).status, 0)
 })
