@@ -1,8 +1,8 @@
 # 本机微信小程序开发
 
-在自己的电脑上安装 Node.js 24 和微信开发者工具即可开发。本机运行 Taro 编译，微信开发者工具读取编译产物；不需要云电脑，也不需要开通微信云开发。
+在自己的电脑上安装 Node.js 24 和微信开发者工具即可开发。本机运行 Taro 编译，微信开发者工具读取编译产物。
 
-默认使用本地存储，可体验菜品、示例成员协作、点菜、推荐规则、转盘、库存和采购流程。真实跨设备同步和真实 AI 识别需要后端服务，当前本地模式不提供这些能力。
+默认使用本地存储，可体验菜品、示例成员协作、点菜、推荐规则、转盘、库存和采购流程。部署自建 Node 服务并配置服务地址后会自动启用真实微信身份、跨设备共享和可选的真实图片识别，步骤见 [自建服务模式](server.md)。
 
 ## 本地配置
 
@@ -40,9 +40,21 @@ npm run configure:wechat
 npm run build:weapp
 ```
 
-`cloudfunctionRoot` 用来指定供开发者工具上传部署的云函数源码目录。本地模式不使用云函数，无需这个字段，可以直接删除；也不需要云环境 ID 或云电脑。
+需要启用自建服务共享时，再设置 `TARO_APP_API_BASE`（你的 HTTPS API 地址）。配置脚本会把地址写入被 Git 忽略的 `config/environment.local.json`，不会修改模板或提交真实配置。随后按 [自建服务模式](server.md) 部署 `server/`。
 
-旧的 `TARO_APP_CLOUD_ENV`、根目录 `.env` 中对应配置和 `config/environment.local.json` 都可以删除。应用不读取这些配置，遗留文件不会影响启动；原本地配置文件仍被 Git 忽略，避免误提交，不会自动删除其中的个人内容。
+```powershell
+$env:TARO_APP_API_BASE = 'https://api.example.com'
+npm run configure:wechat
+npm run build:weapp
+```
+
+界面图标来自 [Lucide](https://lucide.dev/)，构建前会由 `scripts/generate-icons.cjs` 生成透明 PNG。修改图标清单后执行：
+
+```sh
+npm run icons
+```
+
+生成结果位于 `src/assets/icons/`，需要一起提交；日常构建不依赖图标生成工具。
 
 ## 从旧版保留本地配置
 
@@ -66,7 +78,9 @@ git check-ignore project.config.json
 - 切换成员分别点菜、修改个人偏好；普通成员不能管理空间权限。
 - 确认菜单只保存菜谱快照；完成做饭时按实际消耗扣库存，余量不足时整次操作失败，重复提交不会重复扣减。
 - 拍照和相册选图后进入人工填写，确认保存后照片可再次查看；示例入口须显示示例初稿。
+- 检查 Lucide 图标在返回、下拉、搜索、心形、勾选、评分和导航处的大小与对齐，不出现文字符号图标。
+- 从菜品详情分享卡片打开后能定位到对应菜品；共享空间页的邀请分享能带出昵称确认。
 - 转盘结果与选中的菜品一致，抽选后主动点击才加入当餐。
 - 检查胶囊位置、底部安全区、弹窗表单和手机键盘遮挡。
 
-天气请求使用 `https://api.open-meteo.com` 和 `https://geocoding-api.open-meteo.com`，需按微信后台要求配置请求合法域名；天气不可用时仍按季节、偏好和库存推荐。
+天气请求使用 `https://api.open-meteo.com` 和 `https://geocoding-api.open-meteo.com`。本地开发已在 `project.config.json` 中关闭合法域名校验（`setting.urlCheck` 为 `false`），无需在微信后台配置。真机预览或正式发布时，才需要在微信公众平台后台的「开发设置 → 服务器域名」中把这两个域名加入 request 合法域名。天气不可用时仍按季节、偏好和库存推荐。
