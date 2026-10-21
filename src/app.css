@@ -5,7 +5,15 @@ page {
   font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans CJK SC', sans-serif;
   font-size: 14px;
 }
-* {
+page,
+view,
+text,
+image,
+button,
+input,
+textarea,
+switch,
+canvas {
   box-sizing: border-box;
 }
 button::after {
@@ -919,6 +927,9 @@ button::after {
   white-space: nowrap;
   flex-shrink: 0;
   font-size: 9px;
+  max-width: 104px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .eyebrow {
   width: auto;
@@ -965,8 +976,165 @@ button::after {
   vertical-align: middle;
   flex-shrink: 0;
 }
-.brand .ui-icon {
+.inline-icon {
+  width: 14px;
+  height: 14px;
+  margin: 0 2px;
+  vertical-align: -2px;
+}
+.button-icon {
+  width: 16px;
+  height: 16px;
   margin-right: 6px;
+  vertical-align: -3px;
+}
+.link-icon {
+  width: 12px;
+  height: 12px;
+  margin-left: 2px;
+  vertical-align: -1px;
+  opacity: 0.65;
+}
+.tag-icon {
+  width: 11px;
+  height: 11px;
+  margin-right: 3px;
+  vertical-align: -1px;
+}
+.eyebrow-icon {
+  width: 12px;
+  height: 12px;
+  margin-left: 3px;
+  vertical-align: -1px;
+}
+.brand .ui-icon,
+.brand-icon {
+  width: 22px;
+  height: 22px;
+  margin-right: 6px;
+}
+.search-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.wish-icon {
+  width: 19px;
+  height: 19px;
+}
+.choose-icon {
+  width: 15px;
+  height: 15px;
+}
+.square-add .ui-icon {
+  width: 22px;
+  height: 22px;
+  vertical-align: middle;
+}
+.completion-symbol {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.completion-symbol .ui-icon {
+  width: 42px;
+  height: 42px;
+}
+.empty-icon.ui-icon {
+  display: block;
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 22px;
+}
+.rating-button .ui-icon {
+  width: 15px;
+  height: 15px;
+  margin-right: 4px;
+  vertical-align: -3px;
+}
+.hero-arrow .ui-icon {
+  width: 15px;
+  height: 15px;
+}
+.hero-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ingredient-art .ui-icon {
+  width: 29px;
+  height: 29px;
+}
+.ingredient-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.4;
+}
+.tag text {
+  font-size: inherit;
+  color: inherit;
+}
+.close-button {
+  padding: 6px;
+}
+.icon-text {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.camera-icon {
+  width: 30px;
+  height: 30px;
+  margin-bottom: 4px;
+}
+.selected-mark {
+  width: 16px;
+  height: 16px;
+}
+.check-square .ui-icon {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  vertical-align: middle;
+}
+.wish-button .ui-icon {
+  vertical-align: middle;
+}
+.startup {
+  padding-top: 80px;
+}
+.startup .primary {
+  margin-top: 26px;
+}
+.sync-banner {
+  margin: 0 22px 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #faebdd;
+  color: #a06835;
+  font-size: 11px;
+  line-height: 1.7;
+}
+.share-button {
+  margin-top: 10px;
+}
+.member-admin-row {
+  padding: 10px 0;
+  border-bottom: 1px solid #edf0e5;
+}
+.member-admin-row:last-child {
+  border-bottom: 0;
+}
+.member-admin-row .link-button {
+  padding: 4px 0;
+}
+.detail-actions {
+  flex-shrink: 0;
 }
 .tab-icon {
   display: flex;

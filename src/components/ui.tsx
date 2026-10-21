@@ -1,6 +1,8 @@
 import { useState, useRef, PropsWithChildren, ReactNode } from 'react'
 import { View, Text, Button, Input, Textarea, Switch } from '@tarojs/components'
 import Taro from '@tarojs/taro'
+import { Icon } from './Icon'
+import type { IconName } from './Icon'
 
 export const notify = (title: string) => Taro.showToast({ title, icon: 'none', duration: 2500 })
 export async function confirm(title: string, content: string) {
@@ -36,8 +38,25 @@ export function Link({ children, onClick }: PropsWithChildren<{ onClick: () => v
     </Button>
   )
 }
-export function Tag({ children, warm = false }: PropsWithChildren<{ warm?: boolean }>) {
-  return <Text className={'tag ' + (warm ? 'warm' : '')}>{children}</Text>
+export function NavLink({ children, onClick }: PropsWithChildren<{ onClick: () => void }>) {
+  return (
+    <Link onClick={onClick}>
+      {children}
+      <Icon name="chevron-right" className="link-icon" />
+    </Link>
+  )
+}
+export function Tag({
+  children,
+  warm = false,
+  icon,
+}: PropsWithChildren<{ warm?: boolean; icon?: IconName }>) {
+  return (
+    <View className={'tag ' + (warm ? 'warm' : '')}>
+      {icon && <Icon name={icon} className="tag-icon" />}
+      <Text>{children}</Text>
+    </View>
+  )
 }
 export function Empty({
   title,
@@ -50,7 +69,7 @@ export function Empty({
 }) {
   return (
     <View className="empty">
-      <Text className="empty-icon">♧</Text>
+      <Icon name="sprout" className="empty-icon" />
       <Text className="section-title">{title}</Text>
       <Text className="muted">{description}</Text>
       {action && <Primary onClick={action.onClick}>{action.label}</Primary>}
@@ -108,8 +127,8 @@ export function FormSheet({
         <View className="sheet-handle" />
         <View className="row between">
           <Text className="sheet-title">{title}</Text>
-          <Button className="icon-button" onClick={onClose}>
-            ×
+          <Button className="icon-button close-button" onClick={onClose}>
+            <Icon name="x" className="inline-icon" />
           </Button>
         </View>
         {description && <Text className="muted">{description}</Text>}
