@@ -49,6 +49,8 @@ PUBLIC_BASE_URL=https://api.example.com
 npm run server:start
 ```
 
+如果服务器只运行 API，可以只部署 `server/`（其中 `lib/` 由本机 `npm run build:server` 生成）和 `server/package.json`，在 `server/` 目录执行 `node index.js`；不需要把整个小程序工程和 Taro 依赖放到服务器上。
+
 生产环境建议用 systemd、pm2 或容器托管，并由 Nginx / Caddy 提供 HTTPS 反向代理。服务本身只监听 HTTP，必须把对外入口配置为 HTTPS。
 
 5. 在小程序端配置服务地址（本地文件，不提交）：
