@@ -7,7 +7,7 @@
 ## 项目速览
 
 - 微信小程序：Taro 4 + React 18 + TypeScript，Node.js 24，只构建 `weapp`。
-- 默认本地模式（Taro Storage）；构建时 `APP_API_BASE` 非空则启用自建服务模式。
+- 只使用线上共享模式：`APP_API_BASE` 指向自建 HTTPS Node 服务，客户端通过 `RemoteClient` 调用 `server/`。
 - 入口：`src/pages/index/index.tsx`；页面在 `src/features/`，规则在 `src/domain/`，客户端在 `src/services/`，服务端在 `server/`。
 - 界面图标统一使用 Lucide；生成器为 `scripts/generate-icons.cjs`，产物为 `src/assets/icons/` 与 `src/assets/icons.ts`。
 
@@ -34,13 +34,13 @@ npm run format:check
 - **用户可见文案用中文**；代码标识符、类型和注释中的技术名词保留英文。
 - **复用共享原语**：按钮、链接、标签、空状态、表单优先用 `src/components/ui.tsx`；图标用 `Icon`，不要在 `<Text>` 里嵌 `<Icon>` / `<View>` / `<Tag>`。
 - **服务端安全**：身份只来自微信 `code` 换取并哈希的 `openid`；客户端不得直接访问服务器数据目录；视觉模型输出必须当作待确认初稿。
-- **本地模式不能退化**：没有服务地址时所有本地功能、示例数据、恢复入口和旧存储迁移都必须继续可用。
+- **界面不要出现开发文案**：不显示“自建服务 / 云端 / 同步 / 服务地址 / 环境变量”等词，使用用户能理解的生活化表达。
 - **提交前检查分支**：如果用户没有特别要求，保持在主分支；不要自行 push、开 PR 或合并。
 
 ## 快速定位
 
 - 业务动作：`src/domain/index.ts`、`src/domain/inventory.ts`
-- 本地 / 自建服务客户端：`src/services/local.ts`、`src/services/client.ts`、`src/services/remote.ts`
+- 服务端客户端：`src/services/client.ts`、`src/services/remote.ts`、`src/services/session.ts`
 - 服务端：`server/index.js`、`handler.js`、`auth.js`、`store.js`、`storage.js`、`vision.js`
 - 页面：`src/features/*.tsx`
 - 配置：`config/index.ts`、`scripts/configure-wechat.cjs`、`scripts/prepare-wechat.cjs`

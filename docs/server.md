@@ -1,6 +1,6 @@
 # 自建服务模式
 
-本地模式不需要任何服务器。把 `server/` 部署到你的云服务器并配置服务地址后，应用自动切换到自建服务模式：微信登录身份、共享空间跨设备同步、图片上传，以及可选的视觉模型识别。
+应用通过 HTTPS 调用 `server/`：微信登录身份、共享空间跨设备同步、图片上传，以及可选的视觉模型识别。先把服务端部署到你的云服务器，再把 API 地址写入小程序本地配置。
 
 服务端只使用 Node.js 内置模块，不依赖数据库或特定云厂商。默认把空间 JSON 和图片保存在服务器目录；也可以把 `STORAGE_DIR` 指向你已有云存储的挂载目录。若要多实例部署，需要把 `server/store.js` 换成共享数据库并加分布式锁。
 
@@ -106,7 +106,7 @@ OSS_PREFIX=meiwei-yuni/
   1. **Tablestore / RDS**：把 `server/store.js` 换成对应存储适配器；需要先建表并配置连接信息。这是多实例下可靠的方案。
   2. **挂载 NAS**：把 `DATA_DIR` 指向 NAS；当前文件锁只在单实例内有效，需要把函数最大实例数限制为 1，或补分布式锁。
 - 当前仓库的默认 `FileStore` 是单实例文件存储；选择 FC 前请告诉我你更倾向 Tablestore 还是 RDS，我再补对应适配器和迁移脚本。
-- 视觉识别可以用阿里云百炼的 OpenAI 兼容地址，例如 `AI_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1`，再填支持图片输入的模型名和 API Key。
+- 视觉识别使用兼容 OpenAI Chat Completions 的图片输入模型。当前部署示例为千问兼容接口：`AI_BASE_URL=https://maas.qianwenaiapi.com/compatible-mode/v1`，`AI_MODEL=qwen3.8-flash`（需支持图片输入），API Key 只放服务器环境变量。切换供应商后先用一张真实图片验证。
 
 ### 方案三：SAE + NAS + OSS（不想管理 ECS，但想保留现有文件存储）
 
@@ -126,7 +126,7 @@ OSS_PREFIX=meiwei-yuni/
 - `POST /api/login`：`{ code }`，返回短期登录令牌和内部用户 ID。
 - `POST /api/bootstrap`：返回当前用户的空间摘要与当前空间完整数据。
 - `POST /api/space/create` / `POST /api/space/get`：创建或读取空间。
-- `POST /api/execute`：`{ spaceId, command, data }`，执行与本地模式相同的业务动作。
+- `POST /api/execute`：`{ spaceId, command, data }`，执行共享空间的业务动作。
 - `POST /api/recognize`：`{ spaceId, kind, photo, requestId }`，生成待确认识别初稿。
 - `POST /api/upload`：`{ spaceId, data(base64), ext }`，保存图片并返回文件 ID 与 URL。
 - `GET /uploads/spaces/...`：local 模式的图片读取；OSS 模式直接返回 OSS 签名 URL 或自定义域名 URL。
@@ -174,7 +174,7 @@ npm run server:cleanup
 
 - 备份 `DATA_DIR`（空间 JSON）和 `STORAGE_DIR`（图片），两者应一起备份。
 - 空间 JSON 是普通 UTF-8 文件，可直接复制；恢复时保持文件名为 `<空间ID>.json`。
-- 本地模式数据保留在当前设备；自建服务模式下可在共享空间页显式导入本地菜品与库存。
+- 共享空间数据保存在服务端；备份时同时保留 JSON 和图片存储。
 
 ## 上线前验收
 

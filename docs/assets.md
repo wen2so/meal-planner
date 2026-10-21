@@ -9,4 +9,4 @@
 
 界面图标使用 [Lucide](https://lucide.dev/)（ISC 许可，许可文本见 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)），由 `scripts/generate-icons.cjs` 从 `lucide-static` 生成高分辨率透明 PNG，位于 `src/assets/icons/`，通过微信小程序的图片组件加载。修改图标清单后运行 `npm run icons`；日常构建不需要图标生成工具，也不依赖小程序对 SVG 或 Data URI 的兼容性。
 
-用户录入菜品可以替换示例照片，新建的本地空间不会自动添加示例菜品和库存。
+用户录入菜品可以替换示例照片，新建的共享空间不会自动添加示例菜品和库存。

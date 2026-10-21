@@ -6,10 +6,7 @@
 
 “美味予你”是一个微信小程序，使用 Taro 4 + React 18 + TypeScript，Node.js 24，只构建 `weapp`。应用只有一个页面入口 `src/pages/index/index.tsx`，通过 `Screen` 状态切换 `src/features/` 下的界面。
 
-支持两种模式：
-
-- **本地模式（默认）**：不需要服务器。数据写入 Taro Storage，示例成员可在本机切换，照片人工录入。
-- **自建服务模式**：构建时 `APP_API_BASE` 非空即启用。小程序通过 HTTPS 调用 `server/`，服务端用微信登录 `code` 换取身份，共享空间跨设备同步；可选用兼容 OpenAI Chat Completions 的视觉模型。
+应用只使用线上共享模式：构建时 `APP_API_BASE` 指向你的 HTTPS Node 服务，小程序通过 `RemoteClient` 调用 `server/`；服务端用微信登录 `code` 换取身份，共享空间跨设备同步；可选用兼容 OpenAI Chat Completions 的视觉模型。没有本地客户端或本地数据模式。
 
 主要功能：共享空间与邀请、菜品与想吃清单、拍照 / 识别确认、多人点菜、规则推荐、转盘、批次库存、采购入库、完成用餐与历史。详细规则见 `docs/architecture.md` 和 `docs/server.md`。
 
@@ -37,13 +34,13 @@
 
 - `src/domain/`：纯业务规则，不依赖 Taro、网络或存储。所有写操作通过 `execute` / `applyInventory`，接收 `Env`，返回新的 `Space`；可直接用 Node 测试。
 - `src/features/`：页面功能。表单、列表和交互可以调用 context 的 `run`，但业务校验必须留在 domain。
-- `src/services/local.ts`：`LocalClient`，Taro Storage，键为 `meiwei-yuni.session.v1`，并迁移旧键 `shike.session.v1`。
-- `src/services/client.ts`：`PlannerClient` 接口，本地与自建服务客户端共用。
+- `src/services/client.ts`：`PlannerClient` 接口，由 `RemoteClient` 实现。
 - `src/services/remote.ts`：`RemoteClient`，负责微信登录、Bearer 令牌、HTTPS API、base64 图片上传和会话缓存；不得直接访问服务器数据目录。
+- `src/services/session.ts`：客户端会话类型（当前空间、成员身份、空间列表）。
+- `src/services/ids.ts`：客户端请求标识生成，用于服务端防重和识别任务缓存。
 - `src/services/context.tsx`：React context、`Screen` 与 `RecognitionDraft` 类型。
 - `src/services/photos.ts`：示例图片、服务端图片 URL 缓存、微信选图与保存。
 - `src/services/weather.ts`：Open-Meteo 天气与城市解析，2 小时缓存。
-- `src/services/importLocal.ts`：把本机菜品 / 库存显式导入当前共享空间。
 - `server/index.js`：Node HTTP 入口，登录、API 路由、图片静态访问和错误映射。
 - `server/auth.js`：微信 `code` 换 `openid`、HMAC 会话令牌。
 - `server/handler.js`：接口分发、成员校验、`publicSpace` 脱敏、邀请、识别额度与任务缓存。
@@ -56,12 +53,6 @@
 - `config/index.ts`：读取 `TARO_APP_API_BASE` 或 `config/environment.local.json`，定义 `APP_API_BASE`。
 
 ## 不可破坏的约定
-
-### 本地模式
-
-- 没有服务地址时应用必须完整可用，不能因为缺少服务端配置而启动失败或丢失本地数据。
-- 本地数据只保存在当前设备；跨设备相关文案必须明确说明需要自建服务模式。
-- 修改本地存储结构时必须保留版本检查、旧品牌迁移和恢复入口。
 
 ### 服务端与安全
 
@@ -102,10 +93,11 @@
 - 代码标识符和类型用英文；用户文案、文档和提交说明用中文。
 - 类型只使用小程序与 Node 类型；不要在 `src/` 引入 Node 专属 API。
 - 表单里用户可见的错误要清晰、可操作；业务错误优先由 domain / 服务端给出。
+- 界面不展示“自建服务/云端/同步/服务地址/环境变量”等开发配置文案；使用用户能理解的生活化表达。
 
 ## 常见改动路径
 
-- **新增业务动作**：在 `src/domain/index.ts`（库存相关在 `inventory.ts`）实现并加测试；确认 `LocalClient` / `RemoteClient` 是否需要透传；最后接 UI。
+- **新增业务动作**：在 `src/domain/index.ts`（库存相关在 `inventory.ts`）实现并加测试；确认 `RemoteClient` 是否需要透传；最后接 UI。
 - **新增服务端接口**：在 `server/handler.js` 增加 action，在 `server/index.js` 增加路由，在 `src/services/remote.ts` 增加客户端方法，并同步 `PlannerClient`；补充 `test/api.test.ts`。
 - **新增页面**：扩展 `src/services/context.tsx` 的 `Screen`，在 `src/pages/index/index.tsx` 补 `titles` / `back` / `pages`，在 `src/features/` 新建组件。
 - **新增图标**：更新生成器清单并运行 `npm run icons`，不要直接改 `icons.ts`。
