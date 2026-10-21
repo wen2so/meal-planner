@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { View, Text, Image, Input, Button } from '@tarojs/components'
 import { usePlanner, useSpace } from '../services/context'
-import { FormSheet, Primary, Link, Tag, Empty, confirm, notify } from '../components/ui'
+import { FormSheet, Primary, Link, NavLink, Tag, Empty, confirm, notify } from '../components/ui'
+import { Icon } from '../components/Icon'
 import { parseIngredients } from '../domain'
 import type { Dish } from '../domain'
 import { photoUrl, pickPhoto } from '../services/photos'
@@ -37,6 +38,7 @@ export function DishForm({
               }
             }}
           >
+            <Icon name="camera" className="inline-icon" />
             选择自己的菜品照片
           </Link>
         </View>
@@ -139,11 +141,11 @@ export function MenuPage() {
           </Text>
         </View>
         <Button className="square-add" onClick={() => p.go('capture')}>
-          ＋
+          <Icon name="plus-white" />
         </Button>
       </View>
       <View className="search-box">
-        <Text>⌕</Text>
+        <Icon name="search" className="search-icon" />
         <Input
           placeholder="找一道今天想吃的菜"
           value={search}
@@ -171,14 +173,20 @@ export function MenuPage() {
               </View>
               <Button
                 className={'wish-button ' + (wishes.includes(d.id) ? 'on' : '')}
-                onClick={() => p.run('wish.toggle', { id: d.id })}
+                onClick={() => void p.run('wish.toggle', { id: d.id }).catch(() => {})}
               >
-                {wishes.includes(d.id) ? '♥' : '♡'}
+                <Icon
+                  name={wishes.includes(d.id) ? 'heart-filled' : 'heart'}
+                  className="wish-icon"
+                />
               </Button>
               <View className="dish-copy" onClick={() => p.go('detail', d.id)}>
                 <Text className="dish-name">{d.name}</Text>
                 <View className="row between">
-                  <Text className="small-muted">◷ {d.minutes} 分钟</Text>
+                  <View className="small-muted icon-text">
+                    <Icon name="clock" className="inline-icon" />
+                    <Text>{d.minutes} 分钟</Text>
+                  </View>
                   <Text className="small-muted">
                     {s.members.find((m) => m.id === d.creatorId)?.name || '家人'}的拿手菜
                   </Text>
@@ -195,7 +203,10 @@ export function MenuPage() {
           action={{ label: '手动录入菜品', onClick: () => setAdding(true) }}
         />
       )}
-      <Link onClick={() => setAdding(true)}>＋ 手动录入一道菜</Link>
+      <Link onClick={() => setAdding(true)}>
+        <Icon name="plus" className="inline-icon" />
+        手动录入一道菜
+      </Link>
       {adding && <DishForm onClose={() => setAdding(false)} />}
     </View>
   )
@@ -218,15 +229,24 @@ export function DetailPage() {
       <View className="page-content detail-body">
         <View className="row between">
           <Text className="page-title">{d.name}</Text>
-          <Button
-            className={
-              'wish-button inline ' +
-              ((s.wishes[p.session.actorId] || []).includes(d.id) ? 'on' : '')
-            }
-            onClick={() => p.run('wish.toggle', { id: d.id })}
-          >
-            ♥
-          </Button>
+          <View className="row detail-actions">
+            <Button className="icon-button" openType="share">
+              <Icon name="share-2-green" className="inline-icon" />
+              分享
+            </Button>
+            <Button
+              className={
+                'wish-button inline ' +
+                ((s.wishes[p.session.actorId] || []).includes(d.id) ? 'on' : '')
+              }
+              onClick={() => void p.run('wish.toggle', { id: d.id }).catch(() => {})}
+            >
+              <Icon
+                name={(s.wishes[p.session.actorId] || []).includes(d.id) ? 'heart-filled' : 'heart'}
+                className="wish-icon"
+              />
+            </Button>
+          </View>
         </View>
         <Text className="muted">
           {s.members.find((m) => m.id === d.creatorId)?.name || '家人'}贡献的拿手菜 · {d.servings}{' '}
@@ -240,7 +260,7 @@ export function DetailPage() {
         </View>
         <View className="row between">
           <Text className="section-title">准备这些食材</Text>
-          <Link onClick={() => setEditing(true)}>编辑配方 ›</Link>
+          <NavLink onClick={() => setEditing(true)}>编辑配方</NavLink>
         </View>
         {d.ingredients.map((i, n) => (
           <View className="ingredient-row" key={n}>
@@ -274,9 +294,13 @@ export function DetailPage() {
             }
           }}
         >
+          <Icon name="plus-white" className="button-icon" />
           加入今晚菜单
         </Primary>
-        <Link onClick={() => setEditing(true)}>编辑这道拿手菜</Link>
+        <Link onClick={() => setEditing(true)}>
+          <Icon name="pencil" className="inline-icon" />
+          编辑这道拿手菜
+        </Link>
         <Link
           onClick={async () => {
             if (await confirm('归档菜品', '菜品将从菜单隐藏，历史用餐记录会保留。')) {
@@ -285,6 +309,7 @@ export function DetailPage() {
             }
           }}
         >
+          <Icon name="archive" className="inline-icon" />
           归档这道菜
         </Link>
         {editing && <DishForm dish={d} onClose={() => setEditing(false)} />}
