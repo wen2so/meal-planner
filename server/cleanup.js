@@ -1,0 +1,83 @@
+const path = require('node:path')
+const { FileStore } = require('./store.js')
+const { createStorage } = require('./storage.js')
+
+function referencedPhotoIds(spaces) {
+  const referenced = new Set()
+  for (const space of spaces) {
+    for (const dish of space.dishes || []) if (dish.photo) referenced.add(dish.photo)
+    for (const meal of space.meals || [])
+      for (const dish of meal.dishes || []) if (dish.photo) referenced.add(dish.photo)
+    // AI 初稿在 receipts 中保留到任务过期；期间不能删掉对应图片。
+    for (const receipt of Object.values(space.receipts || {}))
+      if (receipt?.draft?.photo) referenced.add(receipt.draft.photo)
+  }
+  return referenced
+}
+
+async function cleanup({
+  store,
+  storage,
+  retentionDays = 7,
+  now = Date.now(),
+  dryRun = false,
+  log = console.log,
+}) {
+  const spaces = await store.all(),
+    referenced = referencedPhotoIds(spaces),
+    cutoff = now - Math.max(1, retentionDays) * 86400000,
+    files = await storage.list()
+  let deleted = 0,
+    kept = 0,
+    recent = 0
+  for (const file of files) {
+    if (referenced.has(file.fileId)) {
+      kept++
+      continue
+    }
+    const modified = new Date(file.lastModified).getTime()
+    if (!Number.isFinite(modified) || modified > cutoff) {
+      recent++
+      continue
+    }
+    if (dryRun) log('[dry-run] delete ' + file.fileId)
+    else await storage.remove(file.fileId)
+    deleted++
+  }
+  if (!dryRun && deleted)
+    log(`已删除 ${deleted} 个未被引用的图片文件（保留 ${kept} 个引用文件，${recent} 个未到保留期）`)
+  else if (dryRun)
+    log(
+      `扫描 ${files.length} 个文件：${deleted} 个可删除，${kept} 个被引用，${recent} 个未到保留期`
+    )
+  return { scanned: files.length, deleted, kept, recent }
+}
+
+if (require.main === module) {
+  const env = process.env,
+    dataDir = path.resolve(env.DATA_DIR || path.join(__dirname, 'data')),
+    storageDir = path.resolve(env.STORAGE_DIR || path.join(dataDir, 'storage')),
+    retentionDays = Number(env.CLEANUP_RETENTION_DAYS || 7),
+    dryRun = process.argv.includes('--dry-run'),
+    store = new FileStore(path.join(dataDir, 'spaces')),
+    storage = createStorage({
+      directory: storageDir,
+      driver: env.STORAGE_DRIVER || 'local',
+      oss: {
+        region: env.OSS_REGION,
+        bucket: env.OSS_BUCKET,
+        accessKeyId: env.OSS_ACCESS_KEY_ID,
+        accessKeySecret: env.OSS_ACCESS_KEY_SECRET,
+        endpoint: env.OSS_ENDPOINT,
+        prefix: env.OSS_PREFIX || 'meiwei-yuni/',
+        publicBaseUrl: env.OSS_PUBLIC_BASE_URL,
+        expires: env.OSS_URL_EXPIRES,
+      },
+    })
+  cleanup({ store, storage, retentionDays, dryRun }).catch((error) => {
+    console.error('清理失败：' + error.message)
+    process.exit(1)
+  })
+}
+
+module.exports = { cleanup, referencedPhotoIds }

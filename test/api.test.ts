@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { mkdtempSync, rmSync } from 'node:fs'
+import { utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createSpace, copy } from '../src/domain/index.ts'
@@ -20,6 +21,7 @@ const { parseVision, makeVision } = require('../server/vision.js')
 const { exchangeCode, signSession, verifySession } = require('../server/auth.js')
 const { FileStore } = require('../server/store.js')
 const { createStorage } = require('../server/storage.js')
+const { cleanup, referencedPhotoIds } = require('../server/cleanup.js')
 const { createServer } = require('../server/index.js')
 
 type Space = ReturnType<typeof createSpace>
@@ -314,6 +316,31 @@ test('WeChat login exchanges codes and exposes useful failure codes', async () =
       return true
     }
   )
+})
+
+test('cleanup removes only old unreferenced images', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'meiwei-clean-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const storage = createStorage({ directory: join(dir, 'storage') }),
+    store = new FileStore(join(dir, 'spaces')),
+    kept = await storage.save('space', 'owner', Buffer.from('kept'), 'png'),
+    orphan = await storage.save('space', 'owner', Buffer.from('orphan'), 'png')
+  const space = createSpace('space', '家', 'owner', '我')
+  space.dishes = [{ photo: kept } as never]
+  await store.create(space)
+  assert.deepEqual([...referencedPhotoIds([space])], [kept])
+  const old = new Date(Date.now() - 30 * 86400000)
+  await utimes(join(dir, 'storage', 'uploads', ...orphan.split('/')), old, old)
+  const result = await cleanup({
+    store,
+    storage,
+    retentionDays: 7,
+    dryRun: false,
+    log: () => {},
+  })
+  assert.equal(result.deleted, 1)
+  assert.equal((await storage.read(kept)).toString(), 'kept')
+  await assert.rejects(() => storage.read(orphan), /ENOENT/)
 })
 
 test(

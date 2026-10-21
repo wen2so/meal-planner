@@ -10,6 +10,8 @@
     "build:weapp": "taro build --type weapp",
     "build:server": "tsc -p tsconfig.server.json",
     "server:install": "npm ci --prefix server",
+    "server:cleanup": "node server/cleanup.js",
+    "server:cleanup:dry": "node server/cleanup.js --dry-run",
     "server:start": "node server/index.js",
     "icons": "node scripts/generate-icons.cjs",
     "pretest": "npm run build:server",

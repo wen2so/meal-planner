@@ -33,14 +33,19 @@ class FileStore {
     return this.read(id)
   }
   async list(actorId) {
+    return (await this.all()).filter((state) =>
+      state.members.some((member) => member.id === actorId)
+    )
+  }
+  async all() {
     await fs.mkdir(this.dir, { recursive: true })
-    const files = await fs.readdir(this.dir)
-    const spaces = []
+    const files = await fs.readdir(this.dir),
+      spaces = []
     for (const file of files) {
       if (!file.endsWith('.json')) continue
       try {
         const state = JSON.parse(await fs.readFile(path.join(this.dir, file), 'utf8'))
-        if (state?.members?.some((member) => member.id === actorId)) spaces.push(state)
+        if (state?.id && Array.isArray(state.members)) spaces.push(state)
       } catch {
         // 单个损坏文件不应阻止其他空间加载；恢复入口在客户端展示原始本地数据。
       }

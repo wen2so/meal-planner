@@ -38,6 +38,23 @@ function createLocalStorage(directory) {
     if (!FILE_ID.test(String(fileId || ''))) throw new Error('图片文件标识不合法')
     return path.join(root, ...fileId.split('/'))
   }
+  async function walk(dir, prefix, out) {
+    const entries = await fs.readdir(dir, { withFileTypes: true }).catch((error) => {
+      if (error.code === 'ENOENT') return []
+      throw error
+    })
+    for (const entry of entries) {
+      const relative = prefix ? prefix + '/' + entry.name : entry.name
+      if (entry.isDirectory()) {
+        await walk(path.join(dir, entry.name), relative, out)
+        continue
+      }
+      if (!FILE_ID.test(relative)) continue
+      const stat = await fs.stat(path.join(dir, entry.name))
+      out.push({ fileId: relative, lastModified: stat.mtime.toISOString() })
+    }
+    return out
+  }
   return {
     driver: 'local',
     async save(spaceId, actorId, buffer, extension) {
@@ -54,6 +71,14 @@ function createLocalStorage(directory) {
     url(fileId, base) {
       if (!FILE_ID.test(String(fileId || ''))) return ''
       return String(base || '').replace(/\/$/, '') + '/uploads/' + fileId
+    },
+    async list() {
+      return walk(root, '', [])
+    },
+    async remove(fileId) {
+      await fs.unlink(filePath(fileId)).catch((error) => {
+        if (error.code !== 'ENOENT') throw error
+      })
     },
   }
 }
@@ -104,6 +129,29 @@ function createOssStorage(options) {
       if (publicBase) return publicBase + '/' + key(fileId)
       // 私有 Bucket：返回短期签名 URL；客户端会在后续同步时自动刷新。
       return client.signatureUrl(key(fileId), { expires })
+    },
+    async list() {
+      const out = []
+      let marker
+      do {
+        const result = await client.list({
+          prefix: prefix + 'spaces/',
+          'max-keys': 1000,
+          marker,
+        })
+        for (const object of result.objects || []) {
+          if (object.name.endsWith('/')) continue
+          const fileId = object.name.slice(prefix.length)
+          if (FILE_ID.test(fileId)) out.push({ fileId, lastModified: object.lastModified })
+        }
+        marker = result.isTruncated
+          ? result.nextMarker || result.objects?.[result.objects.length - 1]?.name
+          : undefined
+      } while (marker)
+      return out
+    },
+    async remove(fileId) {
+      await client.delete(key(fileId))
     },
   }
 }
