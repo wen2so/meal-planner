@@ -39,8 +39,7 @@ function codedError(message, code) {
 async function exchangeCode(code, appId, appSecret, fetcher = fetch) {
   if (!code || typeof code !== 'string' || code.length > 128)
     throw codedError('缺少有效的微信登录 code', 'LOGIN_FAILED')
-  if (!appId || !appSecret)
-    throw codedError('登录服务暂不可用，请稍后重试', 'LOGIN_NOT_CONFIGURED')
+  if (!appId || !appSecret) throw codedError('登录服务暂不可用，请稍后重试', 'LOGIN_NOT_CONFIGURED')
   const url = new URL('https://api.weixin.qq.com/sns/jscode2session')
   url.searchParams.set('appid', appId)
   url.searchParams.set('secret', appSecret)
