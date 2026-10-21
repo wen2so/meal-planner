@@ -4,6 +4,6 @@
   "compileType": "miniprogram",
   "appid": "touristappid",
   "projectname": "meiwei-yuni",
-  "setting": { "es6": true, "minified": true, "urlCheck": true },
+  "setting": { "es6": true, "minified": true, "urlCheck": false },
   "libVersion": "3.8.0"
 }
