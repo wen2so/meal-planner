@@ -17,7 +17,7 @@ const hasOss = (() => {
 })()
 const { createHandler } = require('../server/handler.js')
 const { parseVision, makeVision } = require('../server/vision.js')
-const { signSession, verifySession } = require('../server/auth.js')
+const { exchangeCode, signSession, verifySession } = require('../server/auth.js')
 const { FileStore } = require('../server/store.js')
 const { createStorage } = require('../server/storage.js')
 const { createServer } = require('../server/index.js')
@@ -284,6 +284,36 @@ test('file store persists spaces and serializes concurrent updates', async (t) =
     all = await store.list('owner')
   assert.equal(all.length, 1)
   assert.match(saved.name, /第[一二]次改名/)
+})
+
+test('WeChat login exchanges codes and exposes useful failure codes', async () => {
+  const ok = await exchangeCode('code', 'wx' + '0'.repeat(16), 'secret', async () => ({
+    ok: true,
+    json: async () => ({ openid: 'openid-1' }),
+  }))
+  assert.equal(ok.actorId.length, 32)
+  await assert.rejects(
+    () =>
+      exchangeCode('code', 'wx' + '0'.repeat(16), 'secret', async () => ({
+        ok: true,
+        json: async () => ({ errcode: 40029, errmsg: 'invalid code' }),
+      })),
+    (error: Error & { code: string }) => {
+      assert.equal(error.code, 'LOGIN_FAILED')
+      assert.match(error.message, /invalid code/)
+      return true
+    }
+  )
+  await assert.rejects(
+    () =>
+      exchangeCode('code', 'wx' + '0'.repeat(16), 'secret', async () => {
+        throw new Error('network')
+      }),
+    (error: Error & { code: string }) => {
+      assert.equal(error.code, 'LOGIN_UNAVAILABLE')
+      return true
+    }
+  )
 })
 
 test(
