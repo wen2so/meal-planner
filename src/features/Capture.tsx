@@ -3,6 +3,7 @@ import { View, Text, Image, Button } from '@tarojs/components'
 import { usePlanner } from '../services/context'
 import type { RecognitionDraft } from '../services/context'
 import { Primary, Link, Tag, FormSheet, Empty, notify } from '../components/ui'
+import { Icon } from '../components/Icon'
 import { DishForm } from './Dishes'
 import { photoUrl, pickPhoto } from '../services/photos'
 import { localId } from '../services/local'
@@ -12,7 +13,9 @@ export function CapturePage() {
   const p = usePlanner(),
     [kind, setKind] = useState<RecognitionDraft['kind']>('成品照片'),
     [photo, setPhoto] = useState(''),
-    [manual, setManual] = useState(false)
+    [manual, setManual] = useState(false),
+    [recognizing, setRecognizing] = useState(false),
+    [requestId, setRequestId] = useState(localId)
   function next(sample: boolean) {
     p.setDraft({
       kind,
@@ -44,6 +47,7 @@ export function CapturePage() {
         onClick={async () => {
           try {
             setPhoto(await pickPhoto())
+            setRequestId(localId())
           } catch (e) {
             void notify((e as Error).message || '未选择图片')
           }
@@ -52,25 +56,63 @@ export function CapturePage() {
         <Image src={photoUrl(photo || 'salad')} mode="aspectFill" className="camera-image" />
         <View className="camera-brackets" />
         <View className="camera-caption">
+          <Icon name="scan-line-white" className="camera-icon" />
           <Text>{photo ? '已选择自己的照片' : '示例照片预览'}</Text>
           <Text className="camera-tap">点击拍照或从相册选择</Text>
         </View>
       </View>
       <View className="card">
         <Text className="section-title">识别后，你可以逐项确认</Text>
-        <Text className="muted">
-          ✓ {kind === '食材照片' ? '食材名称、数量和日期由你核对' : '菜名、食材、份数都可以修改'}
-        </Text>
-        <Text className="muted">✓ 图片无法证明完整配方与过敏原</Text>
+        <View className="muted icon-text">
+          <Icon name="check" className="inline-icon" />
+          <Text>
+            {kind === '食材照片' ? '食材名称、数量和日期由你核对' : '菜名、食材、份数都可以修改'}
+          </Text>
+        </View>
+        <View className="muted icon-text">
+          <Icon name="check" className="inline-icon" />
+          <Text>图片无法证明完整配方与过敏原</Text>
+        </View>
       </View>
       <Text className="local-note">
-        本地体验未接入视觉模型。示例入口使用预置结果；自己的照片进入人工填写流程。
+        {p.client.mode === 'local'
+          ? '本地体验未接入视觉模型。示例入口使用预置结果；自己的照片进入人工填写流程。配置自建服务地址与视觉模型后可自动识别。'
+          : '照片会上传给服务端配置的视觉模型，只生成待确认初稿；示例入口不会调用模型。'}
       </Text>
-      {photo && <Primary onClick={() => next(false)}>使用这张照片，人工核对录入</Primary>}
+      {photo && (
+        <Primary
+          disabled={recognizing}
+          onClick={async () => {
+            if (p.client.mode === 'local') return next(false)
+            setRecognizing(true)
+            try {
+              p.setDraft(await p.client.recognize(kind, photo, requestId))
+              p.go('recognition')
+            } catch (e) {
+              void notify((e as Error).message)
+            } finally {
+              setRecognizing(false)
+            }
+          }}
+        >
+          <Icon
+            name={p.client.mode === 'remote' ? 'sparkles-white' : 'check-white'}
+            className="button-icon"
+          />
+          {recognizing
+            ? '正在识别，请稍候…'
+            : p.client.mode === 'remote'
+              ? '识别这张照片'
+              : '使用这张照片，人工核对录入'}
+        </Primary>
+      )}
       <Primary onClick={() => next(true)} className={photo ? 'secondary' : ''}>
         体验示例识别结果
       </Primary>
-      <Link onClick={() => setManual(true)}>也可以手动录入菜品</Link>
+      <Link onClick={() => setManual(true)}>
+        <Icon name="pencil" className="inline-icon" />
+        也可以手动录入菜品
+      </Link>
       {manual && <DishForm onClose={() => setManual(false)} onSaved={() => p.go('menu')} />}
     </View>
   )
@@ -88,12 +130,15 @@ export function RecognitionPage() {
         action={{ label: '返回拍照录菜', onClick: () => p.go('capture') }}
       />
     )
+  const stock = d.dish.ingredients?.[0]
   return (
     <View className="page-content">
       <View className="row recognition-heading">
         <Image className="recognition-thumb" src={photoUrl(d.photo)} mode="aspectFill" />
         <View>
-          <Tag>{d.source === 'sample' ? '示例识别初稿' : '人工填写'}</Tag>
+          <Tag>
+            {d.source === 'sample' ? '示例识别初稿' : d.source === 'ai' ? 'AI 初稿' : '人工填写'}
+          </Tag>
           <Text className="item-title block spaced-small">来核对一下，再保存</Text>
           <Text className="muted">确认之前，不会写入正式数据</Text>
         </View>
@@ -108,6 +153,11 @@ export function RecognitionPage() {
         <View className="card">
           <Text className="section-title">食材录入</Text>
           <Text className="muted">填写真实食材名称、剩余量和日期，再确认入库。</Text>
+          {stock && (
+            <Text className="warning-text">
+              初稿：{stock.name} {stock.qty ? stock.qty + ' ' + stock.unit : '数量待确认'}
+            </Text>
+          )}
         </View>
       ) : (
         <View className="card">
@@ -126,9 +176,13 @@ export function RecognitionPage() {
         </View>
       )}
       <Primary onClick={() => (d.kind === '食材照片' ? setStockForm(true) : setEditing(true))}>
+        <Icon name="check-white" className="button-icon" />
         {d.kind === '食材照片' ? '核对食材并入库' : '编辑初稿并确认保存'}
       </Primary>
-      <Link onClick={() => p.go('capture')}>换一张照片</Link>
+      <Link onClick={() => p.go('capture')}>
+        <Icon name="camera" className="inline-icon" />
+        换一张照片
+      </Link>
       {editing && (
         <DishForm
           initial={{ ...d.dish, photo: d.photo, verified: false }}
@@ -141,9 +195,15 @@ export function RecognitionPage() {
           title="核对食材后入库"
           description="照片不能准确判断余量和保质期，请根据实际填写。"
           fields={[
-            { key: 'name', label: '食材名称', required: true },
-            { key: 'qty', label: '实际余量', type: 'digit', required: true },
-            { key: 'unit', label: '单位', value: 'g', required: true },
+            { key: 'name', label: '食材名称', value: stock?.name || '', required: true },
+            {
+              key: 'qty',
+              label: '实际余量',
+              value: stock?.qty ? String(stock.qty) : '',
+              type: 'digit',
+              required: true,
+            },
+            { key: 'unit', label: '单位', value: stock?.unit || 'g', required: true },
             { key: 'place', label: '存放位置', value: '冷藏', required: true },
             { key: 'expiresOn', label: '保质日期（YYYY-MM-DD，可空）' },
           ]}
