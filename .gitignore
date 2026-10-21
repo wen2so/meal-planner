@@ -2,8 +2,12 @@ node_modules/
 dist/
 .cache/
 .env*
+!.env.example
 project.private.config.json
 project.config.json
+server/node_modules/
+server/lib/
+server/data/
 coverage/
 *.log
 .DS_Store

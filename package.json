@@ -8,12 +8,15 @@
     "dev:weapp": "taro build --type weapp --watch",
     "prebuild:weapp": "node scripts/prepare-wechat.cjs",
     "build:weapp": "taro build --type weapp",
+    "build:server": "tsc -p tsconfig.server.json",
+    "server:start": "node server/index.js",
     "icons": "node scripts/generate-icons.cjs",
+    "pretest": "npm run build:server",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
     "check": "npm run typecheck && npm test && npm run build:weapp",
-    "format": "prettier --write src config test scripts/*.cjs README.md docs .prettierrc.json",
-    "format:check": "prettier --check src config test scripts/*.cjs README.md docs .prettierrc.json",
+    "format": "prettier --write src config test server/*.js scripts/*.cjs README.md docs .prettierrc.json",
+    "format:check": "prettier --check src config test server/*.js scripts/*.cjs README.md docs .prettierrc.json",
     "configure:wechat": "node scripts/configure-wechat.cjs"
   },
   "engines": {

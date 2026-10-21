@@ -1,5 +1,7 @@
 node_modules
 dist
+server/lib
+server/data
 package-lock.json
 .cache
 .swc

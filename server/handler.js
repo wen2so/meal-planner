@@ -1,0 +1,156 @@
+const {
+  createSpace,
+  execute,
+  copy,
+  memberOf,
+  requireThat,
+  text,
+  day,
+  DomainError,
+} = require('./lib/index.js')
+
+const SAMPLE_PHOTOS = ['salad', 'bowl', 'soup', 'greens']
+const PHOTO_PATH = /^spaces\/([\w-]+)\/([\w-]+)\/[\w.-]+\.(?:jpg|jpeg|png|webp)$/i
+
+function publicSpace(space, actorId) {
+  const s = copy(space),
+    me = memberOf(s, actorId)
+  if (me.role === 'member') s.invites = []
+  // Receipts contain quota and job state; clients do not need to read them.
+  s.receipts = {}
+  return s
+}
+function summary(s) {
+  return { id: s.id, name: s.name, ownerId: s.ownerId, members: s.members, revision: s.revision }
+}
+function photosIn(space) {
+  return [
+    ...(space.dishes || []).map((d) => d.photo),
+    ...(space.meals || []).flatMap((m) => (m.dishes || []).map((d) => d.photo)),
+  ].filter((p) => typeof p === 'string' && p)
+}
+function assertPhoto(photo, spaceId, actorId, existing = []) {
+  if (!photo || SAMPLE_PHOTOS.includes(photo) || existing.includes(photo)) return
+  const match = typeof photo === 'string' ? photo.match(PHOTO_PATH) : null
+  requireThat(
+    match && match[1] === spaceId && match[2] === actorId,
+    '请通过当前空间上传自己的照片',
+    'FORBIDDEN'
+  )
+}
+function assertSpaceId(value) {
+  const spaceId = text(value, '空间 ID', 80)
+  requireThat(/^[\w-]+$/.test(spaceId), '空间 ID 不合法')
+  return spaceId
+}
+
+exports.createHandler = function createHandler(store, recognize, makeEnv) {
+  return async function handle(event, actorId) {
+    requireThat(actorId, '请先通过微信登录', 'UNAUTHENTICATED')
+    requireThat(event && typeof event === 'object', '请求格式不正确')
+    const env = makeEnv(),
+      data =
+        event.data && typeof event.data === 'object' && !Array.isArray(event.data)
+          ? event.data
+          : {},
+      action = String(event.action || '')
+    requireThat(JSON.stringify(data).length < 80000, '请求过大')
+    if (action === 'bootstrap') {
+      let spaces = await store.list(actorId)
+      if (!spaces.length) {
+        // Deterministic id keeps concurrent first logins idempotent.
+        let s = createSpace('home-' + actorId, '我的家', actorId, '微信用户')
+        try {
+          await store.create(s)
+        } catch {
+          s = await store.get(s.id)
+          requireThat(s.ownerId === actorId, '无法创建默认空间')
+        }
+        spaces = [summary(s)]
+      }
+      const id = spaces.some((s) => s.id === event.spaceId) ? event.spaceId : spaces[0].id,
+        space = await store.get(id)
+      memberOf(space, actorId)
+      return { actorId, spaces: spaces.map(summary), space: publicSpace(space, actorId) }
+    }
+    if (action === 'space.create') {
+      requireThat((await store.list(actorId)).length < 20, '最多加入 20 个共享空间')
+      const space = createSpace(env.id(), data.name, actorId, data.nickname || '微信用户')
+      await store.create(space)
+      return { space: publicSpace(space, actorId) }
+    }
+    const spaceId = assertSpaceId(event.spaceId)
+    if (action === 'space.get') {
+      const space = await store.get(spaceId)
+      memberOf(space, actorId)
+      return { space: publicSpace(space, actorId) }
+    }
+    if (action === 'execute') {
+      const out = await store.update(spaceId, (s) => {
+        const command = text(event.command, '操作名称')
+        if (command !== 'space.join') memberOf(s, actorId)
+        assertPhoto(data.photo, s.id, actorId, photosIn(s))
+        const result = execute(s, actorId, command, data, env)
+        requireThat(
+          JSON.stringify(result.space).length < 900000,
+          '空间数据较大，请先导出备份并整理历史记录'
+        )
+        return result
+      })
+      return out.space.members.some((m) => m.id === actorId)
+        ? { space: publicSpace(out.space, actorId), result: out.result }
+        : { left: true, result: out.result }
+    }
+    if (action === 'recognize') {
+      requireThat(['成品照片', '菜谱截图', '食材照片'].includes(data.kind), '识别类型不受支持')
+      assertPhoto(data.photo, spaceId, actorId)
+      requireThat(
+        typeof data.photo === 'string' && data.photo.startsWith('spaces/'),
+        '请先上传待识别照片'
+      )
+      const key = 'ai-job:' + actorId + ':' + text(data.requestId, '识别请求标识', 100),
+        usage = 'ai-use:' + actorId + ':' + day(env.now)
+      const reservation = await store.update(spaceId, (s) => {
+        memberOf(s, actorId)
+        const old = s.receipts[key]
+        if (old?.status === 'done') return { space: s, result: { cached: old.draft } }
+        if (old?.status === 'running' && env.now - old.createdAt < 90000)
+          throw new DomainError('PROCESSING', '识别仍在处理中，请稍后重试')
+        requireThat(
+          Number(s.receipts[usage] || 0) < 20,
+          '今天的图片识别额度已用完（每人每天 20 次）',
+          'QUOTA'
+        )
+        for (const k of Object.keys(s.receipts))
+          if (
+            k.startsWith('ai-job:') &&
+            env.now - (s.receipts[k]?.createdAt || env.now) > 7 * 86400000
+          )
+            delete s.receipts[k]
+        s.receipts[usage] = Number(s.receipts[usage] || 0) + 1
+        s.receipts[key] = { status: 'running', createdAt: env.now }
+        s.revision++
+        return { space: s, result: { run: true } }
+      })
+      if (reservation.result.cached) return { draft: reservation.result.cached }
+      try {
+        const draft = await recognize(data.kind, data.photo)
+        await store.update(spaceId, (s) => {
+          memberOf(s, actorId)
+          s.receipts[key] = { status: 'done', createdAt: env.now, draft }
+          s.revision++
+          return { space: s, result: null }
+        })
+        return { draft }
+      } catch (error) {
+        await store.update(spaceId, (s) => {
+          s.receipts[key] = { status: 'failed', createdAt: env.now }
+          return { space: s, result: null }
+        })
+        if (error.code === 'AI_NOT_CONFIGURED' || error.code === 'AI_FORMAT') throw error
+        throw new DomainError('AI_UNAVAILABLE', '识别暂不可用，请重试或手动录入；不会自动保存菜品')
+      }
+    }
+    throw new DomainError('UNKNOWN_ACTION', '不支持的接口')
+  }
+}
