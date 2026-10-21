@@ -15,8 +15,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
     "check": "npm run typecheck && npm test && npm run build:weapp",
-    "format": "prettier --write src config test server/*.js scripts/*.cjs README.md docs .prettierrc.json",
-    "format:check": "prettier --check src config test server/*.js scripts/*.cjs README.md docs .prettierrc.json",
+    "format": "prettier --write src config test server/*.js scripts/*.cjs AGENTS.md CLAUDE.md README.md docs .prettierrc.json",
+    "format:check": "prettier --check src config test server/*.js scripts/*.cjs AGENTS.md CLAUDE.md README.md docs .prettierrc.json",
     "configure:wechat": "node scripts/configure-wechat.cjs"
   },
   "engines": {
