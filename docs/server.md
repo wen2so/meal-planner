@@ -126,7 +126,8 @@ OSS_PREFIX=meiwei-yuni/
 - `POST /api/login`：`{ code }`，返回短期登录令牌和内部用户 ID。
 - `POST /api/bootstrap`：返回当前用户的空间摘要与当前空间完整数据。
 - `POST /api/space/create` / `POST /api/space/get`：创建或读取空间。
-- `POST /api/execute`：`{ spaceId, command, data }`，执行共享空间的业务动作。
+- `POST /api/space/inviteInfo`：`{ spaceId, data: { token } }`，在加入前校验邀请码并返回空间名称与有效期。
+- `POST /api/execute`：`{ spaceId, command, data }`，执行共享空间的业务动作，包括库存资料更正 `stock.update`、批量加入当餐 `meal.chooseMany` 等。
 - `POST /api/recognize`：`{ spaceId, kind, photo, requestId }`，生成待确认识别初稿。
 - `POST /api/upload`：`{ spaceId, data(base64), ext }`，保存图片并返回文件 ID 与 URL。
 - `GET /uploads/spaces/...`：local 模式的图片读取；OSS 模式直接返回 OSS 签名 URL 或自定义域名 URL。
