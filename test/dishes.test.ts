@@ -21,6 +21,26 @@ test('recipes normalize compatible units without converting count to mass', () =
   assert.throws(() => parseIngredients('鸡蛋 很多 个'), /每行填写/)
   assert.throws(() => parseIngredients('鸡蛋 0 个'), /正数/)
 })
+test('recipe photos accept local files and server file IDs but reject arbitrary paths', () => {
+  const space = createSpace('s', '家', 'a', '我')
+  const withServerPhoto = execute(
+    space,
+    'a',
+    'dish.create',
+    { ...data, photo: 'spaces/s/a/photo.png' },
+    env
+  ).space
+  assert.equal(withServerPhoto.dishes[0].photo, 'spaces/s/a/photo.png')
+  assert.throws(
+    () =>
+      execute(space, 'a', 'dish.create', { ...data, photo: 'spaces/s/a/../../secret.png' }, env),
+    /图片来源不受支持/
+  )
+  assert.throws(
+    () => execute(space, 'a', 'dish.create', { ...data, photo: 'file:///etc/passwd' }, env),
+    /图片来源不受支持/
+  )
+})
 test('shared edits reject stale revisions and archival preserves the original record', () => {
   let s = execute(createSpace('s', '家', 'a', '我'), 'a', 'dish.create', data, env).space
   s = execute(

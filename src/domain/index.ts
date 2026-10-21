@@ -229,7 +229,7 @@ export function recipe(
   requireThat(photo.length <= 2200000, '图片过大，请压缩后再录入')
   requireThat(
     !photo ||
-      /^(salad|bowl|soup|greens)$|^(https:\/\/|data:image\/(jpeg|png|webp);base64,|wxfile:\/\/|http:\/\/(tmp|usr)\/)/.test(
+      /^(salad|bowl|soup|greens)$|^(https:\/\/|data:image\/(jpeg|png|webp);base64,|wxfile:\/\/|http:\/\/(tmp|usr)\/|spaces\/[\w-]+\/[\w-]+\/[\w.-]+\.(?:jpg|jpeg|png|webp)$)/.test(
         photo
       ),
     '图片来源不受支持'
