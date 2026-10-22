@@ -80,5 +80,7 @@ npm run format:check
 - `scripts/generate-icons.cjs`：从 `lucide-static` 生成 PNG 图标，修改图标清单后运行 `npm run icons`。
 - `test/`：业务规则、服务端及配置保护测试。
 - [实现说明](docs/architecture.md) · [素材来源](docs/assets.md)
+- [业务、架构与体验改进方案](docs/improvement-plan.md)：现状评审、改进优先级、页面与输入方案、分阶段验收；建议尚未实施。
+- [编码代理指引](CLAUDE.md)：统一维护项目约定与交付要求。
 
 每个独立功能分别提交，生成产物、依赖与私有配置不进入 Git。
