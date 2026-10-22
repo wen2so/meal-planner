@@ -17,8 +17,10 @@ import {
 import { Icon } from '../components/Icon'
 import { MealReviewCard } from '../components/MealReviewCard'
 import { selectedIds, canManageMeal, day, conflict } from '../domain'
+import { memberConstraints } from '../domain/foods'
 import { photoUrl } from '../services/photos'
 import { friendlyDate, mealSlot } from '../services/format'
+import { reviewSummary } from '../services/review'
 
 export function MealPage() {
   const p = usePlanner(),
@@ -30,6 +32,7 @@ export function MealPage() {
     [editingSetup, setEditingSetup] = useState(false),
     [diners, setDiners] = useState(s.members.map((m) => m.id)),
     [mealServings, setMealServings] = useState(s.members.length),
+    [servingsTouched, setServingsTouched] = useState(false),
     [onlySelected, setOnlySelected] = useScopedState('meal-filter:' + m?.id, false),
     [search, setSearch] = useScopedState('meal-search:' + m?.id, ''),
     [sortByVotes, setSortByVotes] = useScopedState('meal-sort:' + m?.id, false),
@@ -43,6 +46,12 @@ export function MealPage() {
     canChoose = !!m && m.status === 'collecting' && m.diners.includes(p.session.actorId),
     dinerList = m ? s.members.filter((x) => m.diners.includes(x.id)) : [],
     activeMeals = s.meals.filter((x) => ['collecting', 'cooking'].includes(x.status)),
+    review = reviewSummary({ members: dinerList, dishes: s.dishes }),
+    overdue = !!m && ['collecting', 'cooking'].includes(m.status) && m.date < day(Date.now()),
+    dinerHasConstraints = dinerList.some((x) => memberConstraints(x).length > 0),
+    dinerConstraintLabels = [
+      ...new Set(dinerList.flatMap((x) => memberConstraints(x).map((item) => item.label))),
+    ],
     allDishes = m
       ? m.status === 'cooking' || m.status === 'completed'
         ? m.dishes
@@ -66,7 +75,15 @@ export function MealPage() {
   function openCreate() {
     setDiners(s.members.map((x) => x.id))
     setMealServings(s.members.length)
+    setServingsTouched(false)
     setCreating(true)
+  }
+  function openSetup() {
+    if (!m) return
+    setDiners(m.diners)
+    setMealServings(m.servings)
+    setServingsTouched(true)
+    setEditingSetup(true)
   }
   function toggleDiner(id: string) {
     const next = diners.includes(id) ? diners.filter((x) => x !== id) : [...diners, id]
@@ -75,7 +92,33 @@ export function MealPage() {
       return
     }
     setDiners(next)
-    setMealServings(Math.max(1, next.length))
+    if (!servingsTouched) setMealServings(Math.max(1, next.length))
+  }
+  function changeServings(value: number) {
+    setServingsTouched(true)
+    setMealServings(Math.min(20, Math.max(1, value)))
+  }
+  async function cancelMeal() {
+    if (!m) return
+    if (await confirm('取消这餐', '用餐活动会标记为取消，不会扣减库存。')) {
+      await p.run('meal.cancel', { mealId: m.id }, '已取消这次用餐')
+      p.goTab('home')
+    }
+  }
+  async function moveToToday() {
+    if (!m || m.status !== 'collecting') return
+    await p.run(
+      'meal.update',
+      {
+        mealId: m.id,
+        revision: m.revision,
+        name: m.name,
+        date: day(Date.now()),
+        diners: m.diners,
+        servings: m.servings,
+      },
+      '已改到今天'
+    )
   }
   async function choose(id: string) {
     if (!m || pendingRef.current || !canChoose) return
@@ -147,7 +190,7 @@ export function MealPage() {
         </Button>
       )}
       {activeMeals.length > 1 && (
-        <View className="filter-row">
+        <View className="filter-row rail">
           {activeMeals.map((x) => (
             <Button
               key={x.id}
@@ -157,6 +200,30 @@ export function MealPage() {
               {friendlyDate(x.date)} {x.name}
             </Button>
           ))}
+        </View>
+      )}
+      {overdue && m && (
+        <View className="card warm-card">
+          <Text className="item-title">这餐的日期已经过了</Text>
+          <Text className="muted">
+            原定 {friendlyDate(m.date)}。
+            {m.status === 'cooking'
+              ? '如果已经做完，去收尾；也可以取消这次用餐。'
+              : '可以改到今天继续，或者取消。'}
+          </Text>
+          {manager ? (
+            <View className="row inline-actions">
+              {m.status === 'collecting' && (
+                <Link onClick={() => void moveToToday()}>改到今天</Link>
+              )}
+              {m.status === 'cooking' && <Link onClick={() => p.go('complete', m.id)}>去收尾</Link>}
+              <Link className="danger-link" onClick={() => void cancelMeal()}>
+                取消这餐
+              </Link>
+            </View>
+          ) : (
+            <Text className="small-muted">请发起人或管理员处理。</Text>
+          )}
         </View>
       )}
       {!m ? (
@@ -183,22 +250,32 @@ export function MealPage() {
               <NavLink onClick={() => p.go('space')}>家人资料</NavLink>
             </View>
             <Text className="muted spaced-small">
-              禁忌：
-              {[
-                ...new Set(dinerList.flatMap((x) => x.allergies)),
-                ...new Set(
-                  dinerList.flatMap((x) =>
-                    x.preferences.filter((v) => /^不吃.+/.test(v)).map((v) => v.slice(2))
-                  )
-                ),
-              ].join('、') || '未设置明确禁忌'}
+              禁忌：{dinerConstraintLabels.join('、') || '未设置明确禁忌'}
             </Text>
             {!m.diners.includes(p.session.actorId) && (
               <Text className="warning-text">你不在这一餐的就餐成员里，可以查看大家的选择。</Text>
             )}
+            {manager && m.status === 'collecting' && (
+              <View className="row inline-actions">
+                <Link onClick={openSetup}>调整成员和份数</Link>
+              </View>
+            )}
           </View>
-          <View className="row between">
-            <Text className="section-title">大家想吃这些</Text>
+          {dinerHasConstraints && review.total > 0 && (
+            <View className="card warm-card" onClick={() => p.go('review')}>
+              <View className="row between">
+                <Text className="muted">
+                  有 {review.total} 项饮食资料或配方待核对，部分菜暂时不能选。
+                </Text>
+                <Icon name="chevron-right" className="inline-icon" />
+              </View>
+            </View>
+          )}
+          <View className="row between section-heading">
+            <View>
+              <Text className="section-title">给这一餐选菜</Text>
+              <Text className="small-muted">每人独立选择，发起人最后确认</Text>
+            </View>
             {!locked && <NavLink onClick={() => p.go('wheel', m.id)}>转盘帮我选</NavLink>}
           </View>
           <View className="search-box meal-search">
@@ -218,24 +295,24 @@ export function MealPage() {
             )}
           </View>
           {!locked && (
-            <View className="filter-row meal-toolbar">
-              <Button
-                className={'filter ' + (!onlySelected ? 'selected' : '')}
-                onClick={() => setOnlySelected(false)}
-              >
-                全部菜品
-              </Button>
-              <Button
-                className={'filter ' + (onlySelected ? 'selected' : '')}
-                onClick={() => setOnlySelected(true)}
-              >
-                已选菜品
-              </Button>
-              <Button
-                className={'filter ' + (sortByVotes ? 'selected' : '')}
-                onClick={() => setSortByVotes(!sortByVotes)}
-              >
-                按票数排
+            <View className="row between meal-toolbar">
+              <View className="filter-row meal-toolbar-filters">
+                <Button
+                  className={'filter ' + (!onlySelected ? 'selected' : '')}
+                  onClick={() => setOnlySelected(false)}
+                >
+                  全部菜品
+                </Button>
+                <Button
+                  className={'filter ' + (onlySelected ? 'selected' : '')}
+                  onClick={() => setOnlySelected(true)}
+                >
+                  已选菜品
+                </Button>
+              </View>
+              <Button className="link-button" onClick={() => setSortByVotes(!sortByVotes)}>
+                <Icon name={sortByVotes ? 'check' : 'list-checks'} className="inline-icon" />
+                {sortByVotes ? '恢复默认排序' : '按票数排序'}
               </Button>
             </View>
           )}
@@ -261,7 +338,8 @@ export function MealPage() {
                     <Text className="muted">
                       {d.minutes} 分钟 · {count} 人想吃
                     </Text>
-                    <Tag warm={!!why}>{why || d.category}</Tag>
+                    <Tag warm={!!why}>{why ? '暂不能选' : d.category}</Tag>
+                    {why && <Text className="conflict-note">{why}</Text>}
                   </View>
                   {!locked && canChoose && (
                     <Button
@@ -298,7 +376,8 @@ export function MealPage() {
             />
           )}
           <Text className="local-note">
-            已选 {locked ? m.dishes.length : ids.length} 道 · 确认菜单时不会扣减库存
+            已选 {locked ? m.dishes.length : ids.length} 道，其中我选了 {mine.length} 道 ·
+            确认菜单时不会扣减库存
           </Text>
           {m.status === 'cooking' && (
             <View>
@@ -324,22 +403,16 @@ export function MealPage() {
             <Primary onClick={() => p.go('complete', m.id)}>查看用餐记录</Primary>
           )}
           {manager && ['collecting', 'cooking'].includes(m.status) && (
-            <Link
-              onClick={async () => {
-                if (await confirm('取消这餐', '用餐活动会标记为取消，不会扣减库存。')) {
-                  await p.run('meal.cancel', { mealId: m.id }, '已取消这次用餐')
-                  p.goTab('home')
-                }
-              }}
-            >
+            <Link className="danger-link" onClick={() => void cancelMeal()}>
               取消这次用餐
             </Link>
           )}
           {m.status === 'collecting' && (
             <View className="meal-action-bar">
               <View className="meal-action-copy">
-                <Text className="item-title">已选 {ids.length} 道</Text>
+                <Text className="item-title">我选了 {mine.length} 道</Text>
                 <Text className="small-muted">
+                  共 {ids.length} 道 ·{' '}
                   {manager ? '确认后进入制作，不会扣库存' : '等发起人或管理员确认菜单'}
                 </Text>
               </View>
@@ -361,32 +434,29 @@ export function MealPage() {
           )}
         </View>
       )}
-      <NavLink onClick={() => p.go('history')}>查看以前一起吃过的饭</NavLink>
       {m && (m.dishes.length > 0 || selectedIds(m).length > 0) && m.status !== 'cancelled' && (
         <MealReviewCard
           input={{ mealId: m.id, revision: m.revision }}
           automatic={!!s.aiReviewEnabled}
         />
       )}
-
-      {manager && m?.status === 'collecting' && (
-        <Link
-          onClick={() => {
-            setDiners(m.diners)
-            setMealServings(m.servings)
-            setEditingSetup(true)
-          }}
-        >
-          调整成员和份数
-        </Link>
+      {s.meals.some((x) => x.status === 'completed') && (
+        <NavLink onClick={() => p.go('history')}>查看以前一起吃过的饭</NavLink>
       )}
       {(creating || editingSetup) && (
         <FormSheet
           title={editingSetup ? '调整这一餐' : '发起一餐'}
-          description="创建后，家人打开小程序就能一起选菜，也可以直接分享给他们。"
+          description={
+            editingSetup
+              ? '调整后，大家的选择会保留；被移出的家人，其未确认选择会一并移除。'
+              : '创建后，家人打开小程序就能一起选菜，也可以直接分享给他们。'
+          }
           dirty={
-            diners.join(',') !== s.members.map((x) => x.id).join(',') ||
-            mealServings !== s.members.length
+            editingSetup && m
+              ? diners.slice().sort().join(',') !== m.diners.slice().sort().join(',') ||
+                mealServings !== m.servings
+              : diners.join(',') !== s.members.map((x) => x.id).join(',') ||
+                mealServings !== s.members.length
           }
           header={
             <View>
@@ -398,6 +468,7 @@ export function MealPage() {
                     className={'filter ' + (diners.includes(x.id) ? 'selected' : '')}
                     onClick={() => toggleDiner(x.id)}
                   >
+                    {diners.includes(x.id) && <Icon name="check-white" className="inline-icon" />}
                     {x.name}
                   </Button>
                 ))}
@@ -405,13 +476,13 @@ export function MealPage() {
               <View className="row between spaced-small">
                 <View>
                   <Text className="field-label">准备几人份</Text>
-                  <Text className="small-muted">默认与就餐人数一致</Text>
+                  <Text className="small-muted">默认与就餐人数一致，可手动调整</Text>
                 </View>
                 <View className="stepper">
                   <Button
                     className="stepper-button"
                     disabled={mealServings <= 1}
-                    onClick={() => setMealServings(Math.max(1, mealServings - 1))}
+                    onClick={() => changeServings(mealServings - 1)}
                   >
                     <Icon name="minus" />
                   </Button>
@@ -419,12 +490,17 @@ export function MealPage() {
                   <Button
                     className="stepper-button"
                     disabled={mealServings >= 20}
-                    onClick={() => setMealServings(Math.min(20, mealServings + 1))}
+                    onClick={() => changeServings(mealServings + 1)}
                   >
                     <Icon name="plus" />
                   </Button>
                 </View>
               </View>
+              {editingSetup && m && m.diners.some((id) => !diners.includes(id)) && (
+                <Text className="warning-text">
+                  被移出的家人，其未确认的选择会一并移除；如果没有人就餐，这餐会取消。
+                </Text>
+              )}
             </View>
           }
           fields={[
@@ -440,6 +516,7 @@ export function MealPage() {
               value: editingSetup ? m?.date : day(Date.now()),
               type: 'date',
               required: true,
+              minToday: !editingSetup,
             },
           ]}
           submit={editingSetup ? '保存餐次安排' : '创建并开始点菜'}

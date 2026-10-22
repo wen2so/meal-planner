@@ -31,10 +31,11 @@ import { WheelPage } from '../../features/Wheel'
 import { InventoryPage } from '../../features/Inventory'
 import { ShoppingPage } from '../../features/Shopping'
 import { CompletePage, HistoryPage } from '../../features/Complete'
+import { ReviewPage } from '../../features/Review'
 
 const titles: Record<Screen, string> = {
   home: APP_NAME,
-  menu: '共享菜单',
+  menu: '菜单',
   detail: '菜品详情',
   capture: '拍照录菜',
   recognition: '确认识别结果',
@@ -42,11 +43,12 @@ const titles: Record<Screen, string> = {
   meal: '一起吃',
   cooking: '开火做饭',
   wheel: '转盘选菜',
-  inventory: '我的小冰箱',
-  shopping: '采购清单',
+  inventory: '食材',
+  shopping: '采购',
   complete: '完成这一餐',
   space: '我们的餐桌',
   history: '用餐记录',
+  review: '需要确认的事',
 }
 const back: Partial<Record<Screen, Screen>> = {
   detail: 'menu',
@@ -59,6 +61,7 @@ const back: Partial<Record<Screen, Screen>> = {
   complete: 'meal',
   space: 'home',
   history: 'home',
+  review: 'home',
 }
 const pages = {
   home: HomePage,
@@ -75,6 +78,7 @@ const pages = {
   shopping: ShoppingPage,
   complete: CompletePage,
   history: HistoryPage,
+  review: ReviewPage,
 }
 interface NavEntry {
   screen: Screen
@@ -245,7 +249,7 @@ function PlannerPage({ client }: { client: PlannerClient }) {
     const invited = session.spaces.find((s) => s.id === invitation.spaceId)
     if (invited?.members.some((m) => m.id === session.actorId)) {
       setInvitation(null)
-      void notify('你已在这个共享空间里')
+      void notify('你已在这张餐桌里')
     }
   }, [session, invitation])
   useDidShow(() => {
@@ -360,6 +364,7 @@ function PlannerPage({ client }: { client: PlannerClient }) {
             </View>
           )}
         </View>
+        {busy && <View className="busy-line" />}
         {startupError && (
           <View className="sync-banner row between">
             <Text className="sync-copy">
@@ -374,7 +379,7 @@ function PlannerPage({ client }: { client: PlannerClient }) {
         <Page key={session.activeSpaceId + ':' + screen + ':' + dishId + ':' + mealId} />
         {invitation && (
           <FormSheet
-            title="加入共享餐桌"
+            title="加入餐桌"
             description={`确认昵称后加入「${invitation.spaceName}」。`}
             fields={[{ key: 'name', label: '加入后的昵称', maxLength: L.nickname, required: true }]}
             submit="确认加入"

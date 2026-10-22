@@ -23,6 +23,7 @@ export type Screen =
   | 'complete'
   | 'space'
   | 'history'
+  | 'review'
 export interface PlannerContext {
   session: Session
   client: PlannerClient
@@ -46,6 +47,6 @@ export function usePlanner() {
 export function useSpace() {
   const { session } = usePlanner()
   const space = session.spaces.find((s) => s.id === session.activeSpaceId)
-  if (!space) throw new Error('找不到当前共享空间')
+  if (!space) throw new Error('找不到当前餐桌')
   return space
 }
