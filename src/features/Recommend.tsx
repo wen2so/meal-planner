@@ -4,7 +4,8 @@ import Taro from '@tarojs/taro'
 import { usePlanner, useSpace } from '../services/context'
 import { recommend, shortages } from '../domain/recommend'
 import type { Weather } from '../domain/recommend'
-import { day } from '../domain'
+import { day, selectedIds } from '../domain'
+import { memberConstraints } from '../domain/foods'
 import { Primary, Link, NavLink, Tag, Empty, FormSheet, notify } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { photoUrl } from '../services/photos'
@@ -84,14 +85,17 @@ export function RecommendPage() {
     targetIsNew = !targetMeal,
     targetAllowsActor = !targetMeal || targetMeal.diners.includes(p.session.actorId),
     validDiners = diners.filter((id) => s.members.some((m) => m.id === id)),
-    effectiveDiners = validDiners.length ? validDiners : s.members.slice(0, 1).map((m) => m.id),
+    effectiveDiners = targetMeal
+      ? targetMeal.diners
+      : validDiners.length
+        ? validDiners
+        : s.members.slice(0, 1).map((m) => m.id),
     dinerList = s.members.filter((m) => effectiveDiners.includes(m.id)),
-    hasBans = dinerList.some(
-      (m) => m.allergies.length > 0 || m.preferences.some((x) => /^不吃.+/.test(x))
-    ),
+    hasBans = dinerList.some((m) => memberConstraints(m).length > 0),
     options = {
       diners: effectiveDiners,
-      servings,
+      servings: targetMeal?.servings || servings,
+      existingDishIds: targetMeal ? selectedIds(targetMeal) : [],
       maxMinutes: minutes,
       inventoryOnly,
       light,
@@ -108,6 +112,10 @@ export function RecommendPage() {
       Date.now()
     )
   function toggleDiner(id: string) {
+    if (targetMeal) {
+      void notify('当餐成员以目标餐次为准')
+      return
+    }
     const ids = effectiveDiners.includes(id)
       ? effectiveDiners.filter((x) => x !== id)
       : [...effectiveDiners, id]
@@ -202,7 +210,7 @@ export function RecommendPage() {
           </View>
         </View>
         <Text className="muted">
-          {servings} 人份 · 单道 ≤ {minutes} 分钟 ·{' '}
+          {targetMeal?.servings || servings} 人份 · 单道 ≤ {minutes} 分钟 ·{' '}
           {hasBans ? '已避开家人的明确禁忌' : '按口味、季节和库存搭配'}
         </Text>
       </View>

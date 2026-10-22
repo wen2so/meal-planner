@@ -59,6 +59,7 @@ export function recommend(
     now: number
     weather?: Weather
     excludeIds?: string[]
+    existingDishIds?: string[]
   }
 ): Recommendation[] {
   requireThat(options.diners.length > 0, '先选择就餐成员')
@@ -74,6 +75,7 @@ export function recommend(
         !conflict(d, diners) &&
         d.minutes <= options.maxMinutes &&
         !(options.excludeIds || []).includes(d.id) &&
+        !(options.existingDishIds || []).includes(d.id) &&
         (!options.excludeRecent || !recent.includes(d.id))
     )
     .map((d) => {
@@ -140,10 +142,20 @@ export function recommend(
     .filter((r) => !options.inventoryOnly || !r.missing.length)
     .sort((a, b) => b.score - a.score || a.dish.id.localeCompare(b.dish.id))
   const chosen: Recommendation[] = []
+  const existing = s.dishes.filter((d) => (options.existingDishIds || []).includes(d.id))
+  const fits = (item: Recommendation) =>
+    !options.inventoryOnly ||
+    !shortages(
+      s,
+      [...existing, ...chosen.map((r) => r.dish), item.dish],
+      options.servings,
+      options.now
+    ).length
   for (const category of ['主菜', '配菜', '汤羹']) {
     const item = candidates.find(
       (r) =>
         !chosen.includes(r) &&
+        fits(r) &&
         (category === '主菜'
           ? !['轻食', '汤羹'].includes(r.dish.category)
           : category === '配菜'
@@ -154,7 +166,7 @@ export function recommend(
   }
   for (const item of candidates) {
     if (chosen.length >= 3) break
-    if (!chosen.includes(item)) chosen.push(item)
+    if (!chosen.includes(item) && fits(item)) chosen.push(item)
   }
   return chosen
 }

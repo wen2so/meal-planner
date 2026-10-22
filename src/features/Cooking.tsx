@@ -4,6 +4,7 @@ import { usePlanner, useSpace } from '../services/context'
 import { Primary, Link, Empty, Tag } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { friendlyDate } from '../services/format'
+import { requirements } from '../domain/recommend'
 
 export function CookingPage() {
   const p = usePlanner(),
@@ -51,7 +52,12 @@ export function CookingPage() {
             <Tag>{d.minutes} 分钟</Tag>
           </View>
           <Text className="muted cooking-ingredients">
-            {d.ingredients.map((i) => `${i.name} ${i.qty} ${i.unit}`).join(' · ')}
+            {requirements([d], m.servings)
+              .map((i) => `${i.name} ${i.qty} ${i.unit}`)
+              .join(' · ')}
+          </Text>
+          <Text className="small-muted">
+            按本餐 {m.servings} 人份换算；步骤中写明的用量请一起核对。
           </Text>
           {d.steps.length ? (
             d.steps.map((step, index) => {

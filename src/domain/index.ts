@@ -137,12 +137,19 @@ export function amount(v: unknown, label: string, allowZero = false): number {
   )
   return Math.round(n * 1000) / 1000
 }
-export const strings = (v: unknown): string[] => {
+export const strings = (v: unknown, maxLength = 100, label = '列表'): string[] => {
   requireThat(
-    Array.isArray(v) && v.length <= 100 && v.every((x) => typeof x === 'string' && x.length <= 100),
-    '列表格式不正确'
+    Array.isArray(v) &&
+      v.length <= 100 &&
+      v.every((x) => typeof x === 'string' && x.length <= maxLength),
+    `${label}最多 100 项，每项不超过 ${maxLength} 字`
   )
   return [...new Set((v as string[]).map((s) => s.trim()).filter(Boolean))]
+}
+export function servingsValue(v: unknown): number {
+  const n = amount(v, '份数')
+  requireThat(n <= 20, '份数需为 1–20 人')
+  return n
 }
 export function day(now: number): string {
   return new Date(now + 8 * 3600000).toISOString().slice(0, 10)
@@ -230,6 +237,8 @@ export function recipe(
     '请填写 1–40 项食材及标准用量'
   )
   const ingredients = (data.ingredients as Ingredient[]).map(normalizeIngredient)
+  const minutes = amount(data.minutes, '制作时间')
+  requireThat(minutes <= 300, '制作时间需为 1–300 分钟')
   const photo = typeof data.photo === 'string' ? data.photo : ''
   requireThat(photo.length <= 2200000, '图片过大，请压缩后再录入')
   requireThat(
@@ -244,10 +253,10 @@ export function recipe(
     name: text(data.name, '菜名', 24),
     category: text(data.category, '分类', 12),
     photo,
-    minutes: amount(data.minutes, '制作时间'),
-    servings: amount(data.servings, '标准份数'),
+    minutes,
+    servings: servingsValue(data.servings),
     ingredients,
-    steps: strings(data.steps || []),
+    steps: strings(data.steps || [], 500, '做法步骤'),
     tags: strings(data.tags || []),
     allergens: strings(data.allergens || []),
     verified: data.verified === true,
@@ -386,7 +395,7 @@ export function execute(
         id: env.id(),
         name: text(data.name, '餐次名称', 24),
         date: validDate(data.date),
-        servings: amount(data.servings || diners.length, '就餐份数'),
+        servings: servingsValue(data.servings ?? diners.length),
         diners,
         creatorId: actorId,
         status: 'collecting',
@@ -439,7 +448,7 @@ export function execute(
         requireThat(!why, why || '与当餐禁忌冲突')
       })
       const merged = [...new Set([...(m.selections[actorId] || []), ...ids])]
-      requireThat(merged.length <= 20, '一餐最多 20 道菜')
+      requireThat(new Set([...selectedIds(m), ...merged]).size <= 20, '一餐最多 20 道菜')
       m.selections[actorId] = merged
       m.revision++
       break
@@ -452,6 +461,8 @@ export function execute(
       m.diners.forEach((id) => memberOf(s, id))
       const ids = selectedIds(m)
       requireThat(ids.length > 0, '先选一道大家想吃的菜')
+      requireThat(ids.length <= 20, '一餐最多 20 道菜')
+      requireThat(m.diners.length > 0, '请先安排至少一位就餐成员')
       m.dishes = ids.map((id) => {
         const d = s.dishes.find((d) => d.id === id && !d.archived)
         requireThat(d, '有菜品已被归档，请调整选择')
@@ -557,6 +568,14 @@ export function execute(
       requireThat(id === actorId || actor.role === 'owner', '只有创建者能移除其他成员', 'FORBIDDEN')
       memberOf(s, id)
       s.members = s.members.filter((m) => m.id !== id)
+      delete s.wishes[id]
+      for (const meal of s.meals.filter((m) => m.status === 'collecting')) {
+        if (!meal.diners.includes(id) && !meal.selections[id]) continue
+        meal.diners = meal.diners.filter((memberId) => memberId !== id)
+        delete meal.selections[id]
+        if (!meal.diners.length) meal.status = 'cancelled'
+        meal.revision++
+      }
       break
     }
     case 'space.transfer': {
