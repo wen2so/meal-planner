@@ -79,7 +79,6 @@ export function CompletePage() {
   }
   return (
     <View className="page-content">
-      {done && <MealReviewCard input={{ mealId: m.id, revision: m.revision }} />}
       {changedMeal && !done && (
         <View className="card">
           <Text className="warning-text">菜单已变化，请核对保留的消耗数量。</Text>
@@ -90,7 +89,7 @@ export function CompletePage() {
         <View className="completion-symbol">
           <Icon name={done ? 'circle-check' : 'chef-hat'} />
         </View>
-        <Text className="page-title">{done ? '这一餐，吃得很开心' : '这一餐，收个尾'}</Text>
+        <Text className="page-title">{done ? '这一餐，记下来了' : '这一餐，收个尾'}</Text>
         <Text className="muted">
           {dateWithWeek(m.date)} {m.name} · {m.servings} 人份 · {m.dishes.length} 道菜
         </Text>
@@ -127,7 +126,7 @@ export function CompletePage() {
       {done ? (
         <View className="card pale">
           <Text className="item-title">这一餐的反馈</Text>
-          <Text className="muted spaced-small">{m.feedback || '还没有留下评价'}</Text>
+          <Text className="muted spaced-small">{m.feedback || '没有留下评价'}</Text>
         </View>
       ) : (
         <View>
@@ -164,6 +163,7 @@ export function CompletePage() {
           </View>
         </View>
       )}
+      {done && <MealReviewCard input={{ mealId: m.id, revision: m.revision }} />}
       {error && (
         <View className="card warm-card">
           <Text className="warning-text">{error}</Text>
@@ -178,7 +178,7 @@ export function CompletePage() {
       ) : allowed ? (
         <Primary disabled={p.busy} onClick={() => void complete()}>
           <Icon name="check-white" className="button-icon" />
-          确认消耗，完成这一餐
+          {skipStock ? '只记录，完成这一餐' : '确认消耗，完成这一餐'}
         </Primary>
       ) : (
         <Text className="local-note">请由发起人或管理员确认实际消耗。</Text>
@@ -245,10 +245,16 @@ export function HistoryPage() {
                     </View>
                   ))}
                 </View>
-                <Text className="muted">{m.dishes.map((d) => d.name).join('、')}</Text>
+                <Text className="muted">
+                  {m.dishes
+                    .slice(0, 3)
+                    .map((d) => d.name)
+                    .join('、')}
+                  {m.dishes.length > 3 ? ` 等 ${m.dishes.length} 道` : ''}
+                </Text>
                 <View className="warning-text icon-text">
-                  <Icon name="heart-filled" className="inline-icon" />
-                  <Text>{m.feedback || '留住一餐好滋味'}</Text>
+                  <Icon name={m.feedback ? 'heart-filled' : 'heart'} className="inline-icon" />
+                  <Text>{m.feedback || '没有留下评价'}</Text>
                 </View>
               </View>
             ))}
