@@ -37,7 +37,7 @@ class FileStore {
       state.members.some((member) => member.id === actorId)
     )
   }
-  async all() {
+  async all({ strict = false } = {}) {
     await fs.mkdir(this.dir, { recursive: true })
     const files = await fs.readdir(this.dir),
       spaces = []
@@ -45,14 +45,29 @@ class FileStore {
       if (!file.endsWith('.json')) continue
       try {
         const state = JSON.parse(await fs.readFile(path.join(this.dir, file), 'utf8'))
-        if (state?.id && Array.isArray(state.members)) spaces.push(state)
-      } catch {
+        if (!state?.id || file !== state.id + '.json' || !Array.isArray(state.members))
+          throw new Error('空间结构不完整')
+        if (
+          strict &&
+          (!Array.isArray(state.dishes) ||
+            !Array.isArray(state.meals) ||
+            !state.receipts ||
+            typeof state.receipts !== 'object' ||
+            state.meals.some((m) => !Array.isArray(m.dishes)))
+        )
+          throw new Error('图片引用结构不完整')
+        spaces.push(state)
+      } catch (error) {
+        if (strict) throw new Error('严格扫描失败：' + file + '，请先恢复空间文件后再清理')
         // 单个损坏文件不应阻止其他空间加载；恢复入口在客户端展示原始本地数据。
       }
     }
     return spaces
   }
   async create(space) {
+    return this.withMaintenance(() => this.createUnlocked(space))
+  }
+  async createUnlocked(space) {
     if (!space || !SPACE_ID.test(String(space.id || ''))) throw new Error('空间 ID 不合法')
     await fs.mkdir(this.dir, { recursive: true })
     const file = this.file(space.id)
@@ -62,12 +77,40 @@ class FileStore {
     })
   }
   async update(id, change) {
-    return this.withLock(id, async () => {
-      const state = await this.read(id),
-        result = change(copy(state))
-      if (!result?.space) throw new Error('共享空间更新失败')
-      await this.write(id, result.space)
-      return result
+    return this.withMaintenance(() =>
+      this.withLock(id, async () => {
+        const state = await this.read(id),
+          result = change(copy(state))
+        if (!result?.space) throw new Error('共享空间更新失败')
+        await this.write(id, result.space)
+        return result
+      })
+    )
+  }
+  /** 短期文件闸门让独立清理进程与业务写入互斥；异常遗留闸门时停止维护，交由运维核对。 */
+  async withMaintenance(run) {
+    return this.withLock('__maintenance__', async () => {
+      await fs.mkdir(this.dir, { recursive: true })
+      const gate = path.join(this.dir, '.maintenance-lock')
+      const until = Date.now() + 5000
+      for (;;) {
+        try {
+          await fs.mkdir(gate)
+          break
+        } catch (error) {
+          if (error.code !== 'EEXIST') throw error
+          if (Date.now() >= until)
+            throw new Error(
+              '数据维护正在进行或上次维护未正常结束，请稍后重试并核对 .maintenance-lock'
+            )
+          await new Promise((resolve) => setTimeout(resolve, 25))
+        }
+      }
+      try {
+        return await run()
+      } finally {
+        await fs.rmdir(gate)
+      }
     })
   }
   async write(id, state) {

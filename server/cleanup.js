@@ -10,7 +10,7 @@ function referencedPhotoIds(spaces) {
       for (const dish of meal.dishes || []) if (dish.photo) referenced.add(dish.photo)
     // AI 初稿在 receipts 中保留到任务过期；期间不能删掉对应图片。
     for (const receipt of Object.values(space.receipts || {}))
-      if (receipt?.draft?.photo) referenced.add(receipt.draft.photo)
+      for (const photo of [receipt?.draft?.photo, receipt?.photo]) if (photo) referenced.add(photo)
   }
   return referenced
 }
@@ -23,34 +23,41 @@ async function cleanup({
   dryRun = false,
   log = console.log,
 }) {
-  const spaces = await store.all(),
-    referenced = referencedPhotoIds(spaces),
-    cutoff = now - Math.max(1, retentionDays) * 86400000,
-    files = await storage.list()
-  let deleted = 0,
-    kept = 0,
-    recent = 0
-  for (const file of files) {
-    if (referenced.has(file.fileId)) {
-      kept++
-      continue
+  const run = async () => {
+    const spaces = await store.all({ strict: true }),
+      referenced = referencedPhotoIds(spaces),
+      cutoff = now - Math.max(1, retentionDays) * 86400000,
+      files = await storage.list()
+    // 列举图片可能耗时，删除前再次严格扫描；期间所有 FileStore 写入由维护闸门隔离。
+    for (const id of referencedPhotoIds(await store.all({ strict: true }))) referenced.add(id)
+    let deleted = 0,
+      kept = 0,
+      recent = 0
+    for (const file of files) {
+      if (referenced.has(file.fileId)) {
+        kept++
+        continue
+      }
+      const modified = new Date(file.lastModified).getTime()
+      if (!Number.isFinite(modified) || modified > cutoff) {
+        recent++
+        continue
+      }
+      if (dryRun) log('[dry-run] delete ' + file.fileId)
+      else await storage.remove(file.fileId)
+      deleted++
     }
-    const modified = new Date(file.lastModified).getTime()
-    if (!Number.isFinite(modified) || modified > cutoff) {
-      recent++
-      continue
-    }
-    if (dryRun) log('[dry-run] delete ' + file.fileId)
-    else await storage.remove(file.fileId)
-    deleted++
+    if (!dryRun && deleted)
+      log(
+        `已删除 ${deleted} 个未被引用的图片文件（保留 ${kept} 个引用文件，${recent} 个未到保留期）`
+      )
+    else if (dryRun)
+      log(
+        `扫描 ${files.length} 个文件：${deleted} 个可删除，${kept} 个被引用，${recent} 个未到保留期`
+      )
+    return { scanned: files.length, deleted, kept, recent }
   }
-  if (!dryRun && deleted)
-    log(`已删除 ${deleted} 个未被引用的图片文件（保留 ${kept} 个引用文件，${recent} 个未到保留期）`)
-  else if (dryRun)
-    log(
-      `扫描 ${files.length} 个文件：${deleted} 个可删除，${kept} 个被引用，${recent} 个未到保留期`
-    )
-  return { scanned: files.length, deleted, kept, recent }
+  return store.withMaintenance ? store.withMaintenance(run) : run()
 }
 
 if (require.main === module) {
