@@ -21,7 +21,7 @@ export function useWishToggle(dishId: string) {
     setOverride(next)
     setPending(true)
     try {
-      await p.run('wish.toggle', { id: dishId })
+      await p.run('wish.set', { id: dishId, selected: next })
     } catch {
       /* 错误由 run 统一提示 */
     } finally {

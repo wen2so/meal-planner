@@ -54,7 +54,10 @@ exports.createHandler = function createHandler(store, recognize, makeEnv) {
           ? event.data
           : {},
       action = String(event.action || '')
-    requireThat(JSON.stringify(data).length < 80000, '请求过大')
+    requireThat(
+      Buffer.byteLength(JSON.stringify(data), 'utf8') < 80000,
+      '请求内容超过 80KB，请分批保存'
+    )
     if (action === 'bootstrap') {
       let spaces = await store.list(actorId)
       if (!spaces.length) {
@@ -101,7 +104,7 @@ exports.createHandler = function createHandler(store, recognize, makeEnv) {
         assertPhoto(data.photo, s.id, actorId, photosIn(s))
         const result = execute(s, actorId, command, data, env)
         requireThat(
-          JSON.stringify(result.space).length < 900000,
+          Buffer.byteLength(JSON.stringify(result.space), 'utf8') < 900000,
           '空间数据较大，请先导出备份并整理历史记录'
         )
         return result
@@ -109,6 +112,16 @@ exports.createHandler = function createHandler(store, recognize, makeEnv) {
       return out.space.members.some((m) => m.id === actorId)
         ? { space: publicSpace(out.space, actorId), result: out.result }
         : { left: true, result: out.result }
+    }
+    if (action === 'recognize.status') {
+      const s = await store.get(spaceId)
+      memberOf(s, actorId)
+      const record =
+        s.receipts['ai-job:' + actorId + ':' + text(data.requestId, '识别请求标识', 100)]
+      return {
+        jobStatus: record?.status || 'missing',
+        ...(record?.status === 'done' ? { draft: record.draft } : {}),
+      }
     }
     if (action === 'recognize') {
       requireThat(['成品照片', '菜谱截图', '食材照片'].includes(data.kind), '识别类型不受支持')
@@ -118,10 +131,18 @@ exports.createHandler = function createHandler(store, recognize, makeEnv) {
         '请先上传待识别照片'
       )
       const key = 'ai-job:' + actorId + ':' + text(data.requestId, '识别请求标识', 100),
+        input = data.kind + ':' + data.photo,
+        attempt = env.id() + ':' + env.now,
         usage = 'ai-use:' + actorId + ':' + day(env.now)
       const reservation = await store.update(spaceId, (s) => {
         memberOf(s, actorId)
         const old = s.receipts[key]
+        if (old)
+          requireThat(
+            (old.input || (old.draft && old.draft.kind + ':' + old.draft.photo)) === input,
+            '识别内容已变化，请使用新的操作标识',
+            'CONFLICT'
+          )
         if (old?.status === 'done') return { space: s, result: { cached: old.draft } }
         if (old?.status === 'running' && env.now - old.createdAt < 90000)
           throw new DomainError('PROCESSING', '识别仍在处理中，请稍后重试')
@@ -137,7 +158,13 @@ exports.createHandler = function createHandler(store, recognize, makeEnv) {
           )
             delete s.receipts[k]
         s.receipts[usage] = Number(s.receipts[usage] || 0) + 1
-        s.receipts[key] = { status: 'running', createdAt: env.now }
+        s.receipts[key] = {
+          status: 'running',
+          createdAt: env.now,
+          input,
+          photo: data.photo,
+          attempt,
+        }
         s.revision++
         return { space: s, result: { run: true } }
       })
@@ -146,14 +173,33 @@ exports.createHandler = function createHandler(store, recognize, makeEnv) {
         const draft = await recognize(data.kind, data.photo)
         await store.update(spaceId, (s) => {
           memberOf(s, actorId)
-          s.receipts[key] = { status: 'done', createdAt: env.now, draft }
+          requireThat(
+            s.receipts[key]?.attempt === attempt,
+            '识别任务已更新，请重新取回结果',
+            'CONFLICT'
+          )
+          s.receipts[key] = {
+            status: 'done',
+            createdAt: env.now,
+            input,
+            photo: data.photo,
+            attempt,
+            draft,
+          }
           s.revision++
           return { space: s, result: null }
         })
         return { draft }
       } catch (error) {
         await store.update(spaceId, (s) => {
-          s.receipts[key] = { status: 'failed', createdAt: env.now }
+          if (s.receipts[key]?.attempt === attempt)
+            s.receipts[key] = {
+              status: 'failed',
+              createdAt: env.now,
+              input,
+              photo: data.photo,
+              attempt,
+            }
           return { space: s, result: null }
         })
         if (error.code === 'AI_NOT_CONFIGURED' || error.code === 'AI_FORMAT') throw error

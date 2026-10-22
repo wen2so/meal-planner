@@ -129,11 +129,14 @@ OSS_PREFIX=meiwei-yuni/
 - `POST /api/space/inviteInfo`：`{ spaceId, data: { token } }`，在加入前校验邀请码并返回空间名称与有效期。
 - `POST /api/execute`：`{ spaceId, command, data }`，执行共享空间的业务动作，包括库存资料更正 `stock.update`、批量加入当餐 `meal.chooseMany` 等。
 - `POST /api/recognize`：`{ spaceId, kind, photo, requestId }`，生成待确认识别初稿。
+- `POST /api/recognize/status`：`{ spaceId, data: { requestId } }`，查询本人识别任务，完成时返回初稿；仅查询不再次扣额度。
 - `POST /api/upload`：`{ spaceId, data(base64), ext }`，保存图片并返回文件 ID 与 URL。
 - `GET /uploads/spaces/...`：local 模式的图片读取；OSS 模式直接返回 OSS 签名 URL 或自定义域名 URL。
 - `GET /health`：健康检查。
 
 所有业务请求使用 `Authorization: Bearer <token>`。令牌由 `SESSION_SECRET` 做 HMAC-SHA256 签名，默认 30 天有效；过期后客户端会用新的 `Taro.login()` code 自动重新登录。
+
+创建菜品与餐次的 `data.requestId` 绑定命令正文；相同 ID 与正文复用已有结果，正文变化返回冲突。当前客户端为创建操作保存未确认的请求标识，重试沿用；想吃使用 `wish.set` 的明确布尔值。识别任务标识绑定照片与类型，切换类型会新建标识；客户端为识别预留 40 秒，覆盖服务端模型的 25 秒超时，网络结果不确定时查询原任务。写入容量按 UTF-8 字节检查，普通命令正文低于 80KB、空间文件低于 900KB。
 
 ## 数据与安全边界
 

@@ -4,6 +4,15 @@ const crypto = require('node:crypto')
 
 const SPACE_ID = /^[\w-]{1,80}$/
 const copy = (value) => JSON.parse(JSON.stringify(value))
+function serializeSpace(space) {
+  const value = JSON.stringify(space)
+  if (Buffer.byteLength(value, 'utf8') >= 900000) {
+    const error = new Error('空间内容超过 900KB，请先导出备份并整理历史记录')
+    error.code = 'CAPACITY'
+    throw error
+  }
+  return value
+}
 
 /**
  * 单实例 JSON 文件存储。每个共享空间一个文件，写入使用临时文件 + rename，
@@ -71,7 +80,7 @@ class FileStore {
     if (!space || !SPACE_ID.test(String(space.id || ''))) throw new Error('空间 ID 不合法')
     await fs.mkdir(this.dir, { recursive: true })
     const file = this.file(space.id)
-    await fs.writeFile(file, JSON.stringify(space), { flag: 'wx' }).catch((error) => {
+    await fs.writeFile(file, serializeSpace(space), { flag: 'wx' }).catch((error) => {
       if (error.code === 'EEXIST') throw new Error('共享空间已存在')
       throw error
     })
@@ -117,7 +126,7 @@ class FileStore {
     await fs.mkdir(this.dir, { recursive: true })
     const file = this.file(id),
       temporary = file + '.' + crypto.randomBytes(6).toString('hex') + '.tmp'
-    await fs.writeFile(temporary, JSON.stringify(state))
+    await fs.writeFile(temporary, serializeSpace(state))
     await fs.rename(temporary, file)
   }
   async withLock(id, run) {

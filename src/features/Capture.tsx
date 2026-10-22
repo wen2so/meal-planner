@@ -35,7 +35,12 @@ export function CapturePage() {
           <Button
             key={k}
             className={'filter ' + (kind === k ? 'selected' : '')}
-            onClick={() => setKind(k)}
+            onClick={() => {
+              if (k !== kind) {
+                setKind(k)
+                setRequestId(newId())
+              }
+            }}
           >
             {k}
           </Button>
@@ -74,7 +79,7 @@ export function CapturePage() {
         </View>
       </View>
       <Text className="local-note">
-        识别只生成待核对的草稿，确认前不会保存；示例只用于体验，不会上传照片。
+        照片会先上传用于识别，确认后才加入菜谱或库存；示例只用于体验。
       </Text>
       {photo && (
         <Primary

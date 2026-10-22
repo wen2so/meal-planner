@@ -2,6 +2,7 @@
 import { applyInventory } from './inventory.ts'
 import { constraintReason, foodName, memberConstraints, reviewedFoodNames } from './foods.ts'
 import type { FoodConstraint } from './foods.ts'
+import { stableJson } from './commands.ts'
 export type Role = 'owner' | 'admin' | 'member'
 export interface Member {
   id: string
@@ -318,6 +319,20 @@ export function execute(
     return { space: s, result: actorId }
   }
   const actor = memberOf(s, actorId)
+  const onceKey =
+    ['dish.create', 'meal.create'].includes(action) && data.requestId
+      ? actorId + ':' + action + ':' + text(data.requestId, '操作标识', 100)
+      : ''
+  const fingerprint = onceKey ? stableJson(data) : ''
+  if (onceKey && s.receipts[onceKey]) {
+    const old = s.receipts[onceKey] as { fingerprint: string; result: unknown }
+    requireThat(
+      old.fingerprint === fingerprint,
+      '同一操作标识的内容已经变化，请重新提交',
+      'CONFLICT'
+    )
+    return { space: s, result: old.result }
+  }
   let result: unknown = null
   switch (action) {
     case 'stock.add':
@@ -519,15 +534,18 @@ export function execute(
       d.revision++
       break
     }
-    case 'wish.toggle': {
+    case 'wish.toggle':
+    case 'wish.set': {
       requireThat(
         s.dishes.some((d) => d.id === data.id && !d.archived),
         '菜品不存在'
       )
       const ids = s.wishes[actorId] || []
-      s.wishes[actorId] = ids.includes(String(data.id))
+      if (action === 'wish.set') requireThat(typeof data.selected === 'boolean', '请明确想吃状态')
+      const selected = action === 'wish.set' ? data.selected : !ids.includes(String(data.id))
+      s.wishes[actorId] = !selected
         ? ids.filter((id) => id !== data.id)
-        : [...ids, String(data.id)]
+        : [...new Set([...ids, String(data.id)])]
       break
     }
     case 'space.rename':
@@ -591,5 +609,6 @@ export function execute(
       throw new DomainError('UNKNOWN_ACTION', '不支持的操作')
   }
   s.revision++
+  if (onceKey) s.receipts[onceKey] = { fingerprint, result, createdAt: env.now }
   return { space: s, result }
 }

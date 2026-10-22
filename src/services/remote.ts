@@ -6,6 +6,18 @@ import { newId } from './ids'
 import type { PlannerClient } from './client'
 import type { RecognitionDraft } from './context'
 import { setRemotePhotoUrls } from './photos'
+import { stableJson } from '../domain/commands'
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public code: string,
+    public status = 0
+  ) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
 
 interface Response<T> {
   ok: boolean
@@ -21,6 +33,7 @@ interface Response<T> {
   url?: string
   left?: boolean
   invite?: { spaceName: string; expiresAt: number }
+  jobStatus?: string
 }
 const TOKEN_KEY = 'meiwei-yuni.remote.token'
 const ACTIVE_SPACE_KEY = 'meiwei-yuni.remote.space'
@@ -64,9 +77,9 @@ export class RemoteClient implements PlannerClient {
       method: 'POST',
       data: payload,
       header,
-      timeout: 25000,
+      timeout: path === '/api/recognize' ? 40000 : 25000,
     }).catch(() => {
-      throw new Error('网络连接失败，请稍后重试')
+      throw new ApiError('网络连接失败，结果尚未确认，请重试', 'NETWORK')
     })
     return { statusCode: response.statusCode, data: response.data as Response<unknown> }
   }
@@ -99,7 +112,11 @@ export class RemoteClient implements PlannerClient {
     }
     const result = response.data as T
     if (response.statusCode < 200 || response.statusCode >= 300 || !result?.ok) {
-      throw new Error(result?.error?.message || '服务返回异常，请稍后重试')
+      throw new ApiError(
+        result?.error?.message || '服务返回异常，请稍后重试',
+        result?.error?.code || 'SERVER_ERROR',
+        response.statusCode
+      )
     }
     if (result.urls) setRemotePhotoUrls(result.urls)
     if (result.fileId && result.url) setRemotePhotoUrls({ [result.fileId]: result.url })
@@ -169,6 +186,15 @@ export class RemoteClient implements PlannerClient {
   }
   async run(command: string, data: Record<string, unknown> = {}): Promise<Outcome> {
     const payload = { ...data }
+    const operationKey = `meiwei-yuni.pending:${this.session.actorId}:${this.session.activeSpaceId}`
+    const pending: Record<string, string> = Taro.getStorageSync(operationKey) || {}
+    const fingerprint = stableJson({ command, data })
+    const once = ['dish.create', 'meal.create'].includes(command) && !payload.requestId
+    if (once) {
+      payload.requestId = pending[fingerprint] || newId()
+      pending[fingerprint] = String(payload.requestId)
+      Taro.setStorageSync(operationKey, pending)
+    }
     if (typeof payload.photo === 'string' && payload.photo)
       payload.photo = await this.upload(payload.photo)
     const result = await this.call<Response<Outcome>>('/api/execute', {
@@ -176,6 +202,10 @@ export class RemoteClient implements PlannerClient {
       command,
       data: payload,
     })
+    if (once) {
+      delete pending[fingerprint]
+      Taro.setStorageSync(operationKey, pending)
+    }
     if (result.left) await this.read()
     else this.replace(result.space!)
     return {
@@ -210,13 +240,30 @@ export class RemoteClient implements PlannerClient {
     return result.invite
   }
   async recognize(kind: RecognitionDraft['kind'], photo: string, requestId: string) {
-    const fileId = await this.upload(photo),
+    const fileId = await this.upload(photo)
+    let result: Response<unknown>
+    try {
       result = await this.call<Response<unknown>>('/api/recognize', {
         spaceId: this.session.activeSpaceId,
         kind,
         photo: fileId,
         requestId,
       })
+    } catch (error) {
+      if (!(error instanceof ApiError) || !['NETWORK', 'PROCESSING'].includes(error.code))
+        throw error
+      result = await this.call<Response<unknown>>('/api/recognize/status', {
+        spaceId: this.session.activeSpaceId,
+        data: { requestId },
+      })
+      if (!result.draft)
+        throw new ApiError(
+          result.jobStatus === 'running'
+            ? '识别仍在处理中，稍后再次点击可取回结果'
+            : '识别尚未完成，请重试',
+          'PROCESSING'
+        )
+    }
     if (!result.draft) throw new Error('识别结果为空，请手动录入')
     return result.draft
   }

@@ -45,6 +45,44 @@ function memoryStore(initial: Space[] = []) {
 }
 const env = () => ({ now: 1792483200000, id: () => 'new', random: () => 0.1 })
 
+test('recognition caches bind the input and expose status only to the requesting member', async () => {
+  const store = memoryStore([createSpace('space', '家', 'owner', '我')])
+  let calls = 0
+  const handle = createHandler(
+    store,
+    async (kind: string, photo: string) => {
+      calls++
+      return { kind, photo, source: 'ai', dish: { verified: false } }
+    },
+    env
+  )
+  const event = {
+    action: 'recognize',
+    spaceId: 'space',
+    data: { kind: '成品照片', photo: 'spaces/space/owner/image.jpg', requestId: 'input' },
+  }
+  await handle(event, 'owner')
+  const status = await handle(
+    { action: 'recognize.status', spaceId: 'space', data: { requestId: 'input' } },
+    'owner'
+  )
+  assert.equal(status.jobStatus, 'done')
+  assert.equal(status.draft.kind, '成品照片')
+  await assert.rejects(
+    () => handle({ ...event, data: { ...event.data, kind: '食材照片' } }, 'owner'),
+    /识别内容已变化/
+  )
+  await assert.rejects(
+    () =>
+      handle(
+        { action: 'recognize.status', spaceId: 'space', data: { requestId: 'input' } },
+        'outsider'
+      ),
+    /尚未加入/
+  )
+  assert.equal(calls, 1)
+})
+
 test('server handler ignores forged user IDs and enforces membership on reads and writes', async () => {
   const owner = createSpace('space', '家', 'owner', '我'),
     store = memoryStore([owner]),
