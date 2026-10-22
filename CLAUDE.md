@@ -70,7 +70,7 @@
 - 身份只来自服务端用 `WECHAT_APP_ID` + `WECHAT_APP_SECRET` 换取并哈希的 `openid`，绝不使用客户端声明的 `actorId`。
 - `WECHAT_APP_SECRET`、`SESSION_SECRET`、`AI_API_KEY` 只放服务器环境变量；不提交、不打印、不写进小程序包。
 - 成员校验、邀请、权限和库存扣减必须在服务端完成；客户端不得直接读写 `DATA_DIR`。
-- `publicSpace` 对普通成员隐藏邀请列表；`receipts`（额度、任务、防重）永远不返回客户端。
+- `publicSpace` 对普通成员隐藏邀请列表；`receipts`（任务状态、防重）永远不返回客户端，只返回当前用户当天的识别 / 点评用量计数。
 - 图片必须上传到 `spaces/<空间ID>/<内部用户ID>/`，服务端校验路径；不能引用其他空间或他人的文件。
 - 位置只在用户主动点击「使用当前位置」后通过 `wx.getLocation` 获取；坐标保存在本机并直接请求 Open-Meteo，不写入共享空间或服务端。保留 `requiredPrivateInfos` 与隐私指引声明，拒绝授权时必须回退手动城市。
 - 图片存储支持 `STORAGE_DRIVER=local` 和 `STORAGE_DRIVER=oss`；OSS AccessKey、AppSecret、`SESSION_SECRET` 和 AI key 一样只放服务器环境变量，建议使用最小权限 RAM 用户。

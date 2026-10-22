@@ -126,8 +126,8 @@ OSS_PREFIX=meiwei-yuni/
 整餐点评复用现有 `AI_BASE_URL`、`AI_API_KEY` 和 `AI_MODEL`，可用 `AI_REVIEW_MODEL` 指定同服务下的其他文本模型。`AI_REVIEW_DAILY_LIMIT` 默认每人每空间每天 5 次新生成，取 1–20 的整数范围，与图片识别额度分别计数。未配置模型时返回可继续安排用餐的提示；本地 mock 回归通过不代表真实供应商内容质量已验收。
 
 - `POST /api/login`：`{ code }`，返回短期登录令牌和内部用户 ID。
-- `POST /api/bootstrap`：返回当前用户的空间摘要与当前空间完整数据。
-- `POST /api/space/create` / `POST /api/space/get`：创建或读取空间。
+- `POST /api/bootstrap`：返回当前用户的空间摘要、当前空间完整数据和本人当天的识别 / 点评用量计数。
+- `POST /api/space/create` / `POST /api/space/get`：创建或读取空间，读取结果同样包含本人当天的用量计数。
 - `POST /api/space/inviteInfo`：`{ spaceId, data: { token } }`，在加入前校验邀请码并返回空间名称与有效期。
 - `POST /api/execute`：`{ spaceId, command, data }`，执行共享空间的业务动作，包括库存资料更正 `stock.update`、批量加入当餐 `meal.chooseMany` 等。
 - `POST /api/recognize`：`{ spaceId, kind, photo, requestId }`，生成待确认识别初稿。
@@ -151,7 +151,7 @@ OSS_PREFIX=meiwei-yuni/
 - 服务端只信任 `WECHAT_APP_ID` + `WECHAT_APP_SECRET` 换取到的 `openid`；不接收客户端声明的成员身份。
 - 每个空间一个 JSON 文件，写入使用临时文件 + rename；同一空间的修改用进程内队列串行化。单实例部署可用，多实例需要共享数据库。
 - 单空间上限 20 位成员 / 500 道菜品；单次写入小于 900KB。历史快照、库存流水和防重记录会持续增长，接近上限前先备份。
-- `publicSpace` 对普通成员隐藏邀请列表；`receipts`（AI 额度、任务状态、防重记录）不返回客户端。
+- `publicSpace` 对普通成员隐藏邀请列表；`receipts`（AI 任务状态、防重记录）不返回客户端，只额外返回当前用户当天的识别与点评用量计数（`limits`），供界面显示剩余次数。
 - 图片必须上传到 `spaces/<空间ID>/<内部用户ID>/`，服务端校验路径；不能引用其他空间或他人的文件。
 - 识别结果只作为 `verified: false` 的初稿，不能自行保存菜品、写入图片地址或标记为已核对；用户确认后才进入正式数据。
 - 每位用户每个空间每天最多 20 次模型请求；同一请求标识复用成功结果。模型失败会提示手动录入。
@@ -205,5 +205,5 @@ npm run server:cleanup
 - **提示「微信登录失败」**：服务端 `WECHAT_APP_ID` / `WECHAT_APP_SECRET` 是否与当前小程序一致；AppSecret 只能放服务器。
 - **提示「登录已过期」**：客户端会自动重新登录一次；若仍失败，检查 `SESSION_SECRET` 是否稳定（重启后不改变）。
 - **图片显示不出来**：检查 `PUBLIC_BASE_URL`、`STORAGE_DIR` 权限、Nginx 是否代理 `/uploads/`，以及图片 URL 是否使用 HTTPS。
-- **提示「共享空间数据损坏」**：先备份 `DATA_DIR`，检查对应 JSON 是否完整；不要直接删除全部数据。
+- **提示「餐桌数据损坏」**：先备份 `DATA_DIR`，检查对应 JSON 是否完整；不要直接删除全部数据。
 - **AI 识别不可用**：在服务器环境变量补齐 `AI_BASE_URL`、`AI_MODEL`、`AI_API_KEY`，或继续使用示例 / 人工录入。
