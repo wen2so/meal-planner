@@ -6,6 +6,7 @@ import type { IconName } from './Icon'
 import { TagInput } from './TagInput'
 import { inputTags, splitFoodTags } from '../domain/foods'
 import { useScopedState } from '../services/useScopedState'
+import { INPUT_LIMITS as L } from '../domain/validation'
 
 let lastToast = { title: '', at: 0 }
 export const notify = (title: string) => {
@@ -101,6 +102,7 @@ export interface Field {
   required?: boolean
   options?: string[]
   help?: string
+  maxLength?: number
   validate?: (value: string, values: Record<string, string>) => string | undefined
 }
 function todayString() {
@@ -117,8 +119,10 @@ export function FormSheet({
   render,
   dirty = false,
   reviewToken,
+  reviewInvalid = false,
   draftScope = '',
   baseRevision,
+  headerPosition = 0,
 }: {
   title: string
   fields: Field[]
@@ -131,8 +135,10 @@ export function FormSheet({
   ) => ReactNode
   dirty?: boolean
   reviewToken?: string
+  reviewInvalid?: boolean
   draftScope?: string
   baseRevision?: number
+  headerPosition?: number
   onClose: () => void
   onSubmit: (values: Record<string, string>) => void | Promise<void>
 }) {
@@ -150,12 +156,14 @@ export function FormSheet({
     {}
   )
   const lastReviewToken = useRef(reviewToken)
+  const firstReview = useRef(true)
   useEffect(() => {
-    if (lastReviewToken.current !== reviewToken) {
+    if (lastReviewToken.current !== reviewToken || (firstReview.current && reviewInvalid)) {
       setValues((old) => ({ ...old, verified: 'no' }))
       lastReviewToken.current = reviewToken
     }
-  }, [reviewToken])
+    firstReview.current = false
+  }, [reviewToken, reviewInvalid])
   const [focusKey, setFocusKey] = useState('')
   const [saving, setSaving] = useState(false),
     savingRef = useRef(false)
@@ -189,13 +197,15 @@ export function FormSheet({
           [values[f.key], tagDrafts[f.key]].filter(Boolean).join('、'),
           f.allergen ? 'allergen' : f.avoid ? 'avoid' : 'plain'
         )
-        if (tags.length > 100 || tags.some((tag) => tag.length > 100))
-          next[f.key] = '最多 100 项，每项不超过 100 字'
+        if (tags.length > L.tags || tags.some((tag) => tag.length > L.tagLength))
+          next[f.key] = `最多 ${L.tags} 项，每项不超过 ${L.tagLength} 字`
         submitted[f.key] = [...new Set(tags)].join('、')
       })
     fields.forEach((f) => {
       const value = submitted[f.key] || ''
       if (f.required && !value.trim()) next[f.key] = '请填写' + f.label
+      else if (f.maxLength && value.trim().length > f.maxLength)
+        next[f.key] = `${f.label}不能超过 ${f.maxLength} 字`
       else if (f.validate) {
         const message = f.validate(value, values)
         if (message) next[f.key] = message
@@ -205,7 +215,7 @@ export function FormSheet({
     const first = fields.find((f) => next[f.key])
     if (first) {
       if (!['select', 'date', 'boolean'].includes(first.type || 'text')) setFocusKey(first.key)
-      void notify('请检查填写内容')
+      void notify('请检查' + first.label)
       return
     }
     savingRef.current = true
@@ -222,7 +232,13 @@ export function FormSheet({
     }
   }
   function update(key: string, value: string) {
-    setValues((current) => ({ ...current, [key]: value }))
+    setValues((current) => ({
+      ...current,
+      [key]: value,
+      ...(['steps', 'allergens'].includes(key) && fields.some((field) => field.key === 'verified')
+        ? { verified: 'no' }
+        : {}),
+    }))
     if (errors[key]) setErrors((current) => ({ ...current, [key]: '' }))
   }
   return (
@@ -238,9 +254,9 @@ export function FormSheet({
             </Button>
           </View>
           {description && <Text className="muted">{description}</Text>}
-          {header}
+          {headerPosition === 0 && header}
           <View className="sheet-fields">
-            {fields.map((f) => {
+            {fields.map((f, index) => {
               const options =
                 f.options && !f.options.includes(values[f.key] || '')
                   ? [values[f.key], ...f.options].filter(Boolean)
@@ -253,7 +269,10 @@ export function FormSheet({
                   </Text>
                   {f.type === 'tags' ? (
                     <TagInput
-                      values={splitFoodTags(values[f.key] || '')}
+                      values={inputTags(
+                        values[f.key] || '',
+                        f.allergen ? 'allergen' : f.avoid ? 'avoid' : 'plain'
+                      )}
                       draft={tagDrafts[f.key] || ''}
                       onChange={(tags) => update(f.key, tags.join('、'))}
                       onDraft={(draft) => setTagDrafts((old) => ({ ...old, [f.key]: draft }))}
@@ -304,7 +323,7 @@ export function FormSheet({
                   ) : f.type === 'textarea' ? (
                     <Textarea
                       className="form-input textarea"
-                      maxlength={6000}
+                      maxlength={-1}
                       value={values[f.key]}
                       placeholder={f.placeholder}
                       placeholderClass="input-placeholder"
@@ -329,10 +348,16 @@ export function FormSheet({
                     />
                   )}
                   {f.help && <Text className="field-help">{f.help}</Text>}
+                  {f.maxLength && (
+                    <Text className="field-help">
+                      {(values[f.key] || '').trim().length}/{f.maxLength}
+                    </Text>
+                  )}
                   {staleDraft && f.value !== values[f.key] && (
                     <Text className="field-help">最新内容：{f.value || '未填写'}</Text>
                   )}
                   {errors[f.key] && <Text className="field-error">{errors[f.key]}</Text>}
+                  {headerPosition === index + 1 && header}
                 </View>
               )
             })}

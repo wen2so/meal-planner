@@ -3,6 +3,7 @@ import { applyInventory } from './inventory.ts'
 import { constraintReason, foodName, memberConstraints, reviewedFoodNames } from './foods.ts'
 import type { FoodConstraint } from './foods.ts'
 import { stableJson } from './commands.ts'
+import { INPUT_LIMITS as L, INPUT_UNITS, rangeInputError, stepInputError } from './validation.ts'
 export type Role = 'owner' | 'admin' | 'member'
 export interface Member {
   id: string
@@ -140,18 +141,19 @@ export function amount(v: unknown, label: string, allowZero = false): number {
   )
   return Math.round(n * 1000) / 1000
 }
-export const strings = (v: unknown, maxLength = 100, label = '列表'): string[] => {
+export const strings = (v: unknown, maxLength: number = L.tagLength, label = '列表'): string[] => {
   requireThat(
     Array.isArray(v) &&
-      v.length <= 100 &&
+      v.length <= L.tags &&
       v.every((x) => typeof x === 'string' && x.length <= maxLength),
     `${label}最多 100 项，每项不超过 ${maxLength} 字`
   )
   return [...new Set((v as string[]).map((s) => s.trim()).filter(Boolean))]
 }
 export function servingsValue(v: unknown): number {
+  requireThat(!rangeInputError(v, 'servings'), rangeInputError(v, 'servings') || '份数不正确')
   const n = amount(v, '份数')
-  requireThat(n <= 20, '份数需为 1–20 人')
+  requireThat(n >= 1 && n <= L.servings, '份数需为 1–20 人')
   return n
 }
 export function day(now: number): string {
@@ -199,9 +201,9 @@ export function normalizeIngredient(v: Ingredient): Ingredient {
     毫升: 'ml',
     升: 'l',
   }
-  let name = text(v.name, '食材名称', 24),
+  let name = text(v.name, '食材名称', L.ingredient),
     qty = amount(v.qty, '食材数量'),
-    unit = text(v.unit, '单位', 8).toLowerCase()
+    unit = text(v.unit, '单位', L.unit).toLowerCase()
   name = foodName(name)
   unit = aliases[unit] || unit
   if (unit === 'kg') {
@@ -213,7 +215,7 @@ export function normalizeIngredient(v: Ingredient): Ingredient {
     unit = 'ml'
   }
   requireThat(
-    ['g', 'ml', '个', '份', '瓶', '袋', '根', '颗', '盒', '把', '片', '勺'].includes(unit),
+    INPUT_UNITS.filter((item) => item !== 'kg' && item !== 'l').includes(unit),
     '单位支持 g、kg、ml、l、个、份、瓶、袋、根、颗、盒、把、片、勺'
   )
   requireThat(qty <= 100000, '换算后的数量不能超过 100000')
@@ -236,12 +238,27 @@ export function recipe(
   env: Env
 ): Dish {
   requireThat(
-    Array.isArray(data.ingredients) && data.ingredients.length > 0 && data.ingredients.length <= 40,
+    Array.isArray(data.ingredients) &&
+      data.ingredients.length > 0 &&
+      data.ingredients.length <= L.ingredients,
     '请填写 1–40 项食材及标准用量'
   )
   const ingredients = (data.ingredients as Ingredient[]).map(normalizeIngredient)
+  const stepValues = data.steps ?? []
+  requireThat(
+    Array.isArray(stepValues) &&
+      stepValues.length <= L.steps &&
+      stepValues.every((step) => typeof step === 'string' && step.length <= L.stepLength),
+    `做法最多 ${L.steps} 步，每步不超过 ${L.stepLength} 字`
+  )
+  const steps = (stepValues as string[]).map((step) => step.trim()).filter(Boolean)
+  requireThat(!stepInputError(steps.join('\n')), stepInputError(steps.join('\n')) || '做法不正确')
+  requireThat(
+    !rangeInputError(data.minutes, 'minutes'),
+    rangeInputError(data.minutes, 'minutes') || '时间不正确'
+  )
   const minutes = amount(data.minutes, '制作时间')
-  requireThat(minutes <= 300, '制作时间需为 1–300 分钟')
+  requireThat(minutes >= 1 && minutes <= L.minutes, '制作时间需为 1–300 分钟')
   const photo = typeof data.photo === 'string' ? data.photo : ''
   requireThat(photo.length <= 2200000, '图片过大，请压缩后再录入')
   requireThat(
@@ -253,13 +270,13 @@ export function recipe(
   )
   return {
     id: old.id || env.id(),
-    name: text(data.name, '菜名', 24),
-    category: text(data.category, '分类', 12),
+    name: text(data.name, '菜名', L.name),
+    category: text(data.category, '分类', L.category),
     photo,
     minutes,
     servings: servingsValue(data.servings),
     ingredients,
-    steps: strings(data.steps || [], 500, '做法步骤'),
+    steps,
     tags: strings(data.tags || []),
     allergens: strings(data.allergens || []),
     verified: data.verified === true,

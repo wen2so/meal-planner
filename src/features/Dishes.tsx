@@ -22,6 +22,7 @@ import { photoUrl, pickPhoto } from '../services/photos'
 import { addDishToMeal, collectingMealFor } from '../services/actions'
 import { COMMON_ALLERGENS, DISH_CATEGORIES, UNITS, splitTags } from '../services/constants'
 import { WishButton, wishCount } from '../components/WishButton'
+import { INPUT_LIMITS as L, rangeInputError, stepInputError } from '../domain/validation'
 
 interface IngredientRow {
   name: string
@@ -72,8 +73,10 @@ export function DishForm({
       title={dish ? '编辑共享配方' : '录入一道拿手菜'}
       description="食材按标准份数填写用量；不确定的配方保持“待核对”。"
       reviewToken={JSON.stringify(rows)}
+      reviewInvalid={rowsChanged}
       draftScope={d?.id || initial?.photo || 'new'}
       baseRevision={dish?.revision}
+      headerPosition={2}
       dirty={rowsChanged || photo !== (d?.photo || '')}
       header={
         <View>
@@ -142,7 +145,23 @@ export function DishForm({
         </View>
       }
       fields={[
-        { key: 'name', label: '菜品名称', value: d?.name, required: true },
+        { key: 'name', label: '菜品名称', value: d?.name, required: true, maxLength: L.name },
+        {
+          key: 'servings',
+          label: '标准份数（人）',
+          value: String(d?.servings || 2),
+          type: 'digit',
+          required: true,
+          validate: (v) => rangeInputError(v, 'servings'),
+        },
+        {
+          key: 'steps',
+          label: '做法（每行一步）',
+          validate: stepInputError,
+          maxLength: L.stepText,
+          value: d?.steps?.join('\n'),
+          type: 'textarea',
+        },
         {
           key: 'category',
           label: '分类',
@@ -157,21 +176,7 @@ export function DishForm({
           value: String(d?.minutes || 20),
           type: 'number',
           required: true,
-          validate: (v) => (Number(v) > 0 && Number(v) <= 300 ? undefined : '时间需为 1–300 分钟'),
-        },
-        {
-          key: 'servings',
-          label: '标准份数（人）',
-          value: String(d?.servings || 2),
-          type: 'digit',
-          required: true,
-          validate: (v) => (Number(v) > 0 && Number(v) <= 20 ? undefined : '份数需为 1–20 人'),
-        },
-        {
-          key: 'steps',
-          label: '做法（每行一步）',
-          value: d?.steps?.join('\n'),
-          type: 'textarea',
+          validate: (v) => rangeInputError(v, 'minutes'),
         },
         {
           key: 'tags',

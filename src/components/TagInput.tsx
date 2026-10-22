@@ -1,6 +1,8 @@
 import { View, Text, Input, Button } from '@tarojs/components'
+import { useState } from 'react'
 import { Icon } from './Icon'
 import { inputTags, memberConstraints } from '../domain/foods'
+import { INPUT_LIMITS as L } from '../domain/validation'
 
 /** 由表单持有标签和未添加文字，保存与点击加号使用同一份输入。 */
 export function TagInput({
@@ -22,13 +24,20 @@ export function TagInput({
   avoid?: boolean
   focus?: boolean
 }) {
+  const [error, setError] = useState('')
   function add(input = draft) {
-    onChange([
+    const next = [
       ...new Set([
         ...values,
         ...inputTags(input, allergen ? 'allergen' : avoid ? 'avoid' : 'plain'),
       ]),
-    ])
+    ]
+    if (next.length > L.tags || next.some((tag) => tag.length > L.tagLength)) {
+      setError(`最多 ${L.tags} 项，每项不超过 ${L.tagLength} 字`)
+      return
+    }
+    setError('')
+    onChange(next)
     onDraft('')
   }
   return (
@@ -38,8 +47,12 @@ export function TagInput({
           <View className="tag-input-chip" key={tag}>
             <Text>
               {tag}
-              {allergen &&
-              memberConstraints({ allergies: [tag], preferences: [] })[0]?.status === 'needs_review'
+              {(allergen || avoid) &&
+              memberConstraints({
+                allergies: allergen ? [tag] : [],
+                avoids: avoid ? [tag] : [],
+                preferences: [],
+              })[0]?.status === 'needs_review'
                 ? ' · 待核对'
                 : ''}
             </Text>
@@ -58,12 +71,15 @@ export function TagInput({
           className="form-input"
           value={draft}
           placeholder="输入一项"
-          maxlength={1000}
+          maxlength={-1}
           confirmType="done"
           focus={focus}
           cursorSpacing={24}
           adjustPosition
-          onInput={(e) => onDraft(e.detail.value)}
+          onInput={(e) => {
+            setError('')
+            onDraft(e.detail.value)
+          }}
           onConfirm={(e) => add(e.detail.value)}
         />
         <Button
@@ -75,6 +91,7 @@ export function TagInput({
           <Icon name="plus" />
         </Button>
       </View>
+      {error && <Text className="field-error">{error}</Text>}
       {!!options.length && (
         <View className="filter-row">
           {options.map((tag) => (

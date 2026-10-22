@@ -15,14 +15,14 @@ export function CompletePage() {
   const p = usePlanner(),
     s = useSpace(),
     m = s.meals.find((m) => m.id === p.mealId) || s.meals.find((m) => m.status === 'cooking'),
-    [rating, setRating] = useScopedState('rating:' + m?.id, ''),
+    [rating, setRating, clearRating] = useScopedState('rating:' + m?.id, ''),
     [editing, setEditing] = useState<Ingredient | null>(null),
     [actual, setActual, clearActual, changedMeal] = useScopedState<Record<string, number>>(
       'actual:' + m?.id,
       {},
       m?.revision
     ),
-    [skipStock, setSkipStock] = useScopedState('skipStock:' + m?.id, false),
+    [skipStock, setSkipStock, clearMode] = useScopedState('skipStock:' + m?.id, false),
     [error, setError] = useState('')
   if (!m)
     return (
@@ -70,6 +70,9 @@ export function CompletePage() {
         '这一餐已记录'
       )
       setError('')
+      clearActual()
+      clearRating()
+      clearMode()
     } catch (e) {
       setError((e as Error).message)
     }

@@ -1,3 +1,4 @@
+import { INPUT_LIMITS as L } from '../domain/validation'
 import { useRef, useState } from 'react'
 import { View, Text, Button } from '@tarojs/components'
 import Taro from '@tarojs/taro'
@@ -281,7 +282,7 @@ export default function SpacePage() {
           title="我的饮食偏好"
           description="输入后点加号添加。过敏原与不吃的食材会用于当餐禁忌检查。"
           fields={[
-            { key: 'name', label: '昵称', value: me.name, required: true },
+            { key: 'name', label: '昵称', maxLength: L.nickname, value: me.name, required: true },
             {
               key: 'preferences',
               label: '口味与目标',
@@ -356,7 +357,13 @@ export default function SpacePage() {
               required: true,
               placeholder: '粘贴家人分享的完整邀请码',
             },
-            { key: 'name', label: '加入后的昵称', value: me.name, required: true },
+            {
+              key: 'name',
+              label: '加入后的昵称',
+              maxLength: L.nickname,
+              value: me.name,
+              required: true,
+            },
           ]}
           submit="确认加入"
           onClose={() => setForm('')}

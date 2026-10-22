@@ -1,20 +1,5 @@
 export const STORAGE_PLACES = ['冷藏', '冷冻', '常温']
-export const UNITS = [
-  'g',
-  'kg',
-  'ml',
-  'l',
-  '个',
-  '份',
-  '瓶',
-  '袋',
-  '根',
-  '颗',
-  '盒',
-  '把',
-  '片',
-  '勺',
-]
+export { INPUT_UNITS as UNITS } from '../domain/validation'
 export const DISH_CATEGORIES = ['家常', '主菜', '配菜', '汤羹', '轻食', '主食', '甜点']
 import { ALLERGEN_NAMES, splitFoodTags } from '../domain/foods'
 export const COMMON_ALLERGENS = ALLERGEN_NAMES

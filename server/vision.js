@@ -1,22 +1,7 @@
 const { requireThat, DomainError } = require('./lib/index.js')
 
 const KINDS = ['成品照片', '菜谱截图', '食材照片']
-const UNIT_LIMIT = [
-  'g',
-  'kg',
-  'ml',
-  'l',
-  '个',
-  '份',
-  '瓶',
-  '袋',
-  '根',
-  '颗',
-  '盒',
-  '把',
-  '片',
-  '勺',
-]
+const { INPUT_UNITS: UNIT_LIMIT, INPUT_LIMITS: L } = require('./lib/validation.js')
 
 function parseJson(raw) {
   try {
@@ -82,8 +67,8 @@ exports.parseVision = function parseVision(raw, kind, photo) {
     dish: {
       name: ingredientPhoto ? first?.name || short(value.name, 24) : short(value.name, 24),
       category: short(value.category, 12) || '家常',
-      minutes: number(value.minutes, 20, 1, 300),
-      servings: number(value.servings, 2, 1, 20),
+      minutes: number(value.minutes, 20, 1, L.minutes),
+      servings: number(value.servings, 2, 1, L.servings),
       ingredients: ingredientPhoto ? [first].filter(Boolean) : ingredients,
       steps: list(value.steps),
       tags: list(value.tags),

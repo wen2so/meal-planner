@@ -60,11 +60,11 @@ button::after {
 .muted {
   display: block;
   color: #5b6e50;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.7;
 }
 .hero {
-  height: 220px;
+  height: 160px;
   border-radius: 20px;
   overflow: hidden;
   position: relative;
@@ -1411,29 +1411,32 @@ button::after {
 }
 .ingredient-edit-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-bottom: 10px;
 }
 .ingredient-name {
-  flex: 1;
+  flex: 0 0 100%;
   min-width: 0;
   width: auto;
 }
 .ingredient-qty {
-  width: 68px;
+  flex: 1;
+  width: auto;
   flex-shrink: 0;
 }
 .ingredient-unit {
-  width: 60px;
+  flex: 1;
+  width: auto;
   flex-shrink: 0;
   text-align: center;
   padding-left: 8px;
   padding-right: 8px;
 }
 .ingredient-remove {
-  width: 40px;
-  min-height: 40px;
+  width: 44px;
+  min-height: 44px;
   padding: 0;
 }
 .ingredient-remove .ui-icon {
@@ -1563,8 +1566,15 @@ button::after {
   border-radius: 20px;
   padding-left: 12px;
   font-size: 14px;
+  max-width: 100%;
+}
+.tag-input-chip > text {
+  flex: 1;
+  min-width: 0;
+  word-break: break-all;
 }
 .tag-input-chip .icon-button {
+  flex-shrink: 0;
   min-width: 44px;
   min-height: 44px;
 }

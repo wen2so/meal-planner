@@ -1,3 +1,4 @@
+import { rangeInputError } from '../domain/validation'
 import { useState, useEffect } from 'react'
 import { useScopedState } from '../services/useScopedState'
 
@@ -372,7 +373,7 @@ export function RecommendPage() {
               value: String(servings),
               type: 'digit',
               required: true,
-              validate: (v) => (Number(v) > 0 && Number(v) <= 20 ? undefined : '份数需为 1–20'),
+              validate: (v) => rangeInputError(v, 'servings'),
               help: '默认与就餐人数一致，可以改成含留饭的份数。',
             },
             {
@@ -381,8 +382,7 @@ export function RecommendPage() {
               value: String(minutes),
               type: 'number',
               required: true,
-              validate: (v) =>
-                Number(v) > 0 && Number(v) <= 300 ? undefined : '时间需为 1–300 分钟',
+              validate: (v) => rangeInputError(v, 'minutes'),
             },
           ]}
           submit="更新推荐"

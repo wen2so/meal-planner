@@ -1,3 +1,4 @@
+import { INPUT_LIMITS as L } from '../../domain/validation'
 import { useState, useEffect, useRef } from 'react'
 import { View, Text, Button } from '@tarojs/components'
 import Taro, {
@@ -375,7 +376,7 @@ function PlannerPage({ client }: { client: PlannerClient }) {
           <FormSheet
             title="加入共享餐桌"
             description={`确认昵称后加入「${invitation.spaceName}」。`}
-            fields={[{ key: 'name', label: '加入后的昵称', required: true }]}
+            fields={[{ key: 'name', label: '加入后的昵称', maxLength: L.nickname, required: true }]}
             submit="确认加入"
             onClose={() => setInvitation(null)}
             onSubmit={async (v) => {
