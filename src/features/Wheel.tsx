@@ -10,11 +10,21 @@ import { recommend } from '../domain/recommend'
 import { newId } from '../services/ids'
 import { addDishToMeal, collectingMealFor } from '../services/actions'
 
+function hash(value: string) {
+  let h = 2166136261
+  for (let i = 0; i < value.length; i++) {
+    h ^= value.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return h >>> 0
+}
+
 export function WheelPage() {
   const p = usePlanner(),
     s = useSpace(),
     [source, setSource] = useState('我的想吃'),
     [weighted, setWeighted] = useState(false),
+    [seed, setSeed] = useState(0),
     [rotation, setRotation] = useState(0),
     [spinning, setSpinning] = useState(false),
     [draw, setDraw] = useState<Draw | null>(null),
@@ -43,7 +53,9 @@ export function WheelPage() {
             ? (s.wishes[p.session.actorId] || []).includes(d.id)
             : rec.some((r) => r.dish.id === d.id)))
     ),
-    candidates = pool.slice(0, 20)
+    candidates = [...pool]
+      .sort((a, b) => hash(a.id + ':' + seed) - hash(b.id + ':' + seed))
+      .slice(0, 20)
   const size = Math.min(300, (Taro.getWindowInfo().windowWidth || 390) - 80),
     center = size / 2,
     radius = center - 10
@@ -72,9 +84,12 @@ export function WheelPage() {
         ctx.translate(center, center)
         ctx.rotate((start + end) / 2)
         ctx.setFillStyle('#526A44')
-        ctx.setFontSize(11)
+        ctx.setFontSize(10)
         ctx.setTextAlign('center')
-        ctx.fillText(d.name.slice(0, 7), size * 0.29, 4)
+        const line1 = d.name.slice(0, 6),
+          line2 = d.name.length > 6 ? d.name.slice(6, 12) + (d.name.length > 12 ? '…' : '') : ''
+        ctx.fillText(line1, size * 0.29, line2 ? -2 : 4)
+        if (line2) ctx.fillText(line2, size * 0.29, 11)
         ctx.restore()
         start = end
       })
@@ -124,12 +139,12 @@ export function WheelPage() {
     <View className="page-content">
       <Text className="page-title">今晚的主角，由它决定</Text>
       <Text className="muted">一点点随机，给选择多一点轻松</Text>
-      <View className="filter-row">
-        {['我的想吃', '今日推荐', '全部菜品'].map((v) => (
+      <View className="segment-row">
+        {['我的想吃', '推荐菜', '全部菜品'].map((v) => (
           <Button
             key={v}
             disabled={spinning}
-            className={'filter ' + (source === v ? 'selected' : '')}
+            className={'segment ' + (source === v ? 'selected' : '')}
             onClick={() => {
               setSource(v)
               setDraw(null)
@@ -155,9 +170,25 @@ export function WheelPage() {
               }}
             />
           </View>
-          {pool.length > candidates.length && (
-            <Text className="small-muted">候选较多，先展示前 20 道。</Text>
-          )}
+          <View className="row between">
+            <Text className="small-muted">
+              从 {pool.length} 道中抽 {candidates.length} 道
+            </Text>
+            {pool.length > candidates.length && (
+              <Button
+                className="link-button"
+                disabled={spinning}
+                onClick={() => {
+                  setSeed((value) => value + 1)
+                  setDraw(null)
+                  setRotation(0)
+                }}
+              >
+                <Icon name="refresh-cw" className="inline-icon" />
+                换一批候选
+              </Button>
+            )}
+          </View>
           <View className="wheel-shell" style={{ width: size + 12, height: size + 12 }}>
             <View
               className="wheel-disc"
