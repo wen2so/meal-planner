@@ -15,6 +15,7 @@ import {
   notify,
 } from '../components/ui'
 import { Icon } from '../components/Icon'
+import { MealReviewCard } from '../components/MealReviewCard'
 import { selectedIds, canManageMeal, day, conflict } from '../domain'
 import { photoUrl } from '../services/photos'
 import { friendlyDate, mealSlot } from '../services/format'
@@ -26,6 +27,7 @@ export function MealPage() {
       s.meals.find((m) => m.id === p.mealId) ||
       s.meals.find((m) => m.status === 'collecting' || m.status === 'cooking'),
     [creating, setCreating] = useState(false),
+    [editingSetup, setEditingSetup] = useState(false),
     [diners, setDiners] = useState(s.members.map((m) => m.id)),
     [mealServings, setMealServings] = useState(s.members.length),
     [onlySelected, setOnlySelected] = useScopedState('meal-filter:' + m?.id, false),
@@ -360,9 +362,27 @@ export function MealPage() {
         </View>
       )}
       <NavLink onClick={() => p.go('history')}>查看以前一起吃过的饭</NavLink>
-      {creating && (
+      {m && (m.dishes.length > 0 || selectedIds(m).length > 0) && m.status !== 'cancelled' && (
+        <MealReviewCard
+          input={{ mealId: m.id, revision: m.revision }}
+          automatic={!!s.aiReviewEnabled}
+        />
+      )}
+
+      {manager && m?.status === 'collecting' && (
+        <Link
+          onClick={() => {
+            setDiners(m.diners)
+            setMealServings(m.servings)
+            setEditingSetup(true)
+          }}
+        >
+          调整成员和份数
+        </Link>
+      )}
+      {(creating || editingSetup) && (
         <FormSheet
-          title="发起一餐"
+          title={editingSetup ? '调整这一餐' : '发起一餐'}
           description="创建后，家人打开小程序就能一起选菜，也可以直接分享给他们。"
           dirty={
             diners.join(',') !== s.members.map((x) => x.id).join(',') ||
@@ -408,19 +428,36 @@ export function MealPage() {
             </View>
           }
           fields={[
-            { key: 'name', label: '餐次名称', value: mealSlot(), required: true },
+            {
+              key: 'name',
+              label: '餐次名称',
+              value: editingSetup ? m?.name : mealSlot(),
+              required: true,
+            },
             {
               key: 'date',
               label: '用餐日期',
-              value: day(Date.now()),
+              value: editingSetup ? m?.date : day(Date.now()),
               type: 'date',
               required: true,
             },
           ]}
-          submit="创建并开始点菜"
-          onClose={() => setCreating(false)}
+          submit={editingSetup ? '保存餐次安排' : '创建并开始点菜'}
+          onClose={() => {
+            setCreating(false)
+            setEditingSetup(false)
+          }}
           onSubmit={async (v) => {
             if (!diners.length) throw new Error('请至少选择一位就餐成员')
+            if (editingSetup && m) {
+              await p.run(
+                'meal.update',
+                { mealId: m.id, revision: m.revision, ...v, diners, servings: mealServings },
+                '餐次安排已更新'
+              )
+              setEditingSetup(false)
+              return
+            }
             const id = await p.run(
               'meal.create',
               { ...v, diners, servings: mealServings },

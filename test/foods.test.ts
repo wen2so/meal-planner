@@ -59,6 +59,10 @@ test('unknown constraints and unknown ingredient relations require review; ordin
   assert.equal(conflict(dish, [member]), '')
   dish.verified = false
   assert.match(conflict(dish, [member]), /尚未人工核对/)
+  dish.verified = true
+  dish.ingredients = [{ name: '食用油', qty: 10, unit: 'g' }]
+  dish.allergenReview = []
+  assert.match(conflict(dish, [member]), /待核对/)
 })
 
 test('recommendation, draw, selection and confirmation enforce compound dislikes', () => {

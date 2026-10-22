@@ -150,3 +150,32 @@ test('archival can be restored and empty meal feedback is not treated as a prefe
   assert.equal(s.meals[0].feedback, '')
   assert.equal(s.meals[0].feedbackExplicit, false)
 })
+
+test('meal setup changes require a manager and current revision and clear removed diner choices', () => {
+  let s = sampleSpace()
+  const actor = s.members[0].id,
+    other = s.members[1].id
+  s = execute(
+    s,
+    actor,
+    'meal.create',
+    { name: '晚餐', date: '2026-10-22', diners: [actor, other], dishIds: [s.dishes[1].id] },
+    env()
+  ).space
+  const meal = s.meals[0]
+  meal.selections[other] = [s.dishes[2].id]
+  const input = {
+    mealId: meal.id,
+    revision: meal.revision,
+    name: meal.name,
+    date: meal.date,
+    diners: [actor],
+    servings: 4,
+  }
+  assert.throws(() => execute(s, other, 'meal.update', input, env()), /发起人或管理员/)
+  s = execute(s, actor, 'meal.update', input, env()).space
+  assert.equal(s.meals[0].servings, 4)
+  assert.deepEqual(s.meals[0].diners, [actor])
+  assert.equal(s.meals[0].selections[other], undefined)
+  assert.throws(() => execute(s, actor, 'meal.update', input, env()), /餐次已变化/)
+})

@@ -15,7 +15,15 @@ export function useScopedState<T>(
     typeof initial === 'function' ? (initial as () => T)() : initial
   )
   const base = useRef(initialValue)
-  const object = context ? context.screen + ':' + context.dishId + ':' + context.mealId : 'app'
+  const object = context
+    ? context.screen +
+      ':' +
+      (context.screen === 'detail'
+        ? context.dishId
+        : ['meal', 'cooking', 'shopping', 'complete'].includes(context.screen)
+          ? context.mealId
+          : '')
+    : 'app'
   const key = context
     ? draftKey(context.session.actorId, context.session.activeSpaceId, object, field)
     : ''

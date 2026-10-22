@@ -35,6 +35,23 @@ const combinations: Record<string, string[]> = {
   葱姜蒜: ['葱', '姜', '蒜'],
   辣: ['辣椒', '花椒', '胡椒'],
 }
+const compoundFoods = new Set([
+  '食用油',
+  '植物油',
+  '醋',
+  '陈醋',
+  '料酒',
+  '蚝油',
+  '酱油',
+  '生抽',
+  '老抽',
+  '面包',
+  '面条',
+  '花生酱',
+  '芝麻酱',
+])
+knownFoods.add('柠檬')
+const needsLabelReview = (name: string) => !knownFoods.has(name) || compoundFoods.has(name)
 export interface FoodConstraint {
   kind: 'allergen' | 'ingredient'
   id: string
@@ -132,9 +149,9 @@ export function constraintReason(dish: Dish, diners: Member[]): string {
   }
   const unknown = constraints.find((item) => item.status === 'needs_review')
   if (unknown) return '禁忌“' + unknown.input + '”待核对，请在饮食资料中选择明确食材或过敏原'
-  if (constraints.some((item) => item.kind === 'allergen')) {
+  if (constraints.length) {
     const uncertain = ingredients.find(
-      (name) => !knownFoods.has(name) && !ALLERGEN_NAMES.includes(name)
+      (name) => needsLabelReview(name) && !ALLERGEN_NAMES.includes(name)
     )
     if (uncertain && !dish.allergenReview?.includes(uncertain))
       return '食材“' + uncertain + '”的过敏原待核对，请重新编辑并核对配方'
@@ -143,5 +160,5 @@ export function constraintReason(dish: Dish, diners: Member[]): string {
 }
 /** 明确核对未知食材后仍保留原名称，避免模型或旧 verified 标志自动放行。 */
 export function reviewedFoodNames(dish: Pick<Dish, 'ingredients'>): string[] {
-  return dish.ingredients.map((i) => foodName(i.name)).filter((name) => !knownFoods.has(name))
+  return dish.ingredients.map((i) => foodName(i.name)).filter(needsLabelReview)
 }

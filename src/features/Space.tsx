@@ -95,6 +95,29 @@ export default function SpacePage() {
         <Text className="local-note">创建者需要先把创建者身份转让给其他成员，才能退出空间。</Text>
       )}
       <View className="card">
+        <Text className="section-title">这一餐的 AI 点评</Text>
+        <Text className="muted">
+          点评会使用本餐菜谱、汇总饮食偏好、库存及近期用餐记录。开启后，确认菜单时自动生成；也可以在搭配页主动查看。
+        </Text>
+        {me.role !== 'member' ? (
+          <Link
+            onClick={() =>
+              p.run(
+                'space.aiReview',
+                { enabled: !s.aiReviewEnabled },
+                s.aiReviewEnabled ? '已关闭自动点评' : '已开启自动点评'
+              )
+            }
+          >
+            {s.aiReviewEnabled ? '关闭自动点评' : '开启自动点评'}
+          </Link>
+        ) : (
+          <Text className="small-muted">
+            {s.aiReviewEnabled ? '已开启自动点评' : '自动点评尚未开启，可在搭配页手动查看'}
+          </Text>
+        )}
+      </View>
+      <View className="card">
         <Text className="section-title">我的共享空间</Text>
         {p.session.spaces
           .filter((x) => x.members.some((m) => m.id === me.id))

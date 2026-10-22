@@ -87,6 +87,7 @@ export interface Space {
   dishes: Dish[]
   wishes: Record<string, string[]>
   meals: Meal[]
+  aiReviewEnabled?: boolean
   batches: Batch[]
   movements: Movement[]
   draws: Draw[]
@@ -448,6 +449,25 @@ export function execute(
       m.revision++
       break
     }
+    case 'meal.update': {
+      const m = mealOf(s, data.mealId)
+      requireThat(canManageMeal(s, actorId, m), '只有发起人或管理员能调整餐次', 'FORBIDDEN')
+      requireThat(m.status === 'collecting', '请先回到点菜状态')
+      requireThat(m.revision === data.revision, '餐次已变化，请刷新后重试', 'CONFLICT')
+      const diners = strings(data.diners)
+      requireThat(diners.length > 0 && diners.length <= 20, '请选择 1–20 位就餐成员')
+      diners.forEach((id) => memberOf(s, id))
+      m.diners = diners
+      m.servings = servingsValue(data.servings)
+      m.name = text(data.name, '餐次名称', 24)
+      m.date = validDate(data.date)
+      m.selections = Object.fromEntries(
+        Object.entries(m.selections).filter(([id]) => diners.includes(id))
+      )
+      m.revision++
+      result = m.id
+      break
+    }
     case 'meal.chooseMany': {
       const m = mealOf(s, data.mealId)
       requireThat(m.status === 'collecting', '当前餐次已经锁定，请先调整菜单')
@@ -504,6 +524,13 @@ export function execute(
       requireThat(canManageMeal(s, actorId, m), '只有发起人或管理员可以调整', 'FORBIDDEN')
       requireThat(m.status !== 'completed' && m.status !== 'cancelled', '这次用餐已结束')
       m.status = action === 'meal.cancel' ? 'cancelled' : 'collecting'
+      if (action === 'meal.reopen') {
+        m.diners = m.diners.filter((id) => s.members.some((member) => member.id === id))
+        m.selections = Object.fromEntries(
+          Object.entries(m.selections).filter(([id]) => m.diners.includes(id))
+        )
+        if (!m.diners.length) m.status = 'cancelled'
+      }
       m.dishes = []
       m.revision++
       break
@@ -561,6 +588,11 @@ export function execute(
     case 'space.rename':
       manager(s, actorId)
       s.name = text(data.name, '空间名称', 24)
+      break
+    case 'space.aiReview':
+      manager(s, actorId)
+      requireThat(typeof data.enabled === 'boolean', '请选择是否开启自动点评')
+      s.aiReviewEnabled = data.enabled
       break
     case 'space.invite': {
       manager(s, actorId)

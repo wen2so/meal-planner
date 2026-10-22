@@ -7,6 +7,7 @@ import type { PlannerClient } from './client'
 import type { RecognitionDraft } from './context'
 import { setRemotePhotoUrls } from './photos'
 import { stableJson } from '../domain/commands'
+import type { ReviewInput, MealReview } from '../domain/meal-review'
 
 export class ApiError extends Error {
   constructor(
@@ -34,6 +35,7 @@ interface Response<T> {
   left?: boolean
   invite?: { spaceName: string; expiresAt: number }
   jobStatus?: string
+  review?: MealReview
 }
 const TOKEN_KEY = 'meiwei-yuni.remote.token'
 const ACTIVE_SPACE_KEY = 'meiwei-yuni.remote.space'
@@ -266,5 +268,16 @@ export class RemoteClient implements PlannerClient {
     }
     if (!result.draft) throw new Error('识别结果为空，请手动录入')
     return result.draft
+  }
+  async reviewMeal(input: ReviewInput, start = false): Promise<MealReview> {
+    const result = await this.call<Response<unknown>>(
+      start ? '/api/meal/review' : '/api/meal/review/get',
+      {
+        spaceId: this.session.activeSpaceId,
+        data: input,
+      }
+    )
+    if (!result.review) throw new Error('点评暂不可用，请稍后重试')
+    return result.review
   }
 }

@@ -44,7 +44,7 @@ function assertSpaceId(value) {
   return spaceId
 }
 
-exports.createHandler = function createHandler(store, recognize, makeEnv) {
+exports.createHandler = function createHandler(store, recognize, makeEnv, reviewer) {
   return async function handle(event, actorId) {
     requireThat(actorId, '请先通过微信登录', 'UNAUTHENTICATED')
     requireThat(event && typeof event === 'object', '请求格式不正确')
@@ -109,9 +109,22 @@ exports.createHandler = function createHandler(store, recognize, makeEnv) {
         )
         return result
       })
+      if (event.command === 'meal.confirm' && out.space.aiReviewEnabled && reviewer) {
+        const meal = out.space.meals.find((m) => m.id === data.mealId)
+        void reviewer
+          .start(spaceId, actorId, { mealId: meal.id, revision: meal.revision })
+          .catch(() => {})
+      }
       return out.space.members.some((m) => m.id === actorId)
         ? { space: publicSpace(out.space, actorId), result: out.result }
         : { left: true, result: out.result }
+    }
+    if (action === 'meal.review' || action === 'meal.review.get') {
+      memberOf(await store.get(spaceId), actorId)
+      requireThat(reviewer, '这一餐的点评暂不可用，可以继续安排用餐', 'AI_NOT_CONFIGURED')
+      return {
+        review: await reviewer[action === 'meal.review' ? 'start' : 'get'](spaceId, actorId, data),
+      }
     }
     if (action === 'recognize.status') {
       const s = await store.get(spaceId)

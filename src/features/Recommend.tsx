@@ -10,6 +10,7 @@ import { day, selectedIds } from '../domain'
 import { memberConstraints } from '../domain/foods'
 import { Primary, Link, NavLink, Tag, Empty, FormSheet, notify } from '../components/ui'
 import { Icon } from '../components/Icon'
+import { MealReviewCard } from '../components/MealReviewCard'
 import { photoUrl } from '../services/photos'
 import { friendlyDate, mealSlot } from '../services/format'
 import {
@@ -343,6 +344,16 @@ export function RecommendPage() {
                 : `用这份搭配发起${mealSlot()}`}
           </Primary>
         </View>
+      )}
+      {!!rows.length && (
+        <MealReviewCard
+          input={{
+            ...(targetMeal
+              ? { mealId: targetMeal.id, revision: targetMeal.revision }
+              : { diners: effectiveDiners, servings }),
+            dishIds: rows.map((r) => r.dish.id),
+          }}
+        />
       )}
       {settings && (
         <FormSheet

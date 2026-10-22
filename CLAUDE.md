@@ -54,6 +54,9 @@
 - `server/store.js`：单实例 JSON 文件存储与同空间串行锁。
 - `server/storage.js`：图片文件保存 / 读取 / URL 生成。
 - `server/vision.js`：视觉模型请求与输出清洗；模型结果只能作为 `verified: false` 的初稿。
+- `src/domain/foods.ts` / `meal-review.ts`：共享食材约束与整餐点评上下文；保持纯函数，身份及数量判断不交给模型。
+- `server/meal-review.js` / `meal-review-model.js`：点评任务、缓存、额度与文本模型适配；事务与空间锁之外调用模型，不修改菜单或库存。
+- `src/services/useScopedState.ts`：按用户、空间和对象隔离本机未提交输入，服务端仍是正式共享数据来源。
 - `server/lib/`：由 `npm run build:server` 生成，不提交。
 - `test/`：`node:test`。`test/api.test.ts` 用 mock / 临时目录测试服务端，不依赖真实微信环境。
 - `scripts/generate-icons.cjs`：Lucide → PNG 生成器；`src/assets/icons.ts` 为生成文件，不要手改。

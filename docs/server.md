@@ -123,6 +123,8 @@ OSS_PREFIX=meiwei-yuni/
 
 ## 服务端接口
 
+整餐点评复用现有 `AI_BASE_URL`、`AI_API_KEY` 和 `AI_MODEL`，可用 `AI_REVIEW_MODEL` 指定同服务下的其他文本模型。`AI_REVIEW_DAILY_LIMIT` 默认每人每空间每天 5 次新生成，取 1–20 的整数范围，与图片识别额度分别计数。未配置模型时返回可继续安排用餐的提示；本地 mock 回归通过不代表真实供应商内容质量已验收。
+
 - `POST /api/login`：`{ code }`，返回短期登录令牌和内部用户 ID。
 - `POST /api/bootstrap`：返回当前用户的空间摘要与当前空间完整数据。
 - `POST /api/space/create` / `POST /api/space/get`：创建或读取空间。
@@ -130,6 +132,8 @@ OSS_PREFIX=meiwei-yuni/
 - `POST /api/execute`：`{ spaceId, command, data }`，执行共享空间的业务动作，包括库存资料更正 `stock.update`、批量加入当餐 `meal.chooseMany` 等。
 - `POST /api/recognize`：`{ spaceId, kind, photo, requestId }`，生成待确认识别初稿。
 - `POST /api/recognize/status`：`{ spaceId, data: { requestId } }`，查询本人识别任务，完成时返回初稿；仅查询不再次扣额度。
+- `POST /api/meal/review`：`{ spaceId, data: { mealId, revision, retry? } }`，为已保存餐次生成或复用点评。预览新搭配使用 `{ dishIds, diners, servings }`；给已有点菜餐次附加 `dishIds` 时按已选菜与候选的并集预览，成员与份数以该餐次为准。
+- `POST /api/meal/review/get`：同样的目标参数，只查询当前上下文的点评，返回 `review.status`（missing/running/done/failed）及完成结果；轮询不扣额度。结果身份始终来自会话与空间成员校验。
 - `POST /api/upload`：`{ spaceId, data(base64), ext }`，保存图片并返回文件 ID 与 URL。
 - `GET /uploads/spaces/...`：local 模式的图片读取；OSS 模式直接返回 OSS 签名 URL 或自定义域名 URL。
 - `GET /health`：健康检查。
@@ -137,6 +141,10 @@ OSS_PREFIX=meiwei-yuni/
 所有业务请求使用 `Authorization: Bearer <token>`。令牌由 `SESSION_SECRET` 做 HMAC-SHA256 签名，默认 30 天有效；过期后客户端会用新的 `Taro.login()` code 自动重新登录。
 
 创建菜品与餐次的 `data.requestId` 绑定命令正文；相同 ID 与正文复用已有结果，正文变化返回冲突。当前客户端为创建操作保存未确认的请求标识，重试沿用；想吃使用 `wish.set` 的明确布尔值。识别任务标识绑定照片与类型，切换类型会新建标识；客户端为识别预留 40 秒，覆盖服务端模型的 25 秒超时，网络结果不确定时查询原任务。写入容量按 UTF-8 字节检查，普通命令正文低于 80KB、空间文件低于 900KB。
+
+点评使用服务端生成的上下文摘要作为防重键，同时绑定空间、提示词及模型版本；缓存命中不计次，多人同时请求只生成一次。任务短锁预约后在锁外调用模型，确认菜单响应不等待点评；任务超过 90 秒可重试，新尝试不会被旧回调覆盖。点评私有记录存于 receipts，只通过接口返回清洗后的展示字段；新生成时清理超过 30 天的结束记录，最多保留 60 份结束点评。历史只读取与本餐最终菜品版本、成员及份数一致的点评，区别于用户主动填写的用餐反馈。
+
+餐桌管理的 `space.aiReview` 开关仅创建者/管理员可设置，默认关闭。开启前界面说明数据用途；手动预览也会说明使用本餐菜谱、汇总偏好、库存及近期用餐记录。模型输入不含会话身份、昵称、邀请、额度回执或整份空间文件，首期不发送天气、城市或坐标。菜名与做法作为不可信数据；输出限制为短评价、亮点、建议、依据菜品和信息不足项，不能调用业务动作，不能覆盖禁忌判断。未完成任务在重启后先保持可查询，中断超时后由用户重试恢复；模型或保存失败保留原有菜单与用餐状态。
 
 ## 数据与安全边界
 

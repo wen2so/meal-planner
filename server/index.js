@@ -7,6 +7,8 @@ const { createStorage } = require('./storage.js')
 const { exchangeCode, signSession, verifySession } = require('./auth.js')
 const { createHandler } = require('./handler.js')
 const { makeVision } = require('./vision.js')
+const { makeMealReviewModel } = require('./meal-review-model.js')
+const { createMealReviewer } = require('./meal-review.js')
 
 const BODY_LIMIT = 12 * 1024 * 1024
 const MIME = {
@@ -111,11 +113,19 @@ function createServer(options = {}) {
         expires: env.OSS_URL_EXPIRES,
       },
     }),
-    handler = createHandler(store, makeVision(storage, env, options.fetcher || fetch), () => ({
-      now: Date.now(),
-      id: () => crypto.randomUUID(),
-      random: () => crypto.randomInt(0, 0x100000000) / 0x100000000,
-    }))
+    reviewer = createMealReviewer(store, makeMealReviewModel(env, options.fetcher || fetch), {
+      dailyLimit: env.AI_REVIEW_DAILY_LIMIT,
+    }),
+    handler = createHandler(
+      store,
+      makeVision(storage, env, options.fetcher || fetch),
+      () => ({
+        now: Date.now(),
+        id: () => crypto.randomUUID(),
+        random: () => crypto.randomInt(0, 0x100000000) / 0x100000000,
+      }),
+      reviewer
+    )
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -217,7 +227,7 @@ function createServer(options = {}) {
       })
     }
   })
-  return { server, store, storage }
+  return { server, store, storage, reviewer }
 }
 
 if (require.main === module) {

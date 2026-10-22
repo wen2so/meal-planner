@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useScopedState } from '../services/useScopedState'
+import { MealReviewCard } from '../components/MealReviewCard'
 import { View, Text, Button, Image, Switch } from '@tarojs/components'
 import { usePlanner, useSpace } from '../services/context'
 import { Primary, Link, NavLink, FormSheet, Empty, Tag, confirm } from '../components/ui'
@@ -75,6 +76,7 @@ export function CompletePage() {
   }
   return (
     <View className="page-content">
+      {done && <MealReviewCard input={{ mealId: m.id, revision: m.revision }} />}
       {changedMeal && !done && (
         <View className="card">
           <Text className="warning-text">菜单已变化，请核对保留的消耗数量。</Text>
