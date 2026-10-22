@@ -5,7 +5,8 @@ import { APP_NAME, APP_DESCRIPTION } from '../brand'
 import { usePlanner, useSpace } from '../services/context'
 import { Primary, Link, NavLink, FormSheet, Tag, confirm, notify } from '../components/ui'
 import { Icon } from '../components/Icon'
-import { COMMON_ALLERGENS, COMMON_PREFERENCES, splitTags, toggleTag } from '../services/constants'
+import { COMMON_ALLERGENS, COMMON_PREFERENCES, splitTags } from '../services/constants'
+import { memberConstraints } from '../domain/foods'
 
 export default function SpacePage() {
   const p = usePlanner(),
@@ -255,63 +256,38 @@ export default function SpacePage() {
       {form === 'profile' && (
         <FormSheet
           title="我的饮食偏好"
-          description="用顿号或逗号分隔。明确过敏原会在推荐及确认菜单时过滤；不确定配方仍需人工核实。"
+          description="输入后点加号添加。过敏原与不吃的食材会用于当餐禁忌检查。"
           fields={[
             { key: 'name', label: '昵称', value: me.name, required: true },
             {
               key: 'preferences',
               label: '口味与目标',
-              value: me.preferences.join('、'),
+              type: 'tags',
+              options: COMMON_PREFERENCES.filter((tag) => !tag.startsWith('不吃')),
+              value: me.preferences.filter((tag) => !tag.startsWith('不吃')).join('、'),
               placeholder: '少油少盐、不吃香菜、蔬菜优先',
             },
             {
+              key: 'avoids',
+              label: '不吃的食材',
+              type: 'tags',
+              avoid: true,
+              options: ['葱', '姜', '蒜', '香菜', '辣椒'],
+              value: memberConstraints(me)
+                .filter((item) => item.kind === 'ingredient')
+                .map((item) => item.label)
+                .join('、'),
+            },
+            {
               key: 'allergies',
+              type: 'tags',
+              allergen: true,
+              options: COMMON_ALLERGENS,
               label: '明确禁忌 / 过敏原',
               value: me.allergies.join('、'),
               placeholder: '花生、鱼类、乳制品',
             },
           ]}
-          render={(values, setValues) => (
-            <View className="sheet-extra">
-              <Text className="field-label">常见过敏原，点一下加入</Text>
-              <View className="filter-row">
-                {COMMON_ALLERGENS.map((tag) => (
-                  <Button
-                    key={tag}
-                    className={
-                      'filter ' +
-                      (splitTags(values.allergies || '').includes(tag) ? 'selected' : '')
-                    }
-                    onClick={() =>
-                      setValues({ ...values, allergies: toggleTag(values.allergies || '', tag) })
-                    }
-                  >
-                    {tag}
-                  </Button>
-                ))}
-              </View>
-              <Text className="field-label">口味快捷选择</Text>
-              <View className="filter-row">
-                {COMMON_PREFERENCES.map((tag) => (
-                  <Button
-                    key={tag}
-                    className={
-                      'filter ' +
-                      (splitTags(values.preferences || '').includes(tag) ? 'selected' : '')
-                    }
-                    onClick={() =>
-                      setValues({
-                        ...values,
-                        preferences: toggleTag(values.preferences || '', tag),
-                      })
-                    }
-                  >
-                    {tag}
-                  </Button>
-                ))}
-              </View>
-            </View>
-          )}
           submit="保存我的偏好"
           onClose={() => setForm('')}
           onSubmit={async (v) => {
@@ -320,6 +296,7 @@ export default function SpacePage() {
               {
                 name: v.name,
                 preferences: splitTags(v.preferences),
+                avoids: splitTags(v.avoids),
                 allergies: splitTags(v.allergies),
               },
               '我的偏好已保存'

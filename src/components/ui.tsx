@@ -1,8 +1,10 @@
-import { PropsWithChildren, ReactNode, useRef, useState } from 'react'
+import { PropsWithChildren, ReactNode, useRef, useState, useEffect } from 'react'
 import { View, Text, Button, Input, Textarea, Switch, Picker } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { Icon } from './Icon'
 import type { IconName } from './Icon'
+import { TagInput } from './TagInput'
+import { inputTags, splitFoodTags } from '../domain/foods'
 
 let lastToast = { title: '', at: 0 }
 export const notify = (title: string) => {
@@ -14,7 +16,7 @@ export const notify = (title: string) => {
 export async function confirm(title: string, content: string) {
   return (await Taro.showModal({ title, content, confirmColor: '#345d43' })).confirm
 }
-function safeAction(action: () => void) {
+function safeAction(action: () => void | Promise<unknown>) {
   try {
     void Promise.resolve(action()).catch((e) => notify((e as Error).message))
   } catch (e) {
@@ -91,7 +93,9 @@ export interface Field {
   key: string
   label: string
   value?: string
-  type?: 'text' | 'number' | 'digit' | 'textarea' | 'boolean' | 'date' | 'select'
+  type?: 'text' | 'number' | 'digit' | 'textarea' | 'boolean' | 'date' | 'select' | 'tags'
+  allergen?: boolean
+  avoid?: boolean
   placeholder?: string
   required?: boolean
   options?: string[]
@@ -111,6 +115,7 @@ export function FormSheet({
   header,
   render,
   dirty = false,
+  reviewToken,
 }: {
   title: string
   fields: Field[]
@@ -122,6 +127,7 @@ export function FormSheet({
     setValues: (next: Record<string, string>) => void
   ) => ReactNode
   dirty?: boolean
+  reviewToken?: string
   onClose: () => void
   onSubmit: (values: Record<string, string>) => void | Promise<void>
 }) {
@@ -130,11 +136,21 @@ export function FormSheet({
   )
   const [values, setValues] = useState<Record<string, string>>(() => ({ ...initialRef.current }))
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [tagDrafts, setTagDrafts] = useState<Record<string, string>>({})
+  const lastReviewToken = useRef(reviewToken)
+  useEffect(() => {
+    if (lastReviewToken.current !== reviewToken) {
+      setValues((old) => ({ ...old, verified: 'no' }))
+      lastReviewToken.current = reviewToken
+    }
+  }, [reviewToken])
   const [focusKey, setFocusKey] = useState('')
   const [saving, setSaving] = useState(false),
     savingRef = useRef(false)
   const changed =
-    dirty || fields.some((f) => (values[f.key] || '') !== (initialRef.current[f.key] || ''))
+    dirty ||
+    Object.values(tagDrafts).some(Boolean) ||
+    fields.some((f) => (values[f.key] || '') !== (initialRef.current[f.key] || ''))
   async function attemptClose() {
     if (savingRef.current) return
     if (changed && !(await confirm('放弃编辑', '已填写的内容不会保存。'))) return
@@ -143,8 +159,20 @@ export function FormSheet({
   async function save() {
     if (savingRef.current) return
     const next: Record<string, string> = {}
+    const submitted = { ...values }
+    fields
+      .filter((f) => f.type === 'tags')
+      .forEach((f) => {
+        const tags = inputTags(
+          [values[f.key], tagDrafts[f.key]].filter(Boolean).join('、'),
+          f.allergen ? 'allergen' : f.avoid ? 'avoid' : 'plain'
+        )
+        if (tags.length > 100 || tags.some((tag) => tag.length > 100))
+          next[f.key] = '最多 100 项，每项不超过 100 字'
+        submitted[f.key] = [...new Set(tags)].join('、')
+      })
     fields.forEach((f) => {
-      const value = values[f.key] || ''
+      const value = submitted[f.key] || ''
       if (f.required && !value.trim()) next[f.key] = '请填写' + f.label
       else if (f.validate) {
         const message = f.validate(value, values)
@@ -161,7 +189,7 @@ export function FormSheet({
     savingRef.current = true
     setSaving(true)
     try {
-      await onSubmit(values)
+      await onSubmit(submitted)
     } catch (e) {
       void notify((e as Error).message)
     } finally {
@@ -199,7 +227,18 @@ export function FormSheet({
                     {f.label}
                     {f.required ? ' *' : ''}
                   </Text>
-                  {f.type === 'boolean' ? (
+                  {f.type === 'tags' ? (
+                    <TagInput
+                      values={splitFoodTags(values[f.key] || '')}
+                      draft={tagDrafts[f.key] || ''}
+                      onChange={(tags) => update(f.key, tags.join('、'))}
+                      onDraft={(draft) => setTagDrafts((old) => ({ ...old, [f.key]: draft }))}
+                      options={f.options}
+                      allergen={f.allergen}
+                      avoid={f.avoid}
+                      focus={focusKey === f.key}
+                    />
+                  ) : f.type === 'boolean' ? (
                     <Switch
                       checked={values[f.key] === 'yes'}
                       color="#345d43"
@@ -247,6 +286,7 @@ export function FormSheet({
                       placeholderClass="input-placeholder"
                       cursorSpacing={24}
                       adjustPosition
+                      focus={focusKey === f.key}
                       onInput={(e) => update(f.key, e.detail.value)}
                     />
                   ) : (

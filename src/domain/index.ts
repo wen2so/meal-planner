@@ -1,5 +1,7 @@
 /** Deterministic business rules for the mini-program. */
 import { applyInventory } from './inventory.ts'
+import { constraintReason, foodName, memberConstraints, reviewedFoodNames } from './foods.ts'
+import type { FoodConstraint } from './foods.ts'
 export type Role = 'owner' | 'admin' | 'member'
 export interface Member {
   id: string
@@ -7,6 +9,8 @@ export interface Member {
   role: Role
   preferences: string[]
   allergies: string[]
+  avoids?: string[]
+  constraints?: FoodConstraint[]
 }
 export interface Ingredient {
   name: string
@@ -25,6 +29,7 @@ export interface Dish {
   tags: string[]
   allergens: string[]
   verified: boolean
+  allergenReview?: string[]
   creatorId: string
   revision: number
   archived?: boolean
@@ -137,7 +142,7 @@ export const strings = (v: unknown): string[] => {
     Array.isArray(v) && v.length <= 100 && v.every((x) => typeof x === 'string' && x.length <= 100),
     '列表格式不正确'
   )
-  return [...new Set(v as string[])].map((s) => s.trim()).filter(Boolean)
+  return [...new Set((v as string[]).map((s) => s.trim()).filter(Boolean))]
 }
 export function day(now: number): string {
   return new Date(now + 8 * 3600000).toISOString().slice(0, 10)
@@ -187,7 +192,7 @@ export function normalizeIngredient(v: Ingredient): Ingredient {
   let name = text(v.name, '食材名称', 24),
     qty = amount(v.qty, '食材数量'),
     unit = text(v.unit, '单位', 8).toLowerCase()
-  name = aliases[name] || name
+  name = foodName(name)
   unit = aliases[unit] || unit
   if (unit === 'kg') {
     qty *= 1000
@@ -246,6 +251,7 @@ export function recipe(
     tags: strings(data.tags || []),
     allergens: strings(data.allergens || []),
     verified: data.verified === true,
+    allergenReview: data.verified === true ? reviewedFoodNames({ ingredients }) : [],
     creatorId: old.creatorId || actorId,
     revision: (old.revision || 0) + 1,
   }
@@ -271,39 +277,8 @@ export function mealOf(s: Space, id: unknown): Meal {
 export function canManageMeal(s: Space, actorId: string, m: Meal): boolean {
   return m.creatorId === actorId || memberOf(s, actorId).role !== 'member'
 }
-const allergenGroup: Record<string, string> = {
-  鱼: '鱼类',
-  三文鱼: '鱼类',
-  牛奶: '乳制品',
-  奶: '乳制品',
-  鸡蛋: '蛋类',
-  鸡蛋过敏: '蛋类',
-  虾: '甲壳类',
-  蟹: '甲壳类',
-  大虾: '甲壳类',
-  豆腐: '大豆',
-  酱油: '大豆',
-  小麦: '小麦',
-  面粉: '小麦',
-}
 export function conflict(d: Dish, diners: Member[]): string {
-  const bans = [
-    ...new Set(
-      diners.flatMap((m) => [
-        ...m.allergies,
-        ...m.preferences.filter((p) => /^不吃.+/.test(p)).map((p) => p.slice(2)),
-      ])
-    ),
-  ]
-  if (bans.length && !d.verified) return '配方与过敏原尚未人工核对'
-  const contains = [...d.allergens, ...d.ingredients.map((i) => i.name)].map(
-    (a) => allergenGroup[a] || a
-  )
-  const found = bans.find((a) => {
-    const key = allergenGroup[a] || a
-    return contains.some((x) => x === key || x.includes(key))
-  })
-  return found ? '与当餐禁忌冲突：' + found : ''
+  return constraintReason(d, diners)
 }
 
 export function execute(
@@ -571,6 +546,8 @@ export function execute(
         if (data.name !== undefined) target.name = text(data.name, '昵称', 16)
         if (data.preferences !== undefined) target.preferences = strings(data.preferences)
         if (data.allergies !== undefined) target.allergies = strings(data.allergies)
+        if (data.avoids !== undefined) target.avoids = strings(data.avoids)
+        target.constraints = memberConstraints(target)
       }
       break
     }

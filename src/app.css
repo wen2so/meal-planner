@@ -1550,3 +1550,35 @@ button::after {
   white-space: normal;
   line-height: 1.5;
 }
+.tag-input-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.tag-input-chip {
+  display: flex;
+  align-items: center;
+  background: #edf2e9;
+  border-radius: 20px;
+  padding-left: 12px;
+  font-size: 14px;
+}
+.tag-input-chip .icon-button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.tag-input-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.tag-input-entry .form-input {
+  flex: 1;
+  min-width: 0;
+}
+.tag-add {
+  min-width: 44px;
+  min-height: 44px;
+}

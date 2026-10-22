@@ -16,17 +16,8 @@ export const UNITS = [
   '勺',
 ]
 export const DISH_CATEGORIES = ['家常', '主菜', '配菜', '汤羹', '轻食', '主食', '甜点']
-export const COMMON_ALLERGENS = [
-  '花生',
-  '坚果',
-  '鱼类',
-  '甲壳类',
-  '蛋类',
-  '乳制品',
-  '大豆',
-  '小麦',
-  '芝麻',
-]
+import { ALLERGEN_NAMES, splitFoodTags } from '../domain/foods'
+export const COMMON_ALLERGENS = ALLERGEN_NAMES
 export const COMMON_PREFERENCES = [
   '少油少盐',
   '清淡',
@@ -37,10 +28,7 @@ export const COMMON_PREFERENCES = [
   '不吃葱姜蒜',
 ]
 export function splitTags(value: string) {
-  return value
-    .split(/[,，、]/)
-    .map((s) => s.trim())
-    .filter(Boolean)
+  return splitFoodTags(value)
 }
 export function toggleTag(value: string, tag: string) {
   const tags = splitTags(value)

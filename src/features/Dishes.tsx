@@ -18,13 +18,7 @@ import { normalizeIngredient } from '../domain'
 import type { Dish, Ingredient } from '../domain'
 import { photoUrl, pickPhoto } from '../services/photos'
 import { addDishToMeal, collectingMealFor } from '../services/actions'
-import {
-  COMMON_ALLERGENS,
-  DISH_CATEGORIES,
-  UNITS,
-  splitTags,
-  toggleTag,
-} from '../services/constants'
+import { COMMON_ALLERGENS, DISH_CATEGORIES, UNITS, splitTags } from '../services/constants'
 import { WishButton, wishCount } from '../components/WishButton'
 
 interface IngredientRow {
@@ -69,6 +63,7 @@ export function DishForm({
     <FormSheet
       title={dish ? '编辑共享配方' : '录入一道拿手菜'}
       description="食材按标准份数填写用量；不确定的配方保持“待核对”。"
+      reviewToken={JSON.stringify(rows)}
       dirty={rowsChanged || photo !== (d?.photo || '')}
       header={
         <View>
@@ -170,13 +165,17 @@ export function DishForm({
         },
         {
           key: 'tags',
-          label: '标签（顿号分隔）',
+          label: '标签',
+          type: 'tags',
           value: d?.tags?.join('、'),
           placeholder: '快手菜、高蛋白',
         },
         {
           key: 'allergens',
-          label: '明确含有的过敏原（顿号分隔）',
+          label: '明确含有的过敏原',
+          type: 'tags',
+          allergen: true,
+          options: COMMON_ALLERGENS,
           value: d?.allergens?.join('、'),
           placeholder: '鱼类、乳制品、花生',
         },
@@ -188,27 +187,6 @@ export function DishForm({
           help: '有家人登记了禁忌时，未核对的配方不会参与推荐和点菜。',
         },
       ]}
-      render={(values, setValues) => (
-        <View className="sheet-extra">
-          <Text className="field-label">常见过敏原，点一下加入</Text>
-          <View className="filter-row">
-            {COMMON_ALLERGENS.map((allergen) => (
-              <Button
-                key={allergen}
-                className={
-                  'filter ' +
-                  (splitTags(values.allergens || '').includes(allergen) ? 'selected' : '')
-                }
-                onClick={() =>
-                  setValues({ ...values, allergens: toggleTag(values.allergens || '', allergen) })
-                }
-              >
-                {allergen}
-              </Button>
-            ))}
-          </View>
-        </View>
-      )}
       submit={dish ? '保存共享配方' : '确认保存到共享菜单'}
       onClose={onClose}
       onSubmit={async (v) => {
