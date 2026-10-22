@@ -13,6 +13,7 @@ export interface Recommendation {
   score: number
   reasons: string[]
   missing: Ingredient[]
+  role?: '主菜' | '配菜' | '汤羹' | '加菜'
 }
 export function ingredientKey(i: Pick<Ingredient, 'name' | 'unit'>) {
   return i.name + '|' + i.unit
@@ -78,7 +79,7 @@ export function recommend(
         !(options.existingDishIds || []).includes(d.id) &&
         (!options.excludeRecent || !recent.includes(d.id))
     )
-    .map((d) => {
+    .map((d): Recommendation => {
       const missing = shortages(s, [d], options.servings, options.now),
         reasons: string[] = []
       let score = 0
@@ -151,7 +152,7 @@ export function recommend(
       options.servings,
       options.now
     ).length
-  for (const category of ['主菜', '配菜', '汤羹']) {
+  for (const category of ['主菜', '配菜', '汤羹'] as const) {
     const item = candidates.find(
       (r) =>
         !chosen.includes(r) &&
@@ -162,11 +163,17 @@ export function recommend(
             ? r.dish.category === '轻食'
             : r.dish.category === '汤羹')
     )
-    if (item) chosen.push(item)
+    if (item) {
+      item.role = category
+      chosen.push(item)
+    }
   }
   for (const item of candidates) {
     if (chosen.length >= 3) break
-    if (!chosen.includes(item) && fits(item)) chosen.push(item)
+    if (!chosen.includes(item) && fits(item)) {
+      item.role = '加菜'
+      chosen.push(item)
+    }
   }
   return chosen
 }

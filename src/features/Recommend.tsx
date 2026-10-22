@@ -40,16 +40,17 @@ export function RecommendPage() {
     [locating, setLocating] = useState(false),
     [weatherTick, setWeatherTick] = useState(0),
     [excludeIds, setExcludeIds] = useState<string[]>([]),
+    [servingsTouched, setServingsTouched] = useState(false),
     [target, setTarget] = useState(''),
-    [city, setCity] = useState<string>(() =>
-      String(Taro.getStorageSync('meiwei-yuni.city') || '杭州')
-    )
+    [city, setCity] = useState<string>(() => String(Taro.getStorageSync('meiwei-yuni.city') || ''))
   useEffect(() => {
     let current = true
     const saved = savedLocation()
-    void (saved ? getWeatherAt(saved) : getWeather(city)).then((w) => {
-      if (current) setWeather(w)
-    })
+    void (saved ? getWeatherAt(saved) : city ? getWeather(city) : Promise.resolve(null)).then(
+      (w) => {
+        if (current) setWeather(w)
+      }
+    )
     return () => {
       current = false
     }
@@ -131,7 +132,7 @@ export function RecommendPage() {
       return
     }
     setDiners(ids)
-    setServings(ids.length)
+    if (!servingsTouched) setServings(ids.length)
     setExcludeIds([])
   }
   function refreshBatch() {
@@ -188,55 +189,6 @@ export function RecommendPage() {
       <Tag icon="sparkles">为你搭配</Tag>
       <Text className="page-title spaced-small">这一餐，刚刚好</Text>
       <Text className="muted">照顾大家的口味，也照顾冰箱里的新鲜</Text>
-      <View className="filter-row">
-        {s.members.map((m) => (
-          <Button
-            key={m.id}
-            className={'filter ' + (effectiveDiners.includes(m.id) ? 'selected' : '')}
-            onClick={() => toggleDiner(m.id)}
-          >
-            {m.name}
-          </Button>
-        ))}
-      </View>
-      <View className="card pale">
-        <View className="row between weather-row">
-          <View className="icon-text">
-            <Icon name="cloud-sun" className="inline-icon" />
-            <Text>
-              {weather ? weather.city : city} ·{' '}
-              {weather ? weather.temperature + '°C' : '天气暂不可用'}
-            </Text>
-          </View>
-          <View className="row">
-            <Link onClick={useCurrentLocation}>
-              <Icon name="map-pin" className="inline-icon" />
-              {locating ? '定位中…' : '定位'}
-            </Link>
-            <NavLink onClick={() => setSettings(true)}>调整条件</NavLink>
-          </View>
-        </View>
-        <Text className="muted">
-          {targetMeal?.servings || servings} 人份 · 单道 ≤ {minutes} 分钟 ·{' '}
-          {hasBans ? '已避开家人的明确禁忌' : '按口味、季节和库存搭配'}
-        </Text>
-      </View>
-      <View className="option-grid">
-        {[
-          ['少油优先', light, setLight],
-          ['只用库存', inventoryOnly, setInventoryOnly],
-          ['排除近3天吃过', excludeRecent, setExcludeRecent],
-        ].map(([label, value, set]) => (
-          <View className="option" key={String(label)}>
-            <Text>{String(label)}</Text>
-            <Switch
-              color="#345d43"
-              checked={Boolean(value)}
-              onChange={(e) => (set as (v: boolean) => void)(e.detail.value)}
-            />
-          </View>
-        ))}
-      </View>
       {activeMeals.length > 0 && (
         <View className="card pale">
           <Text className="item-title">加入哪一餐？</Text>
@@ -271,9 +223,69 @@ export function RecommendPage() {
             )}
         </View>
       )}
+      <View className="filter-row">
+        {s.members.map((m) => (
+          <Button
+            key={m.id}
+            className={'filter ' + (effectiveDiners.includes(m.id) ? 'selected' : '')}
+            disabled={!!targetMeal}
+            onClick={() => toggleDiner(m.id)}
+          >
+            {effectiveDiners.includes(m.id) && <Icon name="check-white" className="inline-icon" />}
+            {m.name}
+          </Button>
+        ))}
+      </View>
+      {targetMeal && (
+        <Text className="small-muted">就餐成员以目标餐次为准，可在上方切换餐次。</Text>
+      )}
+      <View className="card pale">
+        <View className="row between weather-row">
+          <View className="icon-text">
+            <Icon name="cloud-sun" className="inline-icon" />
+            <Text>
+              {weather
+                ? `${weather.city} · ${weather.temperature}°C`
+                : city
+                  ? `${city} · 天气暂不可用`
+                  : '未设置城市 · 按季节推荐'}
+            </Text>
+          </View>
+          <View className="row">
+            <Link onClick={useCurrentLocation}>
+              <Icon name="map-pin" className="inline-icon" />
+              {locating ? '定位中…' : '定位'}
+            </Link>
+            <NavLink onClick={() => setSettings(true)}>调整条件</NavLink>
+          </View>
+        </View>
+        <Text className="muted">
+          {targetMeal?.servings || servings} 人份 · 单道 ≤ {minutes} 分钟 ·{' '}
+          {hasBans ? '已避开家人的明确禁忌' : '按口味、季节和库存搭配'}
+        </Text>
+      </View>
+      <View className="option-grid">
+        {[
+          ['少油优先', light, setLight],
+          ['只用库存', inventoryOnly, setInventoryOnly],
+          ['排除近3天吃过', excludeRecent, setExcludeRecent],
+        ].map(([label, value, set]) => (
+          <View className="option" key={String(label)}>
+            <Text>{String(label)}</Text>
+            <Switch
+              color="#345d43"
+              checked={Boolean(value)}
+              onChange={(e) => (set as (v: boolean) => void)(e.detail.value)}
+            />
+          </View>
+        ))}
+      </View>
       <View className="row between">
         <Text className="section-title">这一餐的搭配</Text>
         <View className="row">
+          {excludeIds.length > 0 && (
+            <Text className="small-muted">已排除 {excludeIds.length} 道</Text>
+          )}
           {excludeIds.length > 0 && (
             <Button className="link-button" onClick={() => setExcludeIds([])}>
               恢复推荐
@@ -300,7 +312,9 @@ export function RecommendPage() {
             <View className="meal-dish-copy" onClick={() => p.go('detail', r.dish.id)}>
               <Text className="item-title">{r.dish.name}</Text>
               <Text className="muted">{r.reasons.slice(0, 2).join(' · ')}</Text>
-              <Tag warm={r.reasons.some((x) => x.includes('临期'))}>{r.dish.category}</Tag>
+              <Tag warm={r.reasons.some((x) => x.includes('临期'))}>
+                {r.role || r.dish.category}
+              </Tag>
             </View>
             <Button className="link-button" onClick={() => swapDish(r.dish.id)}>
               换一道
@@ -322,6 +336,11 @@ export function RecommendPage() {
               : { label: '去共享菜单', onClick: () => p.goTab('menu') }
           }
         />
+      )}
+      {!rows.length && (
+        <View className="center">
+          <Link onClick={() => setSettings(true)}>调整推荐条件</Link>
+        </View>
       )}
       {rows.length > 0 && (
         <View>
@@ -393,6 +412,7 @@ export function RecommendPage() {
             Taro.setStorageSync('meiwei-yuni.city', v.city.trim())
             setWeatherTick((value) => value + 1)
             setServings(Number(v.servings))
+            setServingsTouched(true)
             setMinutes(Number(v.minutes))
             setExcludeIds([])
             setSettings(false)
