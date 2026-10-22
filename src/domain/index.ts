@@ -66,6 +66,7 @@ export interface Meal {
   dishes: Dish[]
   completedAt?: number
   feedback?: string
+  feedbackExplicit?: boolean
   consumed?: Ingredient[]
   revision: number
 }
@@ -532,6 +533,15 @@ export function execute(
       requireThat(d.revision === data.revision, '菜品已被修改，请刷新后重试', 'CONFLICT')
       d.archived = true
       d.revision++
+      break
+    }
+    case 'dish.restore': {
+      const d = s.dishes.find((dish) => dish.id === data.id && dish.archived)
+      requireThat(d, '归档菜品不存在')
+      requireThat(d.revision === data.revision, '菜品已被修改，请刷新后重试', 'CONFLICT')
+      d.archived = false
+      d.revision++
+      result = d.id
       break
     }
     case 'wish.toggle':

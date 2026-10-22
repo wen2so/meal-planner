@@ -5,6 +5,7 @@ import { Primary, Link, Empty, Tag } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { friendlyDate } from '../services/format'
 import { requirements } from '../domain/recommend'
+import { useScopedState } from '../services/useScopedState'
 
 export function CookingPage() {
   const p = usePlanner(),
@@ -12,7 +13,10 @@ export function CookingPage() {
     m =
       s.meals.find((m) => m.id === p.mealId && m.status === 'cooking') ||
       s.meals.find((m) => m.status === 'cooking'),
-    [done, setDone] = useState<Record<string, boolean>>({})
+    [done, setDone] = useScopedState<Record<string, boolean>>(
+      'cooking:' + m?.id + ':' + m?.revision,
+      {}
+    )
   if (!m)
     return (
       <Empty

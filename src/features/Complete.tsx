@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useScopedState } from '../services/useScopedState'
 import { View, Text, Button, Image, Switch } from '@tarojs/components'
 import { usePlanner, useSpace } from '../services/context'
 import { Primary, Link, NavLink, FormSheet, Empty, Tag, confirm } from '../components/ui'
@@ -13,10 +14,14 @@ export function CompletePage() {
   const p = usePlanner(),
     s = useSpace(),
     m = s.meals.find((m) => m.id === p.mealId) || s.meals.find((m) => m.status === 'cooking'),
-    [rating, setRating] = useState('很喜欢'),
+    [rating, setRating] = useScopedState('rating:' + m?.id, ''),
     [editing, setEditing] = useState<Ingredient | null>(null),
-    [actual, setActual] = useState<Record<string, number>>({}),
-    [skipStock, setSkipStock] = useState(false),
+    [actual, setActual, clearActual, changedMeal] = useScopedState<Record<string, number>>(
+      'actual:' + m?.id,
+      {},
+      m?.revision
+    ),
+    [skipStock, setSkipStock] = useScopedState('skipStock:' + m?.id, false),
     [error, setError] = useState('')
   if (!m)
     return (
@@ -70,6 +75,12 @@ export function CompletePage() {
   }
   return (
     <View className="page-content">
+      {changedMeal && !done && (
+        <View className="card">
+          <Text className="warning-text">菜单已变化，请核对保留的消耗数量。</Text>
+          <Link onClick={clearActual}>按当前菜单重新填写</Link>
+        </View>
+      )}
       <View className="completion-hero">
         <View className="completion-symbol">
           <Icon name={done ? 'circle-check' : 'chef-hat'} />

@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react'
+import { useScopedState } from '../services/useScopedState'
+
 import { View, Text, Image, Button, Switch } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { usePlanner, useSpace } from '../services/context'
@@ -22,12 +24,15 @@ import {
 export function RecommendPage() {
   const p = usePlanner(),
     s = useSpace(),
-    [diners, setDiners] = useState(s.members.map((m) => m.id)),
-    [servings, setServings] = useState(s.members.length),
-    [inventoryOnly, setInventoryOnly] = useState(false),
-    [light, setLight] = useState(true),
+    [diners, setDiners] = useScopedState(
+      'recommend-diners',
+      s.members.map((m) => m.id)
+    ),
+    [servings, setServings] = useScopedState('recommend-servings', s.members.length),
+    [inventoryOnly, setInventoryOnly] = useScopedState('recommend-stock', false),
+    [light, setLight] = useScopedState('recommend-light', true),
     [excludeRecent, setExcludeRecent] = useState(false),
-    [minutes, setMinutes] = useState(35),
+    [minutes, setMinutes] = useScopedState('recommend-minutes', 35),
     [settings, setSettings] = useState(false),
     [weather, setWeather] = useState<Weather | null>(null),
     [locating, setLocating] = useState(false),

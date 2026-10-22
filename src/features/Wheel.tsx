@@ -194,6 +194,7 @@ export function WheelPage() {
                 ? async () => {
                     try {
                       const added = await addDishToMeal(p, s, draw.dishId)
+                      if (!added) return
                       void notify(added.created ? '已发起一餐' : '已加入今晚菜单')
                     } catch (e) {
                       void notify((e as Error).message)

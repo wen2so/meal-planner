@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react'
+import { useScopedState } from '../services/useScopedState'
+
 import { View, Text, Image, Button, Input } from '@tarojs/components'
 import { usePlanner, useSpace } from '../services/context'
 import {
@@ -26,9 +28,9 @@ export function MealPage() {
     [creating, setCreating] = useState(false),
     [diners, setDiners] = useState(s.members.map((m) => m.id)),
     [mealServings, setMealServings] = useState(s.members.length),
-    [onlySelected, setOnlySelected] = useState(false),
-    [search, setSearch] = useState(''),
-    [sortByVotes, setSortByVotes] = useState(false),
+    [onlySelected, setOnlySelected] = useScopedState('meal-filter:' + m?.id, false),
+    [search, setSearch] = useScopedState('meal-search:' + m?.id, ''),
+    [sortByVotes, setSortByVotes] = useScopedState('meal-sort:' + m?.id, false),
     [draftSelections, setDraftSelections] = useState<string[] | null>(null),
     [pendingDish, setPendingDish] = useState(''),
     pendingRef = useRef(false)

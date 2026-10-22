@@ -116,3 +116,37 @@ test('recipe limits match the form while long steps keep their content', () => {
   const step = '煮'.repeat(120)
   assert.equal(recipe({ ...d, steps: [step] }, {}, 'actor', env()).steps[0], step)
 })
+
+test('archival can be restored and empty meal feedback is not treated as a preference', () => {
+  let s = sampleSpace()
+  const actor = s.members[0].id,
+    d = s.dishes[1]
+  s = execute(
+    s,
+    actor,
+    'meal.create',
+    { name: '晚餐', date: '2026-10-22', diners: [actor], dishIds: [d.id] },
+    env()
+  ).space
+  s = execute(
+    s,
+    actor,
+    'meal.confirm',
+    { mealId: s.meals[0].id, revision: s.meals[0].revision },
+    env()
+  ).space
+  s = execute(s, actor, 'dish.archive', { id: d.id, revision: d.revision }, env()).space
+  const archived = s.dishes.find((x) => x.id === d.id)!
+  s = execute(s, actor, 'dish.restore', { id: d.id, revision: archived.revision }, env()).space
+  assert.equal(s.dishes.find((x) => x.id === d.id)!.archived, false)
+  assert.equal(s.meals[0].dishes[0].archived, undefined)
+  s = execute(
+    s,
+    actor,
+    'meal.complete',
+    { mealId: s.meals[0].id, revision: s.meals[0].revision, consumed: [], feedback: '' },
+    env()
+  ).space
+  assert.equal(s.meals[0].feedback, '')
+  assert.equal(s.meals[0].feedbackExplicit, false)
+})

@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useScopedState } from '../services/useScopedState'
+
 import { View, Text, Image, Button } from '@tarojs/components'
 import { usePlanner } from '../services/context'
 import type { RecognitionDraft } from '../services/context'
@@ -12,11 +14,11 @@ import { STORAGE_PLACES, UNITS } from '../services/constants'
 
 export function CapturePage() {
   const p = usePlanner(),
-    [kind, setKind] = useState<RecognitionDraft['kind']>('成品照片'),
-    [photo, setPhoto] = useState(''),
+    [kind, setKind] = useScopedState<RecognitionDraft['kind']>('capture-kind', '成品照片'),
+    [photo, setPhoto] = useScopedState('capture-photo', ''),
     [manual, setManual] = useState(false),
     [recognizing, setRecognizing] = useState(false),
-    [requestId, setRequestId] = useState(newId)
+    [requestId, setRequestId] = useScopedState('capture-request', newId)
   function useSample() {
     p.setDraft({
       kind,

@@ -173,7 +173,8 @@ export function applyInventory(
     }
     m!.status = 'completed'
     m!.consumed = consumed
-    m!.feedback = text(data.feedback || '还不错', '用餐反馈', 200)
+    m!.feedback = data.feedback ? text(data.feedback, '用餐反馈', 200) : ''
+    m!.feedbackExplicit = !!m!.feedback
     m!.completedAt = env.now
     m!.revision++
     result = m!.id

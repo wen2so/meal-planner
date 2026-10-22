@@ -1,3 +1,4 @@
+import Taro from '@tarojs/taro'
 import type { PlannerContext } from './context'
 import type { Space } from '../domain'
 import { day } from '../domain'
@@ -15,7 +16,17 @@ export function collectingMealFor(s: Space, actorId: string, preferredId = '') {
 }
 
 export async function addDishToMeal(p: PlannerContext, s: Space, dishId: string) {
-  const target = collectingMealFor(s, p.session.actorId, p.mealId)
+  const choices = s.meals.filter(
+    (meal) => meal.status === 'collecting' && meal.diners.includes(p.session.actorId)
+  )
+  let target = collectingMealFor(s, p.session.actorId, p.mealId)
+  if (choices.length > 1 && !choices.some((meal) => meal.id === p.mealId)) {
+    const picked = await Taro.showActionSheet({
+      itemList: choices.map((meal) => meal.date + ' · ' + meal.name),
+    }).catch(() => null)
+    if (!picked) return
+    target = choices[picked.tapIndex]
+  }
   if (target) {
     await p.run('meal.chooseMany', { mealId: target.id, dishIds: [dishId] })
     p.go('meal', target.id)

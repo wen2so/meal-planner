@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react'
+import { useScopedState } from '../services/useScopedState'
+
 import { View, Text, Image, Input, Button, Picker } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { usePlanner, useSpace } from '../services/context'
@@ -44,8 +46,14 @@ export function DishForm({
   const p = usePlanner(),
     s = useSpace(),
     d = dish || initial,
-    [photo, setPhoto] = useState(d?.photo || ''),
-    [rows, setRows] = useState<IngredientRow[]>(() => rowsOf(d)),
+    [photo, setPhoto, clearPhoto] = useScopedState(
+      'dish-photo:' + (d?.id || initial?.photo || 'new'),
+      d?.photo || ''
+    ),
+    [rows, setRows, clearRows] = useScopedState<IngredientRow[]>(
+      'dish-rows:' + (d?.id || initial?.photo || 'new'),
+      () => rowsOf(d)
+    ),
     [rowError, setRowError] = useState(''),
     initialRows = useRef(rowsOf(d)),
     categoryOptions = [
@@ -64,6 +72,8 @@ export function DishForm({
       title={dish ? '编辑共享配方' : '录入一道拿手菜'}
       description="食材按标准份数填写用量；不确定的配方保持“待核对”。"
       reviewToken={JSON.stringify(rows)}
+      draftScope={d?.id || initial?.photo || 'new'}
+      baseRevision={dish?.revision}
       dirty={rowsChanged || photo !== (d?.photo || '')}
       header={
         <View>
@@ -188,7 +198,11 @@ export function DishForm({
         },
       ]}
       submit={dish ? '保存共享配方' : '确认保存到共享菜单'}
-      onClose={onClose}
+      onClose={() => {
+        clearPhoto()
+        clearRows()
+        onClose()
+      }}
       onSubmit={async (v) => {
         setRowError('')
         let ingredients: Ingredient[]
@@ -218,6 +232,8 @@ export function DishForm({
           allergens: splitTags(v.allergens),
           verified: v.verified === 'yes',
         })
+        clearPhoto()
+        clearRows()
         onClose()
         onSaved?.(String(result))
         void notify('菜品已保存到共享菜单')
@@ -228,8 +244,8 @@ export function DishForm({
 export function MenuPage() {
   const p = usePlanner(),
     s = useSpace(),
-    [category, setCategory] = useState('全部'),
-    [search, setSearch] = useState(''),
+    [category, setCategory] = useScopedState('menu-category', '全部'),
+    [search, setSearch] = useScopedState('menu-search', ''),
     [adding, setAdding] = useState(false),
     wishes = s.wishes[p.session.actorId] || []
   const query = search.trim(),
@@ -237,11 +253,13 @@ export function MenuPage() {
       '全部',
       ...new Set(s.dishes.filter((d) => !d.archived).map((d) => d.category)),
       '我的想吃',
+      '已归档',
     ],
     dishes = s.dishes.filter(
       (d) =>
-        !d.archived &&
+        !!d.archived === (category === '已归档') &&
         (category === '全部' ||
+          category === '已归档' ||
           (category === '我的想吃' ? wishes.includes(d.id) : d.category === category)) &&
         (!query ||
           d.name.includes(query) ||
@@ -307,7 +325,17 @@ export function MenuPage() {
                   <Image src={photoUrl(d.photo)} className="dish-photo" mode="aspectFill" />
                   {!d.photo && <Text className="image-note">示意图</Text>}
                 </View>
-                <WishButton dishId={d.id} />
+                {d.archived ? (
+                  <Link
+                    onClick={() =>
+                      p.run('dish.restore', { id: d.id, revision: d.revision }, '菜品已恢复')
+                    }
+                  >
+                    恢复菜品
+                  </Link>
+                ) : (
+                  <WishButton dishId={d.id} />
+                )}
                 <View className="dish-copy" onClick={() => p.go('detail', d.id)}>
                   <Text className="dish-name">{d.name}</Text>
                   <View className="row between">
@@ -330,15 +358,21 @@ export function MenuPage() {
         </View>
       ) : (
         <Empty
-          title={query ? '暂时没找到这道菜' : '把第一道拿手菜放进来'}
+          title={query || category !== '全部' ? '没有符合条件的菜品' : '把第一道拿手菜放进来'}
           description={
-            query
+            query || category !== '全部'
               ? `没有找到包含“${query}”的菜品，换个菜名、食材或标签试试。`
               : '自己录入，也可以从示例照片开始体验。'
           }
           action={
-            query
-              ? { label: '清除搜索', onClick: () => setSearch('') }
+            query || category !== '全部'
+              ? {
+                  label: '清除筛选',
+                  onClick: () => {
+                    setSearch('')
+                    setCategory('全部')
+                  },
+                }
               : { label: '添加一道菜', onClick: () => void addDish() }
           }
         />
@@ -427,6 +461,7 @@ export function DetailPage() {
           onClick={async () => {
             try {
               const added = await addDishToMeal(p, s, d.id)
+              if (!added) return
               void notify(added.created ? '已发起一餐' : '已加入今晚菜单')
             } catch (e) {
               void notify((e as Error).message)

@@ -5,6 +5,7 @@ import { Icon } from './Icon'
 import type { IconName } from './Icon'
 import { TagInput } from './TagInput'
 import { inputTags, splitFoodTags } from '../domain/foods'
+import { useScopedState } from '../services/useScopedState'
 
 let lastToast = { title: '', at: 0 }
 export const notify = (title: string) => {
@@ -116,6 +117,8 @@ export function FormSheet({
   render,
   dirty = false,
   reviewToken,
+  draftScope = '',
+  baseRevision,
 }: {
   title: string
   fields: Field[]
@@ -128,15 +131,24 @@ export function FormSheet({
   ) => ReactNode
   dirty?: boolean
   reviewToken?: string
+  draftScope?: string
+  baseRevision?: number
   onClose: () => void
   onSubmit: (values: Record<string, string>) => void | Promise<void>
 }) {
   const initialRef = useRef<Record<string, string>>(
     Object.fromEntries(fields.map((f) => [f.key, f.value || '']))
   )
-  const [values, setValues] = useState<Record<string, string>>(() => ({ ...initialRef.current }))
+  const [values, setValues, clearValues, staleDraft] = useScopedState<Record<string, string>>(
+    'form:' + title + ':' + draftScope,
+    () => ({ ...initialRef.current }),
+    baseRevision
+  )
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [tagDrafts, setTagDrafts] = useState<Record<string, string>>({})
+  const [tagDrafts, setTagDrafts, clearTags] = useScopedState<Record<string, string>>(
+    'tags:' + title + ':' + draftScope,
+    {}
+  )
   const lastReviewToken = useRef(reviewToken)
   useEffect(() => {
     if (lastReviewToken.current !== reviewToken) {
@@ -154,10 +166,20 @@ export function FormSheet({
   async function attemptClose() {
     if (savingRef.current) return
     if (changed && !(await confirm('放弃编辑', '已填写的内容不会保存。'))) return
+    clearValues()
+    clearTags()
     onClose()
   }
   async function save() {
     if (savingRef.current) return
+    if (
+      staleDraft &&
+      !(await confirm(
+        '配方已更新',
+        '已保留你的输入，请对照字段旁的最新内容核对。确认已核对后再保存。'
+      ))
+    )
+      return
     const next: Record<string, string> = {}
     const submitted = { ...values }
     fields
@@ -190,6 +212,8 @@ export function FormSheet({
     setSaving(true)
     try {
       await onSubmit(submitted)
+      clearValues()
+      clearTags()
     } catch (e) {
       void notify((e as Error).message)
     } finally {
@@ -305,6 +329,9 @@ export function FormSheet({
                     />
                   )}
                   {f.help && <Text className="field-help">{f.help}</Text>}
+                  {staleDraft && f.value !== values[f.key] && (
+                    <Text className="field-help">最新内容：{f.value || '未填写'}</Text>
+                  )}
                   {errors[f.key] && <Text className="field-error">{errors[f.key]}</Text>}
                 </View>
               )

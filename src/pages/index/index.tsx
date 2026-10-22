@@ -114,6 +114,7 @@ function PlannerPage({ client }: { client: PlannerClient }) {
     } | null>(null),
     [shareSpaceId, setShareSpaceId] = useState(''),
     [navStack, setNavStack] = useState<NavEntry[]>([])
+  const pendingCount = useRef(0)
   const visible = useRef(true),
     alive = useRef(true),
     scrollY = useRef(0),
@@ -291,6 +292,7 @@ function PlannerPage({ client }: { client: PlannerClient }) {
     scrollTo(last.scrollTop)
   }
   async function run(action: string, data: Record<string, unknown> = {}, success?: string) {
+    pendingCount.current++
     setBusy(true)
     try {
       const out = await client.run(action, data)
@@ -301,7 +303,8 @@ function PlannerPage({ client }: { client: PlannerClient }) {
       void notify((e as Error).message)
       throw e
     } finally {
-      setBusy(false)
+      pendingCount.current--
+      setBusy(pendingCount.current > 0)
     }
   }
   if (!session)
@@ -367,7 +370,7 @@ function PlannerPage({ client }: { client: PlannerClient }) {
             </Button>
           </View>
         )}
-        <Page />
+        <Page key={session.activeSpaceId + ':' + screen + ':' + dishId + ':' + mealId} />
         {invitation && (
           <FormSheet
             title="加入共享餐桌"

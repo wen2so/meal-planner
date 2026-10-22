@@ -22,7 +22,15 @@ export default function HomePage() {
     [adding, setAdding] = useState(false),
     city = String(Taro.getStorageSync('meiwei-yuni.city') || '杭州'),
     today = day(Date.now()),
-    activeMeals = s.meals.filter((m) => ['collecting', 'cooking'].includes(m.status)),
+    activeMeals = s.meals
+      .filter((m) => ['collecting', 'cooking'].includes(m.status))
+      .sort((a, b) => {
+        const rank = (date: string) => (date === today ? 0 : date > today ? 1 : 2)
+        return (
+          rank(a.date) - rank(b.date) ||
+          (a.date < today ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date))
+        )
+      }),
     active = activeMeals[0],
     completed = s.meals.find((m) => m.status === 'completed' && m.date === today),
     hasDishes = s.dishes.some((d) => !d.archived),

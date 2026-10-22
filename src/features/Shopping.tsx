@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useScopedState } from '../services/useScopedState'
+
 import { View, Text, Button } from '@tarojs/components'
 import { usePlanner, useSpace } from '../services/context'
 import { Primary, Link, Empty, FormSheet, SrOnly } from '../components/ui'
@@ -15,11 +17,14 @@ export function ShoppingPage() {
     m =
       s.meals.find((m) => m.id === p.mealId) ||
       s.meals.find((m) => ['collecting', 'cooking'].includes(m.status)),
-    [selected, setSelected] = useState<string[]>([]),
-    [amounts, setAmounts] = useState<Record<string, number>>({}),
-    [details, setDetails] = useState<Record<string, { place: string; expiresOn: string }>>({}),
+    [selected, setSelected] = useScopedState<string[]>('shopping-selected:' + m?.id, []),
+    [amounts, setAmounts] = useScopedState<Record<string, number>>('shopping-amounts:' + m?.id, {}),
+    [details, setDetails] = useScopedState<Record<string, { place: string; expiresOn: string }>>(
+      'shopping-details:' + m?.id,
+      {}
+    ),
     [edit, setEdit] = useState<{ name: string; qty: number; unit: string } | null>(null),
-    [nonce, setNonce] = useState(newId)
+    [nonce, setNonce] = useScopedState('shopping-nonce:' + m?.id, newId)
   if (!m)
     return (
       <Empty
