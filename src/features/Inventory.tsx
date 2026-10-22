@@ -38,7 +38,8 @@ const art: Record<string, IconName> = {
 export function InventoryPage() {
   const p = usePlanner(),
     s = useSpace(),
-    [filter, setFilter] = useState('全部'),
+    [place, setPlace] = useState('全部'),
+    [status, setStatus] = useState('全部'),
     [query, setQuery] = useState(''),
     [adding, setAdding] = useState(false),
     [editing, setEditing] = useState<Batch | null>(null),
@@ -47,16 +48,17 @@ export function InventoryPage() {
   const all = s.batches.filter((b) => b.qty > 0),
     today = day(Date.now()),
     soon = day(Date.now() + 3 * 86400000),
+    usable = all.filter((b) => !b.expiresOn || b.expiresOn >= today),
     expired = all.filter((b) => b.expiresOn && b.expiresOn < today),
     expiring = all.filter((b) => b.expiresOn >= today && b.expiresOn <= soon),
     term = query.trim(),
     rows = all
       .filter(
         (b) =>
-          (filter === '全部' ||
-            b.place === filter ||
-            (filter === '临期' && b.expiresOn >= today && b.expiresOn <= soon) ||
-            (filter === '过期' && b.expiresOn && b.expiresOn < today)) &&
+          (place === '全部' || b.place === place) &&
+          (status === '全部' ||
+            (status === '临期' && b.expiresOn >= today && b.expiresOn <= soon) ||
+            (status === '过期' && b.expiresOn && b.expiresOn < today)) &&
           (!term || b.name.includes(term))
       )
       .sort((a, b) => {
@@ -95,8 +97,10 @@ export function InventoryPage() {
       </View>
       <View className="card inventory-stats row">
         <View>
-          <Text className="stat-number">{new Set(all.map((b) => b.name + '|' + b.unit)).size}</Text>
-          <Text className="muted">种食材 · 各自记着日期</Text>
+          <Text className="stat-number">
+            {new Set(usable.map((b) => b.name + '|' + b.unit)).size}
+          </Text>
+          <Text className="muted">种食材 · 可用</Text>
         </View>
         <View>
           <Text className="stat-number orange">{expiring.length}</Text>
@@ -123,11 +127,22 @@ export function InventoryPage() {
         )}
       </View>
       <View className="filter-row">
-        {['全部', '冷藏', '冷冻', '常温', '临期', '过期'].map((f) => (
+        {['全部', '冷藏', '冷冻', '常温'].map((f) => (
           <Button
             key={f}
-            className={'filter ' + (filter === f ? 'selected' : '')}
-            onClick={() => setFilter(f)}
+            className={'filter ' + (place === f ? 'selected' : '')}
+            onClick={() => setPlace(f)}
+          >
+            {f}
+          </Button>
+        ))}
+      </View>
+      <View className="filter-row secondary">
+        {['全部', '临期', '过期'].map((f) => (
+          <Button
+            key={f}
+            className={'filter ' + (status === f ? 'selected' : '')}
+            onClick={() => setStatus(status === f ? '全部' : f)}
           >
             {f}
           </Button>
@@ -153,6 +168,7 @@ export function InventoryPage() {
               </Text>
             </View>
             <Tag warm={!!b.expiresOn && b.expiresOn <= soon}>{expiry(b)}</Tag>
+            <Icon name="chevron-right" className="inline-icon" />
           </View>
         ))
       ) : (
@@ -186,7 +202,7 @@ export function InventoryPage() {
           <Text className="muted">采购清单已按配方合并，过期食材不会算进可用量。</Text>
         </View>
       )}
-      <NavLink onClick={() => setLedger(!ledger)}>{ledger ? '收起' : '查看'}库存变动流水</NavLink>
+      <NavLink onClick={() => setLedger(!ledger)}>{ledger ? '收起' : '查看'}库存变动记录</NavLink>
       {ledger && (
         <View className="card">
           {s.movements.length ? (
@@ -250,16 +266,17 @@ export function InventoryPage() {
       {editing && (
         <FormSheet
           title={editing.name + ' · 盘点'}
-          description={`当前单位是 ${editing.unit}，${expiry(editing)}。修改会记录流水，不会抹掉历史。`}
-          header={
-            <View className="row between spaced-small">
-              <Text className="small-muted">数量变化会记为盘点修正</Text>
+          description={`当前单位是 ${editing.unit}，${expiry(editing)}。盘点就是核对实际余量，修改会留下变动记录。`}
+          render={() => (
+            <View className="danger-zone">
+              <Text className="field-help">丢弃会从可用库存中移除，但仍保留历史记录。</Text>
               <Link
+                className="danger-link"
                 onClick={async () => {
                   if (
                     await confirm(
                       '丢弃这批食材',
-                      '这批食材会记为丢弃并从可用库存中移除，历史流水仍会保留。'
+                      '这批食材会记为丢弃并从可用库存中移除，历史记录仍会保留。'
                     )
                   ) {
                     await p.run(
@@ -278,10 +295,10 @@ export function InventoryPage() {
                 }}
               >
                 <Icon name="trash-2" className="inline-icon" />
-                全部丢弃
+                全部丢弃这批食材
               </Link>
             </View>
-          }
+          )}
           fields={[
             { key: 'name', label: '食材名称', value: editing.name, required: true },
             {

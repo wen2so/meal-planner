@@ -24,6 +24,7 @@ export function ShoppingPage() {
       {}
     ),
     [edit, setEdit] = useState<{ name: string; qty: number; unit: string } | null>(null),
+    [added, setAdded] = useState(0),
     [nonce, setNonce] = useScopedState('shopping-nonce:' + m?.id, newId)
   if (!m)
     return (
@@ -43,7 +44,17 @@ export function ShoppingPage() {
     tooMany = picked.length > 40
   function toggleAll() {
     setNonce(newId())
+    setAdded(0)
     setSelected(allSelected ? [] : ordered.map((i) => key(i)))
+  }
+  function toggleItem(itemKey: string) {
+    setNonce(newId())
+    setAdded(0)
+    setSelected(
+      selected.includes(itemKey)
+        ? selected.filter((value) => value !== itemKey)
+        : [...selected, itemKey]
+    )
   }
   return (
     <View className="page-content">
@@ -66,17 +77,13 @@ export function ShoppingPage() {
         </View>
       )}
       {ordered.map((i) => (
-        <View className="card purchase-row" key={key(i)}>
+        <View className="card purchase-row" key={key(i)} onClick={() => toggleItem(key(i))}>
           <View className="row between">
             <Button
               className={'check-square ' + (selected.includes(key(i)) ? 'checked' : '')}
-              onClick={() => {
-                setNonce(newId())
-                setSelected(
-                  selected.includes(key(i))
-                    ? selected.filter((v) => v !== key(i))
-                    : [...selected, key(i)]
-                )
+              onClick={(e) => {
+                e.stopPropagation()
+                toggleItem(key(i))
               }}
             >
               {selected.includes(key(i)) && <Icon name="check-white" className="inline-icon" />}
@@ -93,10 +100,12 @@ export function ShoppingPage() {
                   : ''}
               </Text>
             </View>
-            <Link onClick={() => setEdit(i)}>
-              <Icon name="pencil" className="inline-icon" />
-              购买 {amounts[key(i)] ?? i.qty} {i.unit}
-            </Link>
+            <View onClick={(e) => e.stopPropagation()}>
+              <Link onClick={() => setEdit(i)}>
+                <Icon name="pencil" className="inline-icon" />
+                实购 {amounts[key(i)] ?? i.qty} {i.unit}
+              </Link>
+            </View>
           </View>
         </View>
       ))}
@@ -116,11 +125,19 @@ export function ShoppingPage() {
               `已入库 ${items.length} 项`
             )
             setSelected([])
+            setAdded(items.length)
           }}
         >
           <Icon name="check-white" className="button-icon" />
           确认已购并入库（{picked.length} 项）
         </Primary>
+      )}
+      {added > 0 && (
+        <View className="card pale">
+          <Text className="section-title">已入库 {added} 项</Text>
+          <Text className="muted">食材已经放进冰箱。做完饭后，记得回来核对实际消耗。</Text>
+          <Link onClick={() => p.go('meal', m.id)}>回到这一餐</Link>
+        </View>
       )}
       {tooMany && <Text className="warning-text">一次最多入库 40 项，请先取消一部分勾选。</Text>}
       <Text className="section-title spaced">家里已经有</Text>
@@ -180,6 +197,7 @@ export function ShoppingPage() {
               [key(edit)]: { place: v.place, expiresOn: v.expiresOn },
             })
             setNonce(newId())
+            setAdded(0)
             setEdit(null)
           }}
         />
