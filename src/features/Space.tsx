@@ -1,6 +1,6 @@
 import { INPUT_LIMITS as L } from '../domain/validation'
 import { useRef, useState } from 'react'
-import { View, Text, Button } from '@tarojs/components'
+import { View, Text, Button, Switch } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { APP_NAME, APP_DESCRIPTION } from '../brand'
 import { usePlanner, useSpace } from '../services/context'
@@ -43,7 +43,7 @@ export default function SpacePage() {
         <Text className="muted">
           {s.dishes.filter((d) => !d.archived).length} 道菜品 · {s.members.length} 位成员 · 共同打理
         </Text>
-        {canManage && <NavLink onClick={() => setForm('rename')}>编辑空间名称</NavLink>}
+        {canManage && <NavLink onClick={() => setForm('rename')}>编辑餐桌名称</NavLink>}
       </View>
       <View className="row between">
         <Text className="section-title">一起吃饭的人</Text>
@@ -54,46 +54,60 @@ export default function SpacePage() {
           </Link>
         )}
       </View>
-      {s.members.map((m) => (
-        <View key={m.id} className="card row between member-card">
-          <View className="row">
-            <Text className="avatar">{m.name.slice(0, 1)}</Text>
-            <View>
-              <View className="row">
-                <Text className="item-title">
-                  {m.name}
-                  {m.id === me.id ? '（当前）' : ''}
-                </Text>
-                <Tag>{m.role === 'owner' ? '创建者' : m.role === 'admin' ? '管理员' : '成员'}</Tag>
+      {s.members.map((m) => {
+        const constraints = memberConstraints(m),
+          labels = constraints.map((item) => item.label),
+          preferences = m.preferences.filter((item) => !item.startsWith('不吃')),
+          unknown = constraints.filter((item) => item.status === 'needs_review')
+        return (
+          <View key={m.id} className="card row between member-card">
+            <View className="row">
+              <Text className="avatar">{m.name.slice(0, 1)}</Text>
+              <View>
+                <View className="row">
+                  <Text className="item-title">
+                    {m.name}
+                    {m.id === me.id ? '（当前）' : ''}
+                  </Text>
+                  <Tag>
+                    {m.role === 'owner' ? '创建者' : m.role === 'admin' ? '管理员' : '成员'}
+                  </Tag>
+                </View>
+                <Text className="muted">{preferences.join(' · ') || '无特殊口味偏好'}</Text>
+                {labels.length > 0 && (
+                  <Text className="small-muted block">禁忌：{labels.join('、')}</Text>
+                )}
+                {unknown.length > 0 && (
+                  <Text className="warning-text">
+                    有 {unknown.length} 项饮食限制无法识别，会影响点菜和推荐。
+                  </Text>
+                )}
               </View>
-              <Text className="muted">{m.preferences.join(' · ') || '无特殊口味偏好'}</Text>
-              {m.allergies.length > 0 && (
-                <Text className="warning-text">禁忌：{m.allergies.join('、')}</Text>
-              )}
             </View>
           </View>
-        </View>
-      ))}
+        )
+      })}
       <Primary onClick={() => setForm('profile')}>编辑我的口味与饮食禁忌</Primary>
       {me.role !== 'owner' ? (
         <Link
+          className="danger-link"
           onClick={async () => {
             if (
               await confirm(
-                '退出共享空间',
-                `退出「${s.name}」后，需要新的邀请才能再次加入。已记录的历史会保留在空间中。`
+                '退出餐桌',
+                `退出「${s.name}」后，需要新的邀请才能再次加入。你在未确认餐次中的选择会一并移除；已记录的历史会保留在这张餐桌中。`
               )
             ) {
-              await p.run('member.remove', { id: me.id }, '已退出共享空间')
+              await p.run('member.remove', { id: me.id }, '已退出餐桌')
               p.goTab('home')
             }
           }}
         >
           <Icon name="log-out" className="inline-icon" />
-          退出这个共享空间
+          退出这张餐桌
         </Link>
       ) : (
-        <Text className="local-note">创建者需要先把创建者身份转让给其他成员，才能退出空间。</Text>
+        <Text className="local-note">创建者需要先把创建者身份转让给其他成员，才能退出餐桌。</Text>
       )}
       <View className="card">
         <Text className="section-title">这一餐的 AI 点评</Text>
@@ -101,17 +115,25 @@ export default function SpacePage() {
           点评会使用本餐菜谱、汇总饮食偏好、库存及近期用餐记录。开启后，确认菜单时自动生成；也可以在搭配页主动查看。
         </Text>
         {me.role !== 'member' ? (
-          <Link
-            onClick={() =>
-              p.run(
-                'space.aiReview',
-                { enabled: !s.aiReviewEnabled },
-                s.aiReviewEnabled ? '已关闭自动点评' : '已开启自动点评'
-              )
-            }
-          >
-            {s.aiReviewEnabled ? '关闭自动点评' : '开启自动点评'}
-          </Link>
+          <View className="switch-row">
+            <View>
+              <Text className="item-title">
+                {s.aiReviewEnabled ? '自动点评已开启' : '自动点评已关闭'}
+              </Text>
+              <Text className="muted">确认菜单时自动生成；也可以在搭配页主动查看。</Text>
+            </View>
+            <Switch
+              color="#345d43"
+              checked={!!s.aiReviewEnabled}
+              onChange={(e) =>
+                p.run(
+                  'space.aiReview',
+                  { enabled: e.detail.value },
+                  e.detail.value ? '已开启自动点评' : '已关闭自动点评'
+                )
+              }
+            />
+          </View>
         ) : (
           <Text className="small-muted">
             {s.aiReviewEnabled ? '已开启自动点评' : '自动点评尚未开启，可在搭配页手动查看'}
@@ -119,7 +141,7 @@ export default function SpacePage() {
         )}
       </View>
       <View className="card">
-        <Text className="section-title">我的共享空间</Text>
+        <Text className="section-title">我的餐桌</Text>
         {p.session.spaces
           .filter((x) => x.members.some((m) => m.id === me.id))
           .map((x) => (
@@ -137,7 +159,7 @@ export default function SpacePage() {
           ))}
         <Link onClick={() => setForm('create')}>
           <Icon name="plus" className="inline-icon" />
-          创建另一个空间
+          创建另一张餐桌
         </Link>
         <Link onClick={() => setForm('join')}>
           <Icon name="user-plus" className="inline-icon" />
@@ -147,6 +169,9 @@ export default function SpacePage() {
       {me.role === 'owner' && (
         <View className="card">
           <Text className="section-title">成员权限管理</Text>
+          <Text className="field-help">
+            移除成员会清空 TA 在未确认餐次中的选择；如果没有人就餐，该餐次会取消。
+          </Text>
           {s.members
             .filter((m) => m.id !== me.id)
             .map((m) => (
@@ -169,8 +194,14 @@ export default function SpacePage() {
                       {m.role === 'admin' ? '取消管理员' : '设为管理员'}
                     </Link>
                     <Link
+                      className="danger-link"
                       onClick={async () => {
-                        if (await confirm('移除成员', `确认将 ${m.name} 移出空间？`))
+                        if (
+                          await confirm(
+                            '移除成员',
+                            `确认将 ${m.name} 移出餐桌？TA 在未确认餐次中的选择会一并移除；如果没有人就餐，该餐次会取消。已记录的用餐历史会保留。`
+                          )
+                        )
                           await p.run('member.remove', { id: m.id }, '已移除成员')
                       }}
                     >
@@ -179,6 +210,7 @@ export default function SpacePage() {
                   </View>
                 </View>
                 <Link
+                  className="danger-link"
                   onClick={async () => {
                     if (
                       await confirm(
@@ -245,34 +277,16 @@ export default function SpacePage() {
         <Text className="small-muted block spaced-small">
           天气数据来自 Open-Meteo；推荐仅作参考，特殊饮食请以医生建议为准。
         </Text>
-        <Link
-          onClick={async () => {
-            if (
-              await confirm(
-                '导出空间数据',
-                '备份会复制到剪贴板，包含当前空间的菜单、库存和用餐记录。请只保存在自己信任的地方。'
-              )
-            ) {
-              await Taro.setClipboardData({
-                data: JSON.stringify({ ...s, invites: [], receipts: {} }),
-              })
-              void notify('空间数据已复制')
-            }
-          }}
-        >
-          <Icon name="copy" className="inline-icon" />
-          导出空间数据备份
-        </Link>
       </View>
       <Text className="local-note">家人加入后，可以一起维护菜单、库存和用餐记录。</Text>
       {form === 'rename' && (
         <FormSheet
-          title="空间名称"
+          title="餐桌名称"
           fields={[{ key: 'name', label: '名称', value: s.name, required: true }]}
           submit="保存名称"
           onClose={() => setForm('')}
           onSubmit={async (v) => {
-            await p.run('space.rename', v, '空间名称已更新')
+            await p.run('space.rename', v, '餐桌名称已更新')
             setForm('')
           }}
         />
@@ -280,7 +294,7 @@ export default function SpacePage() {
       {form === 'profile' && (
         <FormSheet
           title="我的饮食偏好"
-          description="输入后点加号添加。过敏原与不吃的食材会用于当餐禁忌检查。"
+          description="点常用项，或在输入框里写好再点 +。过敏原与不吃的食材会用于当餐禁忌检查。"
           fields={[
             { key: 'name', label: '昵称', maxLength: L.nickname, value: me.name, required: true },
             {
@@ -289,7 +303,8 @@ export default function SpacePage() {
               type: 'tags',
               options: COMMON_PREFERENCES.filter((tag) => !tag.startsWith('不吃')),
               value: me.preferences.filter((tag) => !tag.startsWith('不吃')).join('、'),
-              placeholder: '少油少盐、不吃香菜、蔬菜优先',
+              placeholder: '少油少盐、高蛋白、蔬菜优先',
+              help: '这里填偏好；不吃的东西请填在下面两项。',
             },
             {
               key: 'avoids',
@@ -297,19 +312,22 @@ export default function SpacePage() {
               type: 'tags',
               avoid: true,
               options: ['葱', '姜', '蒜', '香菜', '辣椒'],
+              placeholder: '如香菜、葱、辣椒',
               value: memberConstraints(me)
                 .filter((item) => item.kind === 'ingredient')
                 .map((item) => item.label)
                 .join('、'),
+              help: '这是硬约束，会阻止相关菜品被推荐和选择。',
             },
             {
               key: 'allergies',
               type: 'tags',
               allergen: true,
               options: COMMON_ALLERGENS,
-              label: '明确禁忌 / 过敏原',
+              label: '过敏原与明确禁忌',
               value: me.allergies.join('、'),
               placeholder: '花生、鱼类、乳制品',
+              help: '会归入过敏原类别，例如输入三文鱼会记为鱼类。',
             },
           ]}
           submit="保存我的偏好"
@@ -331,18 +349,18 @@ export default function SpacePage() {
       )}
       {form === 'create' && (
         <FormSheet
-          title="创建共享空间"
+          title="创建餐桌"
           fields={[
-            { key: 'name', label: '空间名称', required: true },
+            { key: 'name', label: '餐桌名称', required: true },
             { key: 'nickname', label: '我的昵称', value: me.name, required: true },
           ]}
-          submit="创建空间"
+          submit="创建餐桌"
           onClose={() => setForm('')}
           onSubmit={async (v) => {
             await p.client.create(v.name, v.nickname)
             p.refresh()
             setForm('')
-            void notify('新空间已创建')
+            void notify('新餐桌已创建')
           }}
         />
       )}
@@ -373,7 +391,7 @@ export default function SpacePage() {
             await p.client.join(id, token, v.name)
             p.refresh()
             setForm('')
-            void notify('已加入共享空间')
+            void notify('已加入餐桌')
           }}
         />
       )}

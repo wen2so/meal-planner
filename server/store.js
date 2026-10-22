@@ -7,7 +7,7 @@ const copy = (value) => JSON.parse(JSON.stringify(value))
 function serializeSpace(space) {
   const value = JSON.stringify(space)
   if (Buffer.byteLength(value, 'utf8') >= 900000) {
-    const error = new Error('空间内容超过 900KB，请先导出备份并整理历史记录')
+    const error = new Error('餐桌内容超过 900KB，请先整理历史记录')
     error.code = 'CAPACITY'
     throw error
   }
@@ -30,12 +30,11 @@ class FileStore {
   }
   async read(id) {
     const raw = await fs.readFile(this.file(id), 'utf8').catch((error) => {
-      if (error.code === 'ENOENT') throw new Error('共享空间不存在')
+      if (error.code === 'ENOENT') throw new Error('餐桌不存在')
       throw error
     })
     const state = JSON.parse(raw)
-    if (!state || state.id !== id || !Array.isArray(state.members))
-      throw new Error('共享空间数据损坏')
+    if (!state || state.id !== id || !Array.isArray(state.members)) throw new Error('餐桌数据损坏')
     return state
   }
   async get(id) {
@@ -55,7 +54,7 @@ class FileStore {
       try {
         const state = JSON.parse(await fs.readFile(path.join(this.dir, file), 'utf8'))
         if (!state?.id || file !== state.id + '.json' || !Array.isArray(state.members))
-          throw new Error('空间结构不完整')
+          throw new Error('餐桌结构不完整')
         if (
           strict &&
           (!Array.isArray(state.dishes) ||
@@ -67,7 +66,7 @@ class FileStore {
           throw new Error('图片引用结构不完整')
         spaces.push(state)
       } catch (error) {
-        if (strict) throw new Error('严格扫描失败：' + file + '，请先恢复空间文件后再清理')
+        if (strict) throw new Error('严格扫描失败：' + file + '，请先恢复餐桌文件后再清理')
         // 单个损坏文件不应阻止其他空间加载；恢复入口在客户端展示原始本地数据。
       }
     }
@@ -81,7 +80,7 @@ class FileStore {
     await fs.mkdir(this.dir, { recursive: true })
     const file = this.file(space.id)
     await fs.writeFile(file, serializeSpace(space), { flag: 'wx' }).catch((error) => {
-      if (error.code === 'EEXIST') throw new Error('共享空间已存在')
+      if (error.code === 'EEXIST') throw new Error('餐桌已存在')
       throw error
     })
   }
@@ -90,7 +89,7 @@ class FileStore {
       this.withLock(id, async () => {
         const state = await this.read(id),
           result = change(copy(state))
-        if (!result?.space) throw new Error('共享空间更新失败')
+        if (!result?.space) throw new Error('餐桌更新失败')
         await this.write(id, result.space)
         return result
       })

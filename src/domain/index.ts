@@ -89,6 +89,10 @@ export interface Space {
   wishes: Record<string, string[]>
   meals: Meal[]
   aiReviewEnabled?: boolean
+  limits?: {
+    recognize: { used: number; limit: number }
+    review: { used: number; limit: number }
+  }
   batches: Batch[]
   movements: Movement[]
   draws: Draw[]
@@ -161,7 +165,7 @@ export function day(now: number): string {
 }
 export function memberOf(s: Space, actorId: string): Member {
   const m = s.members.find((x) => x.id === actorId)
-  requireThat(m, '你尚未加入这个共享空间', 'FORBIDDEN')
+  requireThat(m, '你尚未加入这张餐桌', 'FORBIDDEN')
   return m
 }
 function manager(s: Space, actorId: string) {
@@ -170,7 +174,7 @@ function manager(s: Space, actorId: string) {
 export function createSpace(id: string, name: string, actorId: string, nickname: string): Space {
   return {
     id,
-    name: text(name, '空间名称', 24),
+    name: text(name, '餐桌名称', 24),
     ownerId: actorId,
     members: [
       {
@@ -604,7 +608,7 @@ export function execute(
     }
     case 'space.rename':
       manager(s, actorId)
-      s.name = text(data.name, '空间名称', 24)
+      s.name = text(data.name, '餐桌名称', 24)
       break
     case 'space.aiReview':
       manager(s, actorId)

@@ -230,7 +230,7 @@ export class RemoteClient implements PlannerClient {
       command: 'space.join',
       data: { token, name },
     })
-    if (!result.space) throw new Error('加入共享空间失败')
+    if (!result.space) throw new Error('加入餐桌失败')
     this.replace(result.space, true)
   }
   async inviteInfo(spaceId: string, token: string) {
