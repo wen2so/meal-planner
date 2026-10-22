@@ -93,7 +93,7 @@ function createMealReviewer(store, model, { now = Date.now, dailyLimit = 5 } = {
       const usage = 'review-use:' + actor + ':' + day(at)
       requireThat(
         Number(s.receipts[usage] || 0) < limit,
-        `今天的点评额度已用完（每人每天 ${limit} 次）`,
+        `今天的点评次数用完了（每人每天 ${limit} 次），可以调整菜单或明天再看`,
         'QUOTA'
       )
       for (const [k, r] of Object.entries(s.receipts)) {
@@ -157,7 +157,7 @@ function createMealReviewer(store, model, { now = Date.now, dailyLimit = 5 } = {
                 s.receipts[key] = {
                   ...record,
                   status: 'failed',
-                  message: '点评未能保存，请稍后重试或整理空间记录',
+                  message: '点评未能保存，请稍后重试或整理餐桌记录',
                 }
               return { space: s }
             })
@@ -170,6 +170,6 @@ function createMealReviewer(store, model, { now = Date.now, dailyLimit = 5 } = {
     }
     return publicRecord(record)
   }
-  return { get, start, waitForIdle: () => Promise.allSettled([...pending.values()]) }
+  return { get, start, waitForIdle: () => Promise.allSettled([...pending.values()]), limit }
 }
 module.exports = { createMealReviewer }

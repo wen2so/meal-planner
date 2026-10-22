@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useScopedState } from '../services/useScopedState'
 
 import { View, Text, Image, Button } from '@tarojs/components'
-import { usePlanner } from '../services/context'
+import { usePlanner, useSpace } from '../services/context'
 import type { RecognitionDraft } from '../services/context'
 import { Primary, Link, Tag, FormSheet, Empty, notify } from '../components/ui'
 import { Icon } from '../components/Icon'
@@ -14,11 +14,15 @@ import { STORAGE_PLACES, UNITS } from '../services/constants'
 
 export function CapturePage() {
   const p = usePlanner(),
+    s = useSpace(),
     [kind, setKind] = useScopedState<RecognitionDraft['kind']>('capture-kind', '成品照片'),
     [photo, setPhoto] = useScopedState('capture-photo', ''),
     [manual, setManual] = useState(false),
     [recognizing, setRecognizing] = useState(false),
     [requestId, setRequestId] = useScopedState('capture-request', newId)
+  const recognizeLeft = s.limits?.recognize
+    ? Math.max(0, s.limits.recognize.limit - s.limits.recognize.used)
+    : null
   function useSample() {
     p.setDraft({
       kind,
@@ -32,11 +36,11 @@ export function CapturePage() {
     <View className="page-content">
       <Text className="page-title">留住这一口喜欢</Text>
       <Text className="muted">拍一张，慢慢收集我们家的拿手菜</Text>
-      <View className="filter-row">
+      <View className="segment-row">
         {(['成品照片', '菜谱截图', '食材照片'] as const).map((k) => (
           <Button
             key={k}
-            className={'filter ' + (kind === k ? 'selected' : '')}
+            className={'segment ' + (kind === k ? 'selected' : '')}
             onClick={() => {
               if (k !== kind) {
                 setKind(k)
@@ -48,6 +52,11 @@ export function CapturePage() {
           </Button>
         ))}
       </View>
+      <Text className="small-muted">
+        {kind === '食材照片'
+          ? '食材照用于入库，余量和保质期仍需要你填写。'
+          : '成品照和菜谱截图用于整理菜谱，食材与过敏原仍需要人工核对。'}
+      </Text>
       <View
         className="camera-frame"
         onClick={async () => {
@@ -62,9 +71,14 @@ export function CapturePage() {
         <Image src={photoUrl(photo || 'salad')} mode="aspectFill" className="camera-image" />
         <View className="camera-brackets" />
         <View className="camera-caption">
+          {!photo && (
+            <View className="camera-badge">
+              <Tag>示例</Tag>
+            </View>
+          )}
           <Icon name="scan-line-white" className="camera-icon" />
-          <Text>{photo ? '已选择自己的照片' : '示例照片预览'}</Text>
-          <Text className="camera-tap">点击拍照或从相册选择</Text>
+          <Text>{photo ? '已选择你的照片，点击可更换' : '还没有选择照片'}</Text>
+          <Text className="camera-tap">点击这里拍照或从相册选择</Text>
         </View>
       </View>
       <View className="card">
@@ -81,11 +95,11 @@ export function CapturePage() {
         </View>
       </View>
       <Text className="local-note">
-        照片会先上传用于识别，确认后才加入菜谱或库存；示例只用于体验。
+        照片仅用于本次识别，确认后才加入菜谱或库存；示例只用于体验。
       </Text>
       {photo && (
         <Primary
-          disabled={recognizing}
+          disabled={recognizing || recognizeLeft === 0}
           onClick={async () => {
             setRecognizing(true)
             try {
@@ -101,6 +115,11 @@ export function CapturePage() {
           <Icon name="sparkles-white" className="button-icon" />
           {recognizing ? '正在识别，请稍候…' : '识别这张照片'}
         </Primary>
+      )}
+      {recognizeLeft !== null && (
+        <Text className="field-help">
+          今天还可识别 {recognizeLeft} 次{recognizeLeft === 0 ? '，可以手动录入菜品' : ''}
+        </Text>
       )}
       <Primary onClick={useSample} className={photo ? 'secondary' : ''}>
         体验示例识别结果
@@ -172,7 +191,7 @@ export function RecognitionPage() {
       )}
       <Primary onClick={() => (d.kind === '食材照片' ? setStockForm(true) : setEditing(true))}>
         <Icon name="check-white" className="button-icon" />
-        {d.kind === '食材照片' ? '核对食材并入库' : '编辑初稿并确认保存'}
+        {d.kind === '食材照片' ? '核对食材并入库' : '核对并保存到菜单'}
       </Primary>
       <Link onClick={() => p.go('capture')}>
         <Icon name="camera" className="inline-icon" />

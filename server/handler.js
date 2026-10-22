@@ -12,11 +12,22 @@ const {
 const SAMPLE_PHOTOS = ['salad', 'bowl', 'soup', 'greens']
 const PHOTO_PATH = /^spaces\/([\w-]+)\/([\w-]+)\/[\w.-]+\.(?:jpg|jpeg|png|webp)$/i
 
-function publicSpace(space, actorId) {
+function publicSpace(space, actorId, now, reviewLimit) {
   const s = copy(space),
-    me = memberOf(s, actorId)
+    me = memberOf(s, actorId),
+    today = day(now)
   if (me.role === 'member') s.invites = []
-  // Receipts contain quota and job state; clients do not need to read them.
+  // Receipts contain quota and job state; clients only receive today's counters.
+  s.limits = {
+    recognize: {
+      used: Number(s.receipts['ai-use:' + actorId + ':' + today] || 0),
+      limit: 20,
+    },
+    review: {
+      used: Number(s.receipts['review-use:' + actorId + ':' + today] || 0),
+      limit: Math.max(0, Number(reviewLimit) || 0),
+    },
+  }
   s.receipts = {}
   return s
 }
@@ -34,7 +45,7 @@ function assertPhoto(photo, spaceId, actorId, existing = []) {
   const match = typeof photo === 'string' ? photo.match(PHOTO_PATH) : null
   requireThat(
     match && match[1] === spaceId && match[2] === actorId,
-    '请通过当前空间上传自己的照片',
+    '请先在自己的餐桌上传照片',
     'FORBIDDEN'
   )
 }
@@ -74,13 +85,19 @@ exports.createHandler = function createHandler(store, recognize, makeEnv, review
       const id = spaces.some((s) => s.id === event.spaceId) ? event.spaceId : spaces[0].id,
         space = await store.get(id)
       memberOf(space, actorId)
-      return { actorId, spaces: spaces.map(summary), space: publicSpace(space, actorId) }
+      return {
+        actorId,
+        spaces: spaces.map(summary),
+        space: publicSpace(space, actorId, env.now, reviewer?.limit || 0),
+      }
     }
     if (action === 'space.create') {
-      requireThat((await store.list(actorId)).length < 20, '最多加入 20 个共享空间')
+      requireThat((await store.list(actorId)).length < 20, '最多加入 20 张餐桌')
       const space = createSpace(env.id(), data.name, actorId, data.nickname || '微信用户')
       await store.create(space)
-      return { space: publicSpace(space, actorId) }
+      return {
+        space: publicSpace(space, actorId, env.now, reviewer?.limit || 0),
+      }
     }
     const spaceId = assertSpaceId(event.spaceId)
     if (action === 'space.inviteInfo') {
@@ -95,7 +112,9 @@ exports.createHandler = function createHandler(store, recognize, makeEnv, review
     if (action === 'space.get') {
       const space = await store.get(spaceId)
       memberOf(space, actorId)
-      return { space: publicSpace(space, actorId) }
+      return {
+        space: publicSpace(space, actorId, env.now, reviewer?.limit || 0),
+      }
     }
     if (action === 'execute') {
       const out = await store.update(spaceId, (s) => {
@@ -105,7 +124,7 @@ exports.createHandler = function createHandler(store, recognize, makeEnv, review
         const result = execute(s, actorId, command, data, env)
         requireThat(
           Buffer.byteLength(JSON.stringify(result.space), 'utf8') < 900000,
-          '空间数据较大，请先导出备份并整理历史记录'
+          '餐桌内容较多，请先整理历史记录'
         )
         return result
       })
@@ -116,7 +135,10 @@ exports.createHandler = function createHandler(store, recognize, makeEnv, review
           .catch(() => {})
       }
       return out.space.members.some((m) => m.id === actorId)
-        ? { space: publicSpace(out.space, actorId), result: out.result }
+        ? {
+            space: publicSpace(out.space, actorId, env.now, reviewer?.limit || 0),
+            result: out.result,
+          }
         : { left: true, result: out.result }
     }
     if (action === 'meal.review' || action === 'meal.review.get') {
@@ -161,7 +183,7 @@ exports.createHandler = function createHandler(store, recognize, makeEnv, review
           throw new DomainError('PROCESSING', '识别仍在处理中，请稍后重试')
         requireThat(
           Number(s.receipts[usage] || 0) < 20,
-          '今天的图片识别额度已用完（每人每天 20 次）',
+          '今天的识别次数用完了（每人每天 20 次），可以手动录入菜品',
           'QUOTA'
         )
         for (const k of Object.keys(s.receipts))

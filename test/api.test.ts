@@ -117,6 +117,10 @@ test('server handler ignores forged user IDs and enforces membership on reads an
   )
   assert.equal(response.space.name, '新家')
   assert.deepEqual(response.space.receipts, {})
+  assert.deepEqual(response.space.limits, {
+    recognize: { used: 0, limit: 20 },
+    review: { used: 0, limit: 0 },
+  })
 })
 
 test('invited members can join through the server handler and read the joined space', async () => {
@@ -220,7 +224,7 @@ test('AI jobs reuse successful request IDs and enforce the daily quota before ca
   await handle(event('first'), 'owner')
   assert.equal(calls, 1)
   for (let i = 1; i < 20; i++) await handle(event('job' + i), 'owner')
-  await assert.rejects(() => handle(event('over-quota'), 'owner'), /额度已用完/)
+  await assert.rejects(() => handle(event('over-quota'), 'owner'), /次数用完/)
   assert.equal(calls, 20)
   await assert.rejects(
     () =>
@@ -231,7 +235,7 @@ test('AI jobs reuse successful request IDs and enforce the daily quota before ca
         },
         'owner'
       ),
-    /当前空间/
+    /自己的餐桌/
   )
   await assert.rejects(
     () =>
@@ -242,7 +246,7 @@ test('AI jobs reuse successful request IDs and enforce the daily quota before ca
         },
         'owner'
       ),
-    /当前空间/
+    /自己的餐桌/
   )
 })
 

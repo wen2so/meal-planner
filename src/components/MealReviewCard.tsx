@@ -38,6 +38,10 @@ export function MealReviewCard({
     statusRef = useRef<MealReview['status']>('missing')
   statusRef.current = review.status
   currentKey.current = key
+  const reviewLeft =
+    s.limits?.review && s.limits.review.limit > 0
+      ? Math.max(0, s.limits.review.limit - s.limits.review.used)
+      : null
   useEffect(() => {
     mounted.current = true
     let alive = true,
@@ -155,17 +159,24 @@ export function MealReviewCard({
                 : 'AI 会根据本餐菜谱、汇总饮食偏好、库存和近期用餐给出建议。')}
         </Text>
       )}
-      {meal?.status !== 'completed' && ['missing', 'failed'].includes(review.status) && (
-        <Link onClick={request}>
-          {busy
-            ? '正在点评…'
-            : review.status === 'done'
-              ? '再次查看点评'
-              : review.status === 'failed'
-                ? '重新点评'
-                : '先看看搭配'}
-        </Link>
+      {review.status !== 'done' && reviewLeft !== null && (
+        <Text className="field-help">
+          {reviewLeft > 0 ? `今天还可点评 ${reviewLeft} 次` : '今天的点评次数用完了，明天再看'}
+        </Text>
       )}
+      {meal?.status !== 'completed' &&
+        ['missing', 'failed'].includes(review.status) &&
+        reviewLeft !== 0 && (
+          <Link onClick={request}>
+            {busy
+              ? '正在点评…'
+              : review.status === 'done'
+                ? '再次查看点评'
+                : review.status === 'failed'
+                  ? '重新点评'
+                  : '先看看搭配'}
+          </Link>
+        )}
     </View>
   )
 }

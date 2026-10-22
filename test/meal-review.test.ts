@@ -129,10 +129,7 @@ test('failed reviews preserve menu data and retries have a separate daily quota'
   await reviewer.waitForIdle()
   assert.equal((await reviewer.get('space', actor, input)).status, 'failed')
   assert.deepEqual((await store.get()).meals, before.meals)
-  await assert.rejects(
-    () => reviewer.start('space', actor, { ...input, retry: true }),
-    /额度已用完/
-  )
+  await assert.rejects(() => reviewer.start('space', actor, { ...input, retry: true }), /次数用完/)
 })
 test('model transport sends only context and rejects invented references and unsupported claims', async () => {
   const { store, actor, input, env, output } = setup()
