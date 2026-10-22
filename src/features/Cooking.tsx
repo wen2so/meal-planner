@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { View, Text, Button } from '@tarojs/components'
+import Taro from '@tarojs/taro'
 import { usePlanner, useSpace } from '../services/context'
 import { Primary, Link, Empty, Tag } from '../components/ui'
 import { Icon } from '../components/Icon'
@@ -17,6 +18,21 @@ export function CookingPage() {
       'cooking:' + m?.id + ':' + m?.revision,
       {}
     )
+  useEffect(() => {
+    if (!m) return
+    try {
+      void Promise.resolve(Taro.setKeepScreenOn({ keepScreenOn: true })).catch(() => {})
+    } catch {
+      /* 部分设备不支持 */
+    }
+    return () => {
+      try {
+        void Promise.resolve(Taro.setKeepScreenOn({ keepScreenOn: false })).catch(() => {})
+      } catch {
+        /* 部分设备不支持 */
+      }
+    }
+  }, [m?.id])
   if (!m)
     return (
       <Empty
@@ -40,14 +56,14 @@ export function CookingPage() {
       </Text>
       <View className="card pale">
         <View className="row between">
-          <Text className="muted">按顺序做，点一下勾掉已完成步骤。</Text>
+          <Text className="muted">按每道菜的步骤来，先做耗时的，点一下勾掉已完成步骤。</Text>
           {total > 0 && (
             <Tag>
               {complete}/{total} 步
             </Tag>
           )}
         </View>
-        <Text className="small-muted">时间只是参考，按自家火候来。</Text>
+        <Text className="small-muted">时间只是参考，按自家火候来；勾选进度只保存在本机。</Text>
       </View>
       {m.dishes.map((d) => (
         <View className="card cooking-dish" key={d.id}>
