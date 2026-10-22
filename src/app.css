@@ -1592,3 +1592,366 @@ button::after {
   min-width: 44px;
   min-height: 44px;
 }
+
+/* UX 统一：标签语义、触控目标与可读性 */
+.small-muted {
+  font-size: 12px;
+}
+.eyebrow,
+.tab-button {
+  font-size: 12px;
+}
+.field-help,
+.local-note {
+  font-size: 12px;
+}
+.member-card .muted,
+.home-meal .muted,
+.meal-dish .muted,
+.stock-copy .muted {
+  font-size: 12px;
+}
+.tag {
+  font-size: 12px;
+  padding: 5px 10px;
+  vertical-align: middle;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tag text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.icon-button {
+  min-height: 44px;
+}
+.close-button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.square-add {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+}
+.search-clear {
+  width: 40px;
+  height: 40px;
+}
+.check-square {
+  width: 40px;
+  height: 40px;
+  line-height: 40px;
+}
+.stepper-button {
+  width: 44px;
+  height: 44px;
+  line-height: 42px;
+}
+.choose-button {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+}
+.wish-button {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+}
+.filter-row {
+  flex-wrap: wrap;
+  overflow: visible;
+  margin: 12px 0 16px;
+}
+.filter-row.rail {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+.filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  background: #fff;
+  border: 1px solid #dfe6d5;
+}
+.filter.selected {
+  background: #345d43;
+  border-color: #345d43;
+  color: #fff;
+}
+.filter:disabled {
+  opacity: 0.45;
+}
+.segment-row {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin: 12px 0 16px;
+  background: #e9ede1;
+  border-radius: 13px;
+}
+.segment {
+  flex: 1;
+  min-height: 44px;
+  margin: 0;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #5b6e50;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.segment.selected {
+  background: #fff;
+  color: #345d43;
+  font-weight: 500;
+  box-shadow: 0 1px 4px #345d4314;
+}
+.segment:disabled {
+  opacity: 0.55;
+}
+.tag-input {
+  display: block;
+}
+.tag-editor {
+  border: 1px solid #dce4d3;
+  background: #fff;
+  border-radius: 12px;
+  padding: 9px 10px 7px;
+}
+.tag-input-values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+}
+.tag-input-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: #eaf0e3;
+  color: #3f5f35;
+  border-radius: 16px;
+  padding-left: 10px;
+  font-size: 13px;
+  min-height: 34px;
+  max-width: 100%;
+}
+.tag-input-chip > text {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tag-input-chip.needs-review {
+  border: 1px dashed #c88a4f;
+  background: #fbf1e5;
+  color: #8a5322;
+}
+.tag-input-chip .icon-button {
+  background: transparent;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0 6px;
+  color: #6b7f5d;
+}
+.tag-input-entry {
+  display: flex;
+  flex: 1 1 150px;
+  align-items: center;
+  gap: 4px;
+  min-width: 140px;
+  margin: 0;
+}
+.tag-input-entry .form-input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+}
+.tag-add {
+  min-width: 40px;
+  min-height: 40px;
+  background: #eaf0e3;
+}
+.tag-editor-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: #748568;
+}
+.tag-review-warning {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #8a5322;
+}
+.tag-suggest {
+  display: block;
+  margin-top: 10px;
+}
+.tag-suggest-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 11px;
+  color: #748568;
+}
+.tag-suggest-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tag-suggest-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  margin: 0;
+  padding: 6px 12px;
+  background: #fff;
+  border: 1px dashed #c6d3b4;
+  border-radius: 19px;
+  color: #4f6f43;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.tag-suggest-chip .ui-icon {
+  width: 13px;
+  height: 13px;
+}
+.switch-field .switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.switch-label {
+  margin-bottom: 0;
+  flex: 1;
+  min-width: 0;
+}
+.footer-error {
+  margin: 0 0 8px;
+  text-align: center;
+}
+.conflict-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #9a5a25;
+}
+.danger-link {
+  color: #a3392a;
+}
+.review-row {
+  margin: 12px 0;
+}
+.review-row .muted {
+  font-size: 12px;
+}
+.review-row + .review-row {
+  margin-top: 10px;
+}
+.home-weather-actions {
+  flex-shrink: 0;
+  gap: 2px 10px;
+}
+.home-weather-actions .link-button {
+  padding: 6px 0;
+  font-size: 12px;
+}
+.filter-row.secondary {
+  margin-top: -6px;
+}
+.section-heading .section-title {
+  margin-bottom: 2px;
+}
+.meal-toolbar {
+  margin: 4px 0 8px;
+  gap: 8px;
+}
+.meal-toolbar-filters {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+}
+.meal-toolbar .link-button {
+  flex-shrink: 0;
+  font-size: 12px;
+}
+.camera-badge {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+.camera-badge .tag {
+  background: #ffffffd9;
+}
+.detail-title {
+  margin-bottom: 6px;
+}
+.detail-toolbar {
+  gap: 8px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.detail-meta {
+  margin-bottom: 4px;
+}
+.danger-zone {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #e7e9df;
+}
+.ingredient-edit-row {
+  padding: 8px;
+  background: #f8faf3;
+  border: 1px solid #edf0e5;
+  border-radius: 12px;
+}
+.ingredient-unit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.ingredient-unit .picker-arrow {
+  width: 12px;
+  height: 12px;
+  margin-left: 2px;
+}
+.stock-row .inline-icon {
+  color: #748568;
+}
+.purchase-row {
+  cursor: pointer;
+}
+.busy-line {
+  height: 2px;
+  margin: 0 22px 8px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #345d43 0%, #9caf8a 50%, #345d43 100%);
+  background-size: 200% 100%;
+  animation: busy-slide 1.2s linear infinite;
+}
+@keyframes busy-slide {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}

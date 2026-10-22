@@ -3,10 +3,9 @@ import { View, Text, Button, Input, Textarea, Switch, Picker } from '@tarojs/com
 import Taro from '@tarojs/taro'
 import { Icon } from './Icon'
 import type { IconName } from './Icon'
-import { TagInput } from './TagInput'
-import { inputTags, splitFoodTags } from '../domain/foods'
+import { TagInput, TAG_UI_LIMIT, TAG_UI_LENGTH } from './TagInput'
+import { inputTags } from '../domain/foods'
 import { useScopedState } from '../services/useScopedState'
-import { INPUT_LIMITS as L } from '../domain/validation'
 
 let lastToast = { title: '', at: 0 }
 export const notify = (title: string) => {
@@ -41,9 +40,13 @@ export function Primary({
     </Button>
   )
 }
-export function Link({ children, onClick }: PropsWithChildren<{ onClick: () => void }>) {
+export function Link({
+  children,
+  onClick,
+  className = '',
+}: PropsWithChildren<{ onClick: () => void; className?: string }>) {
   return (
-    <Button className="link-button" onClick={() => safeAction(onClick)}>
+    <Button className={'link-button ' + className} onClick={() => safeAction(onClick)}>
       {children}
     </Button>
   )
@@ -103,6 +106,8 @@ export interface Field {
   options?: string[]
   help?: string
   maxLength?: number
+  counter?: (value: string) => string
+  minToday?: boolean
   validate?: (value: string, values: Record<string, string>) => string | undefined
 }
 function todayString() {
@@ -171,6 +176,7 @@ export function FormSheet({
     dirty ||
     Object.values(tagDrafts).some(Boolean) ||
     fields.some((f) => (values[f.key] || '') !== (initialRef.current[f.key] || ''))
+  const errorCount = Object.values(errors).filter(Boolean).length
   async function attemptClose() {
     if (savingRef.current) return
     if (changed && !(await confirm('放弃编辑', '已填写的内容不会保存。'))) return
@@ -197,8 +203,8 @@ export function FormSheet({
           [values[f.key], tagDrafts[f.key]].filter(Boolean).join('、'),
           f.allergen ? 'allergen' : f.avoid ? 'avoid' : 'plain'
         )
-        if (tags.length > L.tags || tags.some((tag) => tag.length > L.tagLength))
-          next[f.key] = `最多 ${L.tags} 项，每项不超过 ${L.tagLength} 字`
+        if (tags.length > TAG_UI_LIMIT || tags.some((tag) => tag.length > TAG_UI_LENGTH))
+          next[f.key] = `最多 ${TAG_UI_LIMIT} 项，每项不超过 ${TAG_UI_LENGTH} 字`
         submitted[f.key] = [...new Set(tags)].join('、')
       })
     fields.forEach((f) => {
@@ -262,11 +268,16 @@ export function FormSheet({
                   ? [values[f.key], ...f.options].filter(Boolean)
                   : f.options || []
               return (
-                <View className="field" key={f.key}>
-                  <Text className="field-label">
-                    {f.label}
-                    {f.required ? ' *' : ''}
-                  </Text>
+                <View
+                  className={'field' + (f.type === 'boolean' ? ' switch-field' : '')}
+                  key={f.key}
+                >
+                  {f.type !== 'boolean' && (
+                    <Text className="field-label">
+                      {f.label}
+                      {f.required ? ' *' : ''}
+                    </Text>
+                  )}
                   {f.type === 'tags' ? (
                     <TagInput
                       values={inputTags(
@@ -280,13 +291,20 @@ export function FormSheet({
                       allergen={f.allergen}
                       avoid={f.avoid}
                       focus={focusKey === f.key}
+                      placeholder={f.placeholder}
                     />
                   ) : f.type === 'boolean' ? (
-                    <Switch
-                      checked={values[f.key] === 'yes'}
-                      color="#345d43"
-                      onChange={(e) => update(f.key, e.detail.value ? 'yes' : 'no')}
-                    />
+                    <View className="switch-row">
+                      <Text className="field-label switch-label">
+                        {f.label}
+                        {f.required ? ' *' : ''}
+                      </Text>
+                      <Switch
+                        checked={values[f.key] === 'yes'}
+                        color="#345d43"
+                        onChange={(e) => update(f.key, e.detail.value ? 'yes' : 'no')}
+                      />
+                    </View>
                   ) : f.type === 'select' ? (
                     <Picker
                       mode="selector"
@@ -304,6 +322,7 @@ export function FormSheet({
                       <Picker
                         mode="date"
                         value={values[f.key] || todayString()}
+                        start={f.minToday ? todayString() : undefined}
                         onChange={(e) => update(f.key, String(e.detail.value))}
                       >
                         <View className="form-input picker-input">
@@ -348,11 +367,13 @@ export function FormSheet({
                     />
                   )}
                   {f.help && <Text className="field-help">{f.help}</Text>}
-                  {f.maxLength && (
+                  {f.counter ? (
+                    <Text className="field-help">{f.counter(values[f.key] || '')}</Text>
+                  ) : f.maxLength ? (
                     <Text className="field-help">
                       {(values[f.key] || '').trim().length}/{f.maxLength}
                     </Text>
-                  )}
+                  ) : null}
                   {staleDraft && f.value !== values[f.key] && (
                     <Text className="field-help">最新内容：{f.value || '未填写'}</Text>
                   )}
@@ -365,6 +386,9 @@ export function FormSheet({
           {render?.(values, setValues)}
         </View>
         <View className="sheet-footer">
+          {errorCount > 0 && (
+            <Text className="field-error footer-error">还有 {errorCount} 项需要检查</Text>
+          )}
           <Primary onClick={save} disabled={saving}>
             {saving ? '保存中…' : submit}
           </Primary>
