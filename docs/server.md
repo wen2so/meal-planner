@@ -23,6 +23,10 @@
 
 AppID 不是密钥，可以写入本地配置；`WECHAT_APP_SECRET`、`SESSION_SECRET` 和 `AI_API_KEY` 不要提交到 Git，也不要发在聊天里。
 
+## 当前部署记录
+
+2026-10-23 已部署新版助手 API，正式域名的版本检查、图片上传、OSS 回读及 `qwen3.8-flash` 真实图片整理均通过。部署标识、回滚备份和验证边界见 [验证记录](validation.md#2026-10-23新版-api-部署与真实图片验收)。本机服务器连接信息保存在被 Git 忽略的 `config/deployment.local.json`，不在仓库或聊天中记录密钥。
+
 ## 部署步骤
 
 1. 在微信公众平台注册小程序并拿到 AppID；在「开发管理 → 开发设置」生成 AppSecret。

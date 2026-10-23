@@ -47,7 +47,7 @@
 
 - `POST /api/login` 用 `Taro.login()` 的 `code` 向微信换取 `openid`，服务端签发 HMAC 会话令牌；客户端之后用 `Authorization: Bearer` 访问。
 - `bootstrap` 按内部用户 ID 列出空间；首次登录创建确定性的「我的家」空空间，并发首次登录不会互相覆盖。
-- `space.create` / `space.get` / `execute` / `recognize` / `assistant.start` / `assistant.get` 全部校验成员身份；同一空间的写操作通过进程内 Promise 队列串行化，并与跨进程维护闸门协调。
+- `space.create` / `space.get` / `execute` / `assistant.start` / `assistant.get` 全部校验成员身份；同一空间的写操作通过进程内 Promise 队列串行化，并与跨进程维护闸门协调。
 - `execute` 在服务端执行 `src/domain` 的规则，因此权限、版本冲突、库存原子扣减和防重规则集中在一处。
 - 图片经 `POST /api/upload` 上传到 `spaces/<空间ID>/<内部用户ID>/`，服务端校验归属后保存文件 ID，并返回 OSS 签名 URL 或本地图片 URL。
 - 识别请求按用户、空间、请求标识缓存，并限制默认每人每天 20 次助手任务；模型不可用时可手动录入。
