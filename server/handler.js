@@ -154,6 +154,18 @@ exports.createHandler = function createHandler(store, recognize, makeEnv, review
         if (meal?.candidates?.length && Number(event.protocolVersion || 1) < 2)
           throw new DomainError('CLIENT_UPDATE_REQUIRED', '这餐包含新菜谱，请更新小程序后继续操作')
         if (proposal) {
+          requireThat(
+            (data.mealId || '') === (proposal.input.mealId || ''),
+            '目标餐次已变化，请重新搭配',
+            'CONFLICT'
+          )
+          data.avoids = [
+            ...new Set([
+              ...(proposal.input.avoids || []),
+              ...require('./lib/assistant.js').intentAvoids(proposal.input.text || ''),
+            ]),
+          ]
+          data.inventoryOnly = !!proposal.input.inventoryOnly
           const { assistantContext } = require('./lib/assistant.js')
           const { stableJson } = require('./lib/commands.js')
           const crypto = require('node:crypto')
@@ -167,8 +179,8 @@ exports.createHandler = function createHandler(store, recognize, makeEnv, review
             'CONFLICT'
           )
           data.recipes = (proposal.output.dishes || [])
-            .filter((d) => d.recipe)
-            .map((d) => ({ ...d.recipe, id: d.id }))
+            .filter((d) => d.recipe && data.dishIds?.includes(d.id))
+            .map((d) => ({ ...d.recipe, ...(data.recipeEdits?.[d.id] || {}), photo: '', id: d.id }))
           if (!data.mealId)
             Object.assign(data, {
               diners: proposal.input.diners || s.members.map((m) => m.id),

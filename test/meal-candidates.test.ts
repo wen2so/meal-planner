@@ -3,8 +3,61 @@ import assert from 'node:assert/strict'
 import { execute, mealDishes } from '../src/domain/index.ts'
 import { mealReviewContext } from '../src/domain/meal-review.ts'
 import { sampleSpace } from './fixture.ts'
+import { intentAvoids } from '../src/domain/assistant.ts'
 let n = 0
 const env = () => ({ now: Date.now(), id: () => 'candidate-' + ++n, random: () => 0 })
+test('temporary dietary requirements apply to selection and confirmation without changing profiles', () => {
+  let { s, actor } = setup()
+  s.dishes[0].ingredients = [{ name: '香菜', qty: 10, unit: 'g' }]
+  s.meals[0].avoids = intentAvoids('今晚不吃香菜，来两道菜')
+  assert.deepEqual(s.meals[0].avoids, ['香菜'])
+  assert.deepEqual(intentAvoids('不要香菜，不加葱，来道汤'), ['香菜', '葱'])
+  assert.throws(
+    () =>
+      execute(
+        s,
+        actor,
+        'meal.choose',
+        { mealId: s.meals[0].id, dishId: s.dishes[0].id, selected: true },
+        env()
+      ),
+    /禁忌/
+  )
+  assert.throws(
+    () =>
+      execute(
+        s,
+        actor,
+        'meal.confirm',
+        { mealId: s.meals[0].id, revision: s.meals[0].revision },
+        env()
+      ),
+    /禁忌/
+  )
+  assert.equal(s.members[0].avoids, undefined)
+  const meal = s.meals[0]
+  s = execute(
+    s,
+    actor,
+    'meal.update',
+    {
+      mealId: meal.id,
+      revision: meal.revision,
+      name: meal.name,
+      date: meal.date,
+      diners: meal.diners,
+      servings: meal.servings,
+      avoids: [],
+    },
+    env()
+  ).space
+  assert.deepEqual(s.meals[0].avoids, [])
+  assert.equal(
+    execute(s, actor, 'meal.confirm', { mealId: meal.id, revision: s.meals[0].revision }, env())
+      .space.meals[0].status,
+    'cooking'
+  )
+})
 function setup() {
   let s = sampleSpace()
   s.members.forEach((member) => {

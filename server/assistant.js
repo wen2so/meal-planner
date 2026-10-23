@@ -142,7 +142,10 @@ function createAssistant(store, directory, model, { now = Date.now, dailyLimit =
         const records = (await all())
           .filter(
             (r) =>
-              r.actor === actor && r.spaceId === spaceId && r.id !== id && r.status !== 'running'
+              r.actor === actor &&
+              r.spaceId === spaceId &&
+              r.id !== id &&
+              (r.status !== 'running' || now() - r.createdAt > 90000)
           )
           .sort((a, b) => b.createdAt - a.createdAt)
         for (let i = 0; i < records.length; i++)
@@ -191,7 +194,7 @@ function createAssistant(store, directory, model, { now = Date.now, dailyLimit =
   }
   async function referencedPhotos() {
     return (await all())
-      .filter((r) => now() - r.createdAt < 7 * 86400000 || r.status === 'running')
+      .filter((r) => now() - r.createdAt < 7 * 86400000)
       .map((r) => r.input.photo)
       .filter(Boolean)
   }

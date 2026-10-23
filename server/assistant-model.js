@@ -1,6 +1,6 @@
 const { requireThat, recipe } = require('./lib/index.js')
 const { INPUT_UNITS } = require('./lib/validation.js')
-const VERSION = 'assistant-1'
+const VERSION = 'assistant-2'
 const clean = (value, max = 500) => (typeof value === 'string' ? value.trim().slice(0, max) : '')
 
 /** 输出只包含可编辑建议，不接受身份、工具调用、图片地址或核对标记。 */
@@ -9,13 +9,24 @@ function parseAssistant(raw, context) {
   requireThat(v && typeof v === 'object' && !Array.isArray(v), '助手结果格式不正确', 'AI_FORMAT')
   const draft = (raw) => {
     requireThat(raw && typeof raw === 'object', '菜谱初稿为空', 'AI_FORMAT')
+    requireThat(
+      (!Array.isArray(raw.ingredients) || raw.ingredients.length <= 40) &&
+        (!Array.isArray(raw.steps) ||
+          (raw.steps.length <= 100 &&
+            raw.steps.every((s) => typeof s === 'string' && s.trim().length <= 500))),
+      '配方内容过长，请分次整理或手动录入',
+      'AI_FORMAT'
+    )
     const ingredients = (Array.isArray(raw.ingredients) ? raw.ingredients : [])
-      .slice(0, 40)
-      .map((i) => ({
-        name: clean(i.name, 24),
-        qty: Number.isFinite(i.qty) && i.qty > 0 && i.qty <= 100000 ? i.qty : 0,
-        unit: INPUT_UNITS.includes(i.unit) ? i.unit : 'g',
-      }))
+      .map((i) => {
+        const knownUnit = INPUT_UNITS.includes(i.unit)
+        if (!knownUnit) out.checks.push(clean(i.name, 24) + '的数量和单位待填写')
+        return {
+          name: clean(i.name, 24),
+          qty: knownUnit && Number.isFinite(i.qty) && i.qty > 0 && i.qty <= 100000 ? i.qty : 0,
+          unit: knownUnit ? i.unit : 'g',
+        }
+      })
       .filter((i) => i.name)
     return {
       name: clean(raw.name, 24),
@@ -24,10 +35,7 @@ function parseAssistant(raw, context) {
         Number.isFinite(raw.minutes) && raw.minutes >= 1 && raw.minutes <= 300 ? raw.minutes : 20,
       servings: context.servings,
       ingredients,
-      steps: (Array.isArray(raw.steps) ? raw.steps : [])
-        .slice(0, 100)
-        .map((s) => clean(s, 500))
-        .filter(Boolean),
+      steps: (Array.isArray(raw.steps) ? raw.steps : []).map((s) => clean(s, 500)).filter(Boolean),
       tags: (Array.isArray(raw.tags) ? raw.tags : [])
         .slice(0, 20)
         .map((s) => clean(s, 24))
@@ -68,13 +76,19 @@ function parseAssistant(raw, context) {
       'AI_FORMAT'
     )
     out.items = v.items
-      .map((i) => ({
-        name: clean(i.name, 24),
-        unit: INPUT_UNITS.includes(i.unit) ? i.unit : 'g',
-        ...(Number.isFinite(i.qty) && i.qty > 0 && i.qty <= 100000 ? { qty: i.qty } : {}),
-        place: ['冷藏', '冷冻', '常温'].includes(i.place) ? i.place : undefined,
-        expiresOn: /^\d{4}-\d{2}-\d{2}$/.test(i.expiresOn || '') ? i.expiresOn : '',
-      }))
+      .map((i) => {
+        const knownUnit = INPUT_UNITS.includes(i.unit)
+        if (!knownUnit) out.checks.push(clean(i.name, 24) + '的数量和单位待填写')
+        return {
+          name: clean(i.name, 24),
+          unit: knownUnit ? i.unit : 'g',
+          ...(knownUnit && Number.isFinite(i.qty) && i.qty > 0 && i.qty <= 100000
+            ? { qty: i.qty }
+            : {}),
+          place: ['冷藏', '冷冻', '常温'].includes(i.place) ? i.place : undefined,
+          expiresOn: /^\d{4}-\d{2}-\d{2}$/.test(i.expiresOn || '') ? i.expiresOn : '',
+        }
+      })
       .filter((i) => i.name)
   } else {
     requireThat(Array.isArray(v.guide), '做饭建议格式不正确', 'AI_FORMAT')
@@ -91,6 +105,7 @@ function parseAssistant(raw, context) {
       return { dishId: d.id, stepIndex: g.stepIndex, text: clean(g.text, 200) }
     })
   }
+  out.checks = [...new Set(out.checks.filter(Boolean))].slice(0, 6)
   return out
 }
 function makeAssistantModel(storage, env = process.env, fetcher = fetch) {

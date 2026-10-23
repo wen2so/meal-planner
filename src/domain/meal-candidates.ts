@@ -12,6 +12,7 @@ import {
   canManageMeal,
   copy,
 } from './index.ts'
+import { shortages } from './recommend.ts'
 import type { Space, Meal, Dish, Env } from './index.ts'
 
 /** 优先读取确认时的快照；点菜中的临时配方只属于当前餐次。 */
@@ -30,6 +31,19 @@ export function mealDishes(space: Space, meal: Meal): Dish[] {
         .filter((d): d is Dish => !!d)
     : meal.dishes
 }
+export function mealPeople(space: Space, meal: Pick<Meal, 'diners' | 'avoids'>) {
+  const people = space.members.filter((m) => meal.diners.includes(m.id))
+  if (meal.avoids?.length)
+    people.push({
+      id: 'meal-only',
+      name: '本餐',
+      role: 'member',
+      preferences: [],
+      allergies: [],
+      avoids: meal.avoids,
+    })
+  return people
+}
 function editable(space: Space, actor: string, data: Record<string, unknown>) {
   const meal = mealOf(space, data.mealId)
   requireThat(meal.status === 'collecting', '菜单已确认，请先回到选菜状态', 'CONFLICT')
@@ -39,7 +53,7 @@ function editable(space: Space, actor: string, data: Record<string, unknown>) {
 }
 function setSelection(space: Space, meal: Meal, actor: string, ids: string[]) {
   requireThat(ids.length <= 20, '一餐最多选择 20 道菜')
-  const people = space.members.filter((member) => meal.diners.includes(member.id))
+  const people = mealPeople(space, meal)
   for (const id of ids) {
     const dish = mealDish(space, meal, id)
     requireThat(dish, '菜品不存在或已归档')
@@ -121,6 +135,7 @@ export function applyMealCandidate(
     Array.isArray(data.recipes || []) && ((data.recipes as unknown[]) || []).length <= 20,
     '请核对本餐新菜'
   )
+  meal.avoids = [...new Set([...(meal.avoids || []), ...strings(data.avoids || [])])]
   const mapping = new Map<string, string>()
   const reviewed = strings(data.reviewedRecipeIds || [])
   for (const raw of (data.recipes || []) as Record<string, unknown>[]) {
@@ -135,5 +150,11 @@ export function applyMealCandidate(
   }
   const ids = strings(data.dishIds).map((id) => mapping.get(id) || id)
   setSelection(space, meal, actor, [...new Set(ids)])
+  meal.assistantDishIds = [...new Set(ids)]
+  if (data.inventoryOnly)
+    requireThat(
+      !shortages(space, mealDishes(space, meal), meal.servings, env.now).length,
+      '现有库存不足以完成这份搭配，请核对食材或调整条件'
+    )
   return meal.id
 }

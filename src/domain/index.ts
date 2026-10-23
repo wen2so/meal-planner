@@ -4,8 +4,8 @@ import { constraintReason, foodName, memberConstraints, reviewedFoodNames } from
 import type { FoodConstraint } from './foods.ts'
 import { stableJson } from './commands.ts'
 import { INPUT_LIMITS as L, INPUT_UNITS, rangeInputError, stepInputError } from './validation.ts'
-import { applyMealCandidate, mealDish } from './meal-candidates.ts'
-export { mealDish, mealDishes } from './meal-candidates.ts'
+import { applyMealCandidate, mealDish, mealPeople } from './meal-candidates.ts'
+export { mealDish, mealDishes, mealPeople } from './meal-candidates.ts'
 export type Role = 'owner' | 'admin' | 'member'
 export interface Member {
   id: string
@@ -70,6 +70,8 @@ export interface Meal {
   selections: Record<string, string[]>
   dishes: Dish[]
   candidates?: Dish[]
+  assistantDishIds?: string[]
+  avoids?: string[]
   completedAt?: number
   feedback?: string
   feedbackExplicit?: boolean
@@ -390,7 +392,9 @@ export function execute(
         ? mealOf(s, data.mealId).diners
         : strings(data.diners || s.members.map((m) => m.id))
       requireThat(diners.length > 0, '请选择就餐成员')
-      const people = diners.map((id) => memberOf(s, id))
+      const people = data.mealId
+        ? mealPeople(s, mealOf(s, data.mealId))
+        : diners.map((id) => memberOf(s, id))
       ids.forEach((id) => {
         const d = s.dishes.find((d) => d.id === id && !d.archived)
         requireThat(d, '候选菜品已变化，请刷新后再转')
@@ -469,16 +473,7 @@ export function execute(
       const ids = m.selections[actorId] || []
       if (data.selected === true) {
         requireThat(!d.archived, '菜品已归档')
-        requireThat(
-          !conflict(
-            d,
-            s.members.filter((x) => m.diners.includes(x.id))
-          ),
-          conflict(
-            d,
-            s.members.filter((x) => m.diners.includes(x.id))
-          )
-        )
+        requireThat(!conflict(d, mealPeople(s, m)), conflict(d, mealPeople(s, m)))
         requireThat(selectedIds(m).length < 20 || selectedIds(m).includes(d.id), '一餐最多 20 道菜')
         m.selections[actorId] = [...new Set([...ids, d.id])]
       } else m.selections[actorId] = ids.filter((id) => id !== d.id)
@@ -497,6 +492,7 @@ export function execute(
       m.servings = servingsValue(data.servings)
       m.name = text(data.name, '餐次名称', 24)
       m.date = validDate(data.date)
+      if (data.avoids !== undefined) m.avoids = strings(data.avoids)
       m.selections = Object.fromEntries(
         Object.entries(m.selections).filter(([id]) => diners.includes(id))
       )
@@ -513,10 +509,7 @@ export function execute(
       ids.forEach((id) => {
         const d = mealDish(s, m, id)
         requireThat(d, '菜品不存在或已归档')
-        const why = conflict(
-          d,
-          s.members.filter((x) => m.diners.includes(x.id))
-        )
+        const why = conflict(d, mealPeople(s, m))
         requireThat(!why, why || '与当餐禁忌冲突')
       })
       const merged = [...new Set([...(m.selections[actorId] || []), ...ids])]
@@ -538,16 +531,7 @@ export function execute(
       m.dishes = ids.map((id) => {
         const d = mealDish(s, m, id)
         requireThat(d, '有菜品已被归档，请调整选择')
-        requireThat(
-          !conflict(
-            d,
-            s.members.filter((x) => m.diners.includes(x.id))
-          ),
-          conflict(
-            d,
-            s.members.filter((x) => m.diners.includes(x.id))
-          )
-        )
+        requireThat(!conflict(d, mealPeople(s, m)), conflict(d, mealPeople(s, m)))
         return copy(d)
       })
       m.status = 'cooking'

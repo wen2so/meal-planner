@@ -11,6 +11,85 @@ const { FileStore } = require('../server/store.js')
 const { createAssistant } = require('../server/assistant.js')
 const { parseAssistant } = require('../server/assistant-model.js')
 const { createHandler } = require('../server/handler.js')
+test('applying an assistant plan is atomic, keeps recipe edits and blocks old clients from changing candidates', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'meal-apply-'))
+  try {
+    const store = new FileStore(path.join(dir, 'spaces')),
+      s = sampleSpace(),
+      actor = s.members[0].id
+    s.members.forEach((m) => {
+      m.preferences = []
+      m.allergies = []
+    })
+    await store.create(s)
+    const model = async () => ({
+      summary: '新搭配',
+      checks: [],
+      dishes: [{ recipe: { ...s.dishes[0], name: '新菜' } }],
+    })
+    const assistant = createAssistant(store, path.join(dir, 'jobs'), model)
+    const task = await assistant.start(s.id, actor, {
+      kind: 'meal.plan',
+      diners: [actor],
+      servings: 2,
+    })
+    await assistant.waitForIdle()
+    let n = 0
+    const handle = createHandler(
+      store,
+      async () => null,
+      () => ({ now: Date.now(), id: () => 'apply-' + ++n, random: () => 0 }),
+      undefined,
+      assistant
+    )
+    const data = {
+      name: '晚餐',
+      taskId: task.id,
+      dishIds: ['ai-0'],
+      requestId: 'one',
+      recipeEdits: { 'ai-0': { name: '我家的新菜' } },
+    }
+    const first = await handle(
+      {
+        action: 'execute',
+        spaceId: s.id,
+        protocolVersion: 2,
+        command: 'meal.applyPlan',
+        data: structuredClone(data),
+      },
+      actor
+    )
+    assert.equal(first.space.dishes.length, s.dishes.length)
+    assert.equal(first.space.meals[0].candidates[0].name, '我家的新菜')
+    assert.equal(first.space.meals[0].candidates[0].verified, false)
+    const again = await handle(
+      {
+        action: 'execute',
+        spaceId: s.id,
+        protocolVersion: 2,
+        command: 'meal.applyPlan',
+        data: structuredClone(data),
+      },
+      actor
+    )
+    assert.equal(again.result, first.result)
+    assert.equal(again.space.meals.length, 1)
+    await assert.rejects(
+      handle(
+        {
+          action: 'execute',
+          spaceId: s.id,
+          command: 'meal.confirm',
+          data: { mealId: first.result, revision: 1 },
+        },
+        actor
+      ),
+      /更新小程序/
+    )
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
 test('assistant jobs cache, isolate users, enforce quotas, recover interrupted work and reject stale proposals', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'meal-assistant-'))
   try {
@@ -102,6 +181,9 @@ test('stock parsing preserves unknown quantities and ignores model-supplied auth
   )
   assert.equal(out.items[0].qty, undefined)
   assert.equal(out.actorId, undefined)
+  const unknownUnit = parseAssistant({ items: [{ name: '番茄', qty: 1, unit: '斤' }] }, context)
+  assert.equal(unknownUnit.items[0].qty, undefined)
+  assert.match(unknownUnit.checks[0], /数量和单位/)
   const recipeContext = assistantContext(s, actor, { kind: 'recipe.draft' }, Date.now())
   const draft = parseAssistant(
     {
@@ -116,4 +198,13 @@ test('stock parsing preserves unknown quantities and ignores model-supplied auth
   )
   assert.equal(draft.recipe.verified, false)
   assert.equal(draft.recipe.photo, '')
+  const unknownRecipe = parseAssistant(
+    { recipe: { name: '新菜', ingredients: [{ name: '番茄', qty: 1, unit: '斤' }] } },
+    recipeContext
+  )
+  assert.equal(unknownRecipe.recipe.ingredients[0].qty, 0)
+  assert.throws(
+    () => parseAssistant({ recipe: { name: '新菜', steps: ['长'.repeat(501)] } }, recipeContext),
+    /配方内容过长/
+  )
 })

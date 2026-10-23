@@ -2,7 +2,7 @@ import { memberOf, mealOf, selectedIds, strings, servingsValue, conflict, day } 
 import type { Space, Dish } from './index.ts'
 import { requirements, shortages } from './recommend.ts'
 import { memberConstraints } from './foods.ts'
-import { mealDish } from './meal-candidates.ts'
+import { mealDish, mealPeople } from './meal-candidates.ts'
 
 export interface ReviewInput {
   mealId?: string
@@ -54,7 +54,10 @@ export function mealReviewContext(space: Space, actorId: string, input: ReviewIn
   }
   if (!dishes.length || dishes.length > 20) throw new Error('请选择 1–20 道菜后点评')
   dishes = [...dishes].sort((a, b) => a.id.localeCompare(b.id))
-  const constraints = people.flatMap(memberConstraints)
+  const constraints = [
+    ...people.flatMap(memberConstraints),
+    ...memberConstraints({ allergies: [], preferences: [], avoids: meal?.avoids || [] }),
+  ]
   return {
     version: 1,
     mealId: meal?.id,
@@ -84,7 +87,7 @@ export function mealReviewContext(space: Space, actorId: string, input: ReviewIn
     })),
     hardChecks: dishes
       .map((d) => {
-        const reason = conflict(d, people)
+        const reason = conflict(d, meal ? mealPeople(space, meal) : people)
         return { dishId: d.id, reason: reason.includes('待核对') ? '配方或饮食约束待核对' : reason }
       })
       .filter((item) => item.reason),

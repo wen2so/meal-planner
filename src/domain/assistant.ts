@@ -1,6 +1,6 @@
 import { day, memberOf, mealOf, mealDishes, servingsValue, strings, requireThat } from './index.ts'
 import type { Dish, Space } from './index.ts'
-import { memberConstraints } from './foods.ts'
+import { memberConstraints, inputTags } from './foods.ts'
 import { recommend, requirements } from './recommend.ts'
 
 export type AssistantKind = 'meal.plan' | 'recipe.draft' | 'stock.parse' | 'cooking.guide'
@@ -16,6 +16,8 @@ export interface AssistantInput {
   servings?: number
   maxMinutes?: number
   inventoryOnly?: boolean
+  avoids?: string[]
+  weather?: { city: string; temperature: number; code: number; fetchedAt: number }
   previousTaskId?: string
   swapId?: string
   variant?: number
@@ -63,6 +65,13 @@ export function assistantContext(space: Space, actor: string, input: AssistantIn
     requireThat(meal?.status === 'cooking', '先确认菜单，再安排做饭顺序')
   const diners = meal?.diners || strings(input.diners || space.members.map((m) => m.id))
   const people = diners.map((id) => memberOf(space, id))
+  const temporaryAvoids = [
+    ...new Set([
+      ...(meal?.avoids || []),
+      ...strings(input.avoids || []),
+      ...intentAvoids(input.text || ''),
+    ]),
+  ]
   requireThat(people.length > 0, '请先选择就餐成员')
   const servings = servingsValue(meal?.servings ?? input.servings ?? people.length)
   const ranked = recommend(space, {
@@ -98,9 +107,10 @@ export function assistantContext(space: Space, actor: string, input: AssistantIn
     servings,
     dinersCount: people.length,
     preferences: [...new Set(people.flatMap((m) => m.preferences))],
-    constraints: people
-      .flatMap(memberConstraints)
-      .map((c) => ({ kind: c.kind, label: c.label, status: c.status })),
+    constraints: [
+      ...people.flatMap(memberConstraints),
+      ...memberConstraints({ allergies: [], preferences: [], avoids: temporaryAvoids }),
+    ].map((c) => ({ kind: c.kind, label: c.label, status: c.status })),
     candidates: input.kind === 'meal.plan' ? candidates.map(describe) : [],
     currentDishes: meal ? mealDishes(space, meal).map(describe) : [],
     recipe: input.dishId
@@ -130,5 +140,31 @@ export function assistantContext(space: Space, actor: string, input: AssistantIn
     text: input.text || '',
     maxMinutes: input.maxMinutes || 60,
     inventoryOnly: !!input.inventoryOnly,
+    temporaryAvoids,
+    weather:
+      input.weather &&
+      Number.isFinite(input.weather.temperature) &&
+      Math.abs(input.weather.temperature) < 90 &&
+      now - input.weather.fetchedAt < 3 * 3600000
+        ? {
+            city: String(input.weather.city).slice(0, 30),
+            temperature: input.weather.temperature,
+            code: input.weather.code,
+          }
+        : undefined,
   }
+}
+
+/** 明确的食材排除只作用于本餐，不修改家人的长期偏好。 */
+export function intentAvoids(text: string): string[] {
+  const matches = [
+    ...text.matchAll(/(?:不吃|不要放|不要|不放|别放|不加|别加|去掉)([^，。；;！!？?\n]{1,30})/g),
+  ].map((m) => m[1].trim())
+  return inputTags(
+    matches
+      .filter((v) => !/^(太|那么|过于|很)?(油|咸|甜|复杂|麻烦|重复)/.test(v))
+      .map((v) => (v === '辣' ? '辣椒' : v))
+      .join('、'),
+    'avoid'
+  )
 }
