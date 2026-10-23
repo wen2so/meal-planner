@@ -7,6 +7,7 @@ import { TagInput, TAG_UI_LIMIT, TAG_UI_LENGTH } from './TagInput'
 import { inputTags } from '../domain/foods'
 import { useScopedState } from '../services/useScopedState'
 
+let overlayCount = 0
 let lastToast = { title: '', at: 0 }
 export const notify = (title: string) => {
   const now = Date.now()
@@ -128,6 +129,9 @@ export function FormSheet({
   draftScope = '',
   baseRevision,
   headerPosition = 0,
+  fullPage = false,
+  foldAfter,
+  onDiscard,
 }: {
   title: string
   fields: Field[]
@@ -144,9 +148,21 @@ export function FormSheet({
   draftScope?: string
   baseRevision?: number
   headerPosition?: number
+  fullPage?: boolean
+  foldAfter?: number
+  onDiscard?: () => void
   onClose: () => void
   onSubmit: (values: Record<string, string>) => void | Promise<void>
 }) {
+  useEffect(() => {
+    if (fullPage) return
+    overlayCount++
+    Taro.eventCenter.trigger('planner:overlay', true)
+    return () => {
+      overlayCount--
+      Taro.eventCenter.trigger('planner:overlay', overlayCount > 0)
+    }
+  }, [fullPage])
   const initialRef = useRef<Record<string, string>>(
     Object.fromEntries(fields.map((f) => [f.key, f.value || '']))
   )
@@ -170,6 +186,7 @@ export function FormSheet({
     firstReview.current = false
   }, [reviewToken, reviewInvalid])
   const [focusKey, setFocusKey] = useState('')
+  const [expanded, setExpanded] = useState(false)
   const [saving, setSaving] = useState(false),
     savingRef = useRef(false)
   const changed =
@@ -179,9 +196,6 @@ export function FormSheet({
   const errorCount = Object.values(errors).filter(Boolean).length
   async function attemptClose() {
     if (savingRef.current) return
-    if (changed && !(await confirm('放弃编辑', '已填写的内容不会保存。'))) return
-    clearValues()
-    clearTags()
     onClose()
   }
   async function save() {
@@ -248,8 +262,11 @@ export function FormSheet({
     if (errors[key]) setErrors((current) => ({ ...current, [key]: '' }))
   }
   return (
-    <View className="sheet-mask" onClick={() => void attemptClose()}>
-      <View className="sheet" onClick={(e) => e.stopPropagation()}>
+    <View
+      className={fullPage ? 'form-page' : 'sheet-mask'}
+      onClick={fullPage ? undefined : () => void attemptClose()}
+    >
+      <View className={fullPage ? 'form-page-inner' : 'sheet'} onClick={(e) => e.stopPropagation()}>
         <View className="sheet-body">
           <View className="sheet-handle" />
           <View className="row between">
@@ -263,6 +280,8 @@ export function FormSheet({
           {headerPosition === 0 && header}
           <View className="sheet-fields">
             {fields.map((f, index) => {
+              if (foldAfter !== undefined && index >= foldAfter && !expanded && !errorCount)
+                return null
               const options =
                 f.options && !f.options.includes(values[f.key] || '')
                   ? [values[f.key], ...f.options].filter(Boolean)
@@ -383,6 +402,11 @@ export function FormSheet({
               )
             })}
           </View>
+          {foldAfter !== undefined && (
+            <Link onClick={() => setExpanded(!expanded)}>
+              {expanded ? '收起更多信息' : '更多信息：分类、标签与核对'}
+            </Link>
+          )}
           {render?.(values, setValues)}
         </View>
         <View className="sheet-footer">
@@ -392,6 +416,21 @@ export function FormSheet({
           <Primary onClick={save} disabled={saving}>
             {saving ? '保存中…' : submit}
           </Primary>
+          {changed && (
+            <Link
+              className="danger-link"
+              onClick={async () => {
+                if (savingRef.current || !(await confirm('放弃这份草稿', '已填写的内容将清除。')))
+                  return
+                clearValues()
+                clearTags()
+                onDiscard?.()
+                onClose()
+              }}
+            >
+              放弃草稿
+            </Link>
+          )}
           <View className="safe-bottom" />
         </View>
       </View>

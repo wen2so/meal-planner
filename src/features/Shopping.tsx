@@ -1,207 +1,240 @@
 import { useState } from 'react'
-import { useScopedState } from '../services/useScopedState'
-
-import { View, Text, Button } from '@tarojs/components'
+import { View, Text, Button, Input, Picker } from '@tarojs/components'
 import { usePlanner, useSpace } from '../services/context'
-import { Primary, Link, Empty, FormSheet, SrOnly } from '../components/ui'
+import { useScopedState } from '../services/useScopedState'
+import { mealDishes, day } from '../domain'
+import { requirements, shortages, ingredientKey } from '../domain/recommend'
+import { Primary, Link, Empty, notify } from '../components/ui'
 import { Icon } from '../components/Icon'
-import { newId } from '../services/ids'
-import { requirements, shortages } from '../domain/recommend'
-import { selectedIds } from '../domain'
 import { STORAGE_PLACES } from '../services/constants'
-import { friendlyDate } from '../services/format'
-
+import { newId } from '../services/ids'
 export function ShoppingPage() {
   const p = usePlanner(),
     s = useSpace(),
-    m =
-      s.meals.find((m) => m.id === p.mealId) ||
-      s.meals.find((m) => ['collecting', 'cooking'].includes(m.status)),
-    [selected, setSelected] = useScopedState<string[]>('shopping-selected:' + m?.id, []),
-    [amounts, setAmounts] = useScopedState<Record<string, number>>('shopping-amounts:' + m?.id, {}),
-    [details, setDetails] = useScopedState<Record<string, { place: string; expiresOn: string }>>(
-      'shopping-details:' + m?.id,
-      {}
-    ),
-    [edit, setEdit] = useState<{ name: string; qty: number; unit: string } | null>(null),
-    [added, setAdded] = useState(0),
-    [nonce, setNonce] = useScopedState('shopping-nonce:' + m?.id, newId)
+    m = s.meals.find((m) => m.id === p.mealId)
+  const [selected, setSelected] = useScopedState<string[]>('purchase-picked:' + m?.id, [])
+  const [amounts, setAmounts] = useScopedState<Record<string, string>>(
+    'purchase-amounts:' + m?.id,
+    {}
+  )
+  const [place, setPlace] = useScopedState('purchase-place:' + m?.id, '冷藏'),
+    [date, setDate] = useScopedState('purchase-date:' + m?.id, '')
+  const [details, setDetails] = useScopedState<Record<string, { place: string; date: string }>>(
+    'purchase-details:' + m?.id,
+    {}
+  )
+  const [nonce, setNonce] = useScopedState('purchase-request:' + m?.id, newId)
+  const [error, setError] = useState(''),
+    [showHave, setShowHave] = useState(false)
   if (!m)
     return (
+      <Empty title="先确定哪一餐" action={{ label: '返回今天', onClick: () => p.goTab('home') }} />
+    )
+  if (!['collecting', 'cooking'].includes(m.status))
+    return (
       <Empty
-        icon="shopping-basket"
-        title="先确定一起吃哪一餐"
-        action={{ label: '发起一餐', onClick: () => p.go('meal') }}
+        title="这次用餐已经结束"
+        action={{ label: '查看记录', onClick: () => p.go('complete', m.id) }}
       />
     )
-  const dishes = m.dishes.length ? m.dishes : s.dishes.filter((d) => selectedIds(m).includes(d.id)),
+  const dishes = mealDishes(s, m),
     missing = shortages(s, dishes, m.servings, Date.now()),
-    ordered = [...missing].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN')),
-    needs = requirements(dishes, m.servings),
-    key = (i: { name: string; unit: string }) => i.name + '|' + i.unit,
-    picked = ordered.filter((i) => selected.includes(key(i))),
-    allSelected = ordered.length > 0 && picked.length === ordered.length,
-    tooMany = picked.length > 40
-  function toggleAll() {
+    needed = requirements(dishes, m.servings)
+  const picked = missing.filter((i) => selected.includes(ingredientKey(i)))
+  function toggle(key: string) {
+    setSelected(selected.includes(key) ? selected.filter((k) => k !== key) : [...selected, key])
     setNonce(newId())
-    setAdded(0)
-    setSelected(allSelected ? [] : ordered.map((i) => key(i)))
   }
-  function toggleItem(itemKey: string) {
-    setNonce(newId())
-    setAdded(0)
-    setSelected(
-      selected.includes(itemKey)
-        ? selected.filter((value) => value !== itemKey)
-        : [...selected, itemKey]
-    )
+  async function save() {
+    const items = picked.map((i) => ({
+      ...i,
+      qty: Number(amounts[ingredientKey(i)] ?? i.qty),
+      place: details[ingredientKey(i)]?.place || place,
+      expiresOn: details[ingredientKey(i)]?.date ?? date,
+    }))
+    if (items.some((i) => !Number.isFinite(i.qty) || i.qty <= 0 || i.qty > 100000)) {
+      setError('请核对已勾选食材的实际购买量')
+      return
+    }
+    try {
+      await p.run(
+        'purchase.confirm',
+        { mealId: m!.id, inventoryRevision: s.inventoryRevision || 0, requestId: nonce, items },
+        `已入库 ${items.length} 项`
+      )
+      setSelected([])
+      setNonce(newId())
+      setError('')
+    } catch (e) {
+      setError((e as Error).message)
+    }
   }
   return (
     <View className="page-content">
-      <Text className="page-title">买齐这一餐的期待</Text>
+      <Text className="page-title">买齐这一餐</Text>
       <Text className="muted">
-        {friendlyDate(m.date)} · {m.name} · 合并同名同单位食材
+        {m.date} · {m.name} · {m.servings} 人份
       </Text>
-      <View className="card pale">
+      <View className="purchase-summary">
         <Text className="section-title">
-          {missing.length ? '还差 ' + missing.length + ' 样，顺路带回家' : '家里已经备齐，放心开饭'}
+          {missing.length ? `还差 ${missing.length} 样食材` : '登记的食材已备齐'}
         </Text>
-        <Text className="muted">已扣除可用库存；日期不确定的食材请再确认，过期食材不算在内。</Text>
+        <Text className="small-muted">勾选实际买到的，数量可直接改；过期食材未计入可用量。</Text>
       </View>
-      {ordered.length > 0 && (
-        <View className="row between spaced-small">
-          <Text className="muted">勾选实际买到的食材</Text>
-          <Button className="link-button" onClick={toggleAll}>
-            {allSelected ? '取消全选' : '全选'}
-          </Button>
-        </View>
-      )}
-      {ordered.map((i) => (
-        <View className="card purchase-row" key={key(i)} onClick={() => toggleItem(key(i))}>
-          <View className="row between">
-            <Button
-              className={'check-square ' + (selected.includes(key(i)) ? 'checked' : '')}
-              onClick={(e) => {
-                e.stopPropagation()
-                toggleItem(key(i))
+      {!!missing.length && (
+        <View className="row between">
+          <Link
+            onClick={() => {
+              setSelected(picked.length === missing.length ? [] : missing.map(ingredientKey))
+              setNonce(newId())
+            }}
+          >
+            {picked.length === missing.length ? '取消全选' : '全选已购'}
+          </Link>
+          <View className="bulk-toolbar">
+            <Picker
+              mode="selector"
+              range={STORAGE_PLACES}
+              value={STORAGE_PLACES.indexOf(place)}
+              onChange={(e) => {
+                setPlace(STORAGE_PLACES[Number(e.detail.value)])
+                setNonce(newId())
               }}
             >
-              {selected.includes(key(i)) && <Icon name="check-white" className="inline-icon" />}
-              <SrOnly>{selected.includes(key(i)) ? '取消勾选' : '勾选已购买'}</SrOnly>
-            </Button>
-            <View className="stock-copy">
-              <Text className="item-title">{i.name}</Text>
-              <Text className="muted">
-                缺少 {i.qty} {i.unit}
-                {details[key(i)]
-                  ? ' · 入库 ' +
-                    details[key(i)].place +
-                    (details[key(i)].expiresOn ? ' · ' + details[key(i)].expiresOn : '')
-                  : ''}
-              </Text>
-            </View>
-            <View onClick={(e) => e.stopPropagation()}>
-              <Link onClick={() => setEdit(i)}>
-                <Icon name="pencil" className="inline-icon" />
-                实购 {amounts[key(i)] ?? i.qty} {i.unit}
-              </Link>
-            </View>
+              <View className="bulk-control">
+                默认 {place}
+                <Icon name="chevron-down" />
+              </View>
+            </Picker>
+            <Picker
+              mode="date"
+              value={date || day(Date.now())}
+              onChange={(e) => {
+                setDate(String(e.detail.value))
+                setNonce(newId())
+              }}
+            >
+              <View className="bulk-control">
+                {date || '统一日期'}
+                <Icon name="calendar-days" />
+              </View>
+            </Picker>
           </View>
         </View>
-      ))}
-      {ordered.length > 0 && (
+      )}
+      {missing.map((i) => {
+        const key = ingredientKey(i)
+        return (
+          <View className={'purchase-item ' + (selected.includes(key) ? 'picked' : '')} key={key}>
+            <View className="row">
+              <Button
+                className={'check-square ' + (selected.includes(key) ? 'checked' : '')}
+                onClick={() => toggle(key)}
+                aria-label="勾选实际已购"
+              >
+                <Icon name={selected.includes(key) ? 'check-white' : 'check'} />
+              </Button>
+              <View className="stock-copy">
+                <Text className="item-title">{i.name}</Text>
+                <Text className="small-muted">
+                  按配方缺 {i.qty} {i.unit}
+                </Text>
+              </View>
+              <Input
+                className="inline-amount"
+                type="digit"
+                value={amounts[key] ?? String(i.qty)}
+                onInput={(e) => {
+                  setAmounts({ ...amounts, [key]: e.detail.value })
+                  setNonce(newId())
+                }}
+              />
+              <Text>{i.unit}</Text>
+            </View>
+            {selected.includes(key) && (
+              <View className="purchase-item-details">
+                <Picker
+                  mode="selector"
+                  range={STORAGE_PLACES}
+                  value={STORAGE_PLACES.indexOf(details[key]?.place || place)}
+                  onChange={(e) => {
+                    setDetails({
+                      ...details,
+                      [key]: {
+                        place: STORAGE_PLACES[Number(e.detail.value)],
+                        date: details[key]?.date ?? date,
+                      },
+                    })
+                    setNonce(newId())
+                  }}
+                >
+                  <View className="bulk-control">
+                    {details[key]?.place || place}
+                    <Icon name="chevron-down" />
+                  </View>
+                </Picker>
+                <Picker
+                  mode="date"
+                  value={details[key]?.date || date || day(Date.now())}
+                  onChange={(e) => {
+                    setDetails({
+                      ...details,
+                      [key]: { place: details[key]?.place || place, date: String(e.detail.value) },
+                    })
+                    setNonce(newId())
+                  }}
+                >
+                  <View className="bulk-control">
+                    {details[key]?.date || date || '日期未知'}
+                    <Icon name="calendar-days" />
+                  </View>
+                </Picker>
+                <Link
+                  onClick={() => {
+                    setDetails({
+                      ...details,
+                      [key]: { place: details[key]?.place || place, date: '' },
+                    })
+                    setNonce(newId())
+                  }}
+                >
+                  清除日期
+                </Link>
+              </View>
+            )}
+          </View>
+        )
+      })}
+      {error && <Text className="field-error">{error}</Text>}
+      {!!missing.length && (
         <Primary
-          disabled={p.busy || !picked.length || tooMany}
-          onClick={async () => {
-            const items = picked.map((i) => ({
-              ...i,
-              qty: amounts[key(i)] ?? i.qty,
-              place: details[key(i)]?.place || '冷藏',
-              expiresOn: details[key(i)]?.expiresOn || '',
-            }))
-            await p.run(
-              'purchase.confirm',
-              { mealId: m.id, requestId: nonce, items },
-              `已入库 ${items.length} 项`
-            )
-            setSelected([])
-            setAdded(items.length)
-          }}
+          disabled={p.busy || !picked.length || picked.length > 40}
+          onClick={() => void save()}
         >
-          <Icon name="check-white" className="button-icon" />
           确认已购并入库（{picked.length} 项）
         </Primary>
       )}
-      {added > 0 && (
-        <View className="card pale">
-          <Text className="section-title">已入库 {added} 项</Text>
-          <Text className="muted">食材已经放进冰箱。做完饭后，记得回来核对实际消耗。</Text>
-          <Link onClick={() => p.go('meal', m.id)}>回到这一餐</Link>
+      {picked.length > 40 && <Text className="field-error">每次最多入库 40 项，请分批保存。</Text>}
+      {!missing.length && <Primary onClick={() => p.go('cooking', m.id)}>开始做饭</Primary>}
+      <Link onClick={() => p.go('capture', undefined, { kind: 'stock' })}>
+        还有其他采购，批量整理入库
+      </Link>
+      <Link onClick={() => setShowHave(!showHave)}>{showHave ? '收起' : '查看'}家里已有的食材</Link>
+      {showHave && (
+        <View className="card">
+          {needed
+            .filter((i) => !missing.some((v) => ingredientKey(v) === ingredientKey(i)))
+            .map((i) => (
+              <View className="ingredient-row" key={ingredientKey(i)}>
+                <Text>{i.name}</Text>
+                <Text>
+                  {i.qty} {i.unit}
+                </Text>
+              </View>
+            ))}
         </View>
       )}
-      {tooMany && <Text className="warning-text">一次最多入库 40 项，请先取消一部分勾选。</Text>}
-      <Text className="section-title spaced">家里已经有</Text>
-      <View className="card">
-        {needs
-          .filter((i) => !missing.some((v) => key(v) === key(i)))
-          .map((i) => (
-            <View key={key(i)} className="ingredient-row">
-              <View className="icon-text">
-                <Icon name="check" className="inline-icon" />
-                <Text>{i.name}</Text>
-              </View>
-              <Text>
-                满足 {i.qty} {i.unit}
-              </Text>
-            </View>
-          ))}
-        {!needs.length && <Text className="muted">先选好这餐的菜品，再生成采购需求。</Text>}
-      </View>
-      {edit && (
-        <FormSheet
-          title={'实际购买 · ' + edit.name}
-          description={'单位为 ' + edit.unit + '；入库位置和保质日期之后也可以在食材页调整。'}
-          fields={[
-            {
-              key: 'qty',
-              label: '实际购买数量',
-              value: String(amounts[key(edit)] ?? edit.qty),
-              type: 'digit',
-              required: true,
-              validate: (v) =>
-                Number(v) > 0 && Number(v) <= 100000
-                  ? undefined
-                  : '购买量必须为正数，且不超过 100000',
-            },
-            {
-              key: 'place',
-              label: '存放位置',
-              value: details[key(edit)]?.place || '冷藏',
-              type: 'select',
-              options: STORAGE_PLACES,
-              required: true,
-            },
-            {
-              key: 'expiresOn',
-              label: '保质日期（可空）',
-              value: details[key(edit)]?.expiresOn || '',
-              type: 'date',
-            },
-          ]}
-          submit="更新购买信息"
-          onClose={() => setEdit(null)}
-          onSubmit={(v) => {
-            setAmounts({ ...amounts, [key(edit)]: Number(v.qty) })
-            setDetails({
-              ...details,
-              [key(edit)]: { place: v.place, expiresOn: v.expiresOn },
-            })
-            setNonce(newId())
-            setAdded(0)
-            setEdit(null)
-          }}
-        />
-      )}
+      <Link onClick={() => p.go('meal', m.id)}>返回这一餐</Link>
     </View>
   )
 }

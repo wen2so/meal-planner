@@ -20,7 +20,8 @@
     "check": "npm run typecheck && npm test && npm run build:weapp",
     "format": "prettier --write src config test server/*.js scripts/*.cjs CLAUDE.md README.md docs .prettierrc.json",
     "format:check": "prettier --check src config test server/*.js scripts/*.cjs CLAUDE.md README.md docs .prettierrc.json",
-    "configure:wechat": "node scripts/configure-wechat.cjs"
+    "configure:wechat": "node scripts/configure-wechat.cjs",
+    "test:ux": "npm run build:server && node scripts/wechat-ux-smoke.cjs"
   },
   "engines": {
     "node": ">=24"
@@ -46,6 +47,7 @@
     "@types/react": "^18.3.0",
     "babel-preset-taro": "4.3.0",
     "lucide-static": "1.60.0",
+    "miniprogram-automator": "0.13.0",
     "prettier": "3.6.2",
     "typescript": "^5.9.0"
   }

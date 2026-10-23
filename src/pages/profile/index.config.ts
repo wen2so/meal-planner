@@ -1,0 +1,6 @@
+export default definePageConfig({
+  navigationStyle: 'default',
+  navigationBarTitleText: '我的',
+  enableShareAppMessage: true,
+  enablePullDownRefresh: true,
+})

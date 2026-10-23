@@ -1,6 +1,6 @@
 export default definePageConfig({
-  navigationStyle: 'custom',
+  navigationStyle: 'default',
+  navigationBarTitleText: '今天',
   enableShareAppMessage: true,
   enablePullDownRefresh: true,
-  backgroundTextStyle: 'dark',
 })

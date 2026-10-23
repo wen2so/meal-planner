@@ -49,6 +49,7 @@ test('applying an assistant plan is atomic, keeps recipe edits and blocks old cl
       requestId: 'one',
       recipeEdits: { 'ai-0': { name: '我家的新菜' } },
     }
+    assert.equal((await handle({ action: 'bootstrap', spaceId: s.id }, actor)).protocolVersion, 2)
     const first = await handle(
       {
         action: 'execute',
@@ -108,7 +109,7 @@ test('assistant jobs cache, isolate users, enforce quotas, recover interrupted w
     )
     const assistant = createAssistant(store, path.join(dir, 'jobs'), model, {
       now: () => at,
-      dailyLimit: 2,
+      dailyLimit: 3,
     })
     const input = { kind: 'meal.plan', diners: [actor], servings: 1 }
     const first = await assistant.start(s.id, actor, input)
@@ -116,6 +117,9 @@ test('assistant jobs cache, isolate users, enforce quotas, recover interrupted w
     assert.equal((await assistant.get(s.id, actor, first.id)).status, 'done')
     await assistant.start(s.id, actor, input)
     assert.equal(calls, 1)
+    const dinner = await assistant.start(s.id, actor, { ...input, mealName: '晚餐' })
+    await assistant.waitForIdle()
+    assert.notEqual(dinner.id, first.id)
     await assert.rejects(assistant.get(s.id, s.members[1].id, first.id), /找不到/)
     assert.equal(JSON.stringify(await assistant.get(s.id, actor, first.id)).includes(actor), false)
     await assistant.start(s.id, actor, { ...input, text: '清淡一点' })

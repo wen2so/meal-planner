@@ -37,7 +37,9 @@ export function ReviewPage() {
                   {member.id === p.session.actorId ? '（我）' : ''}
                 </Text>
                 {member.id === p.session.actorId ? (
-                  <Link onClick={() => p.go('space')}>去补充</Link>
+                  <Link onClick={() => p.go('settings', undefined, { form: 'profile' })}>
+                    去补充
+                  </Link>
                 ) : (
                   <Text className="small-muted">请 TA 自己补充</Text>
                 )}
@@ -59,7 +61,16 @@ export function ReviewPage() {
             <Tag warm>{summary.dishes.length} 道</Tag>
           </View>
           {summary.dishes.map(({ dish, issues }) => (
-            <View className="card review-row" key={dish.id} onClick={() => p.go('detail', dish.id)}>
+            <View
+              className="card review-row"
+              key={dish.id}
+              onClick={() =>
+                p.go('edit', dish.id, {
+                  mealId:
+                    s.meals.find((m) => m.candidates?.some((d) => d.id === dish.id))?.id || '',
+                })
+              }
+            >
               <View className="row between">
                 <Text className="item-title">{dish.name}</Text>
                 <Icon name="chevron-right" className="inline-icon" />

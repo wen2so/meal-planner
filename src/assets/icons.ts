@@ -4,6 +4,10 @@ import icon_home from './icons/home.png'
 import icon_book from './icons/book.png'
 import icon_people from './icons/people.png'
 import icon_fridge from './icons/fridge.png'
+import icon_home_muted from './icons/home-muted.png'
+import icon_book_muted from './icons/book-muted.png'
+import icon_people_muted from './icons/people-muted.png'
+import icon_fridge_muted from './icons/fridge-muted.png'
 import icon_camera from './icons/camera.png'
 import icon_wheel from './icons/wheel.png'
 import icon_arrow from './icons/arrow.png'
@@ -89,6 +93,10 @@ export const icons = {
   book: icon_book,
   people: icon_people,
   fridge: icon_fridge,
+  'home-muted': icon_home_muted,
+  'book-muted': icon_book_muted,
+  'people-muted': icon_people_muted,
+  'fridge-muted': icon_fridge_muted,
   camera: icon_camera,
   wheel: icon_wheel,
   arrow: icon_arrow,

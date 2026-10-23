@@ -7,6 +7,7 @@ export interface RecognitionDraft {
   photo: string
   source: 'sample' | 'ai'
   dish: Partial<Dish>
+  proposal?: { taskId: string; recipeId: string }
 }
 export type Screen =
   | 'home'
@@ -24,6 +25,8 @@ export type Screen =
   | 'space'
   | 'history'
   | 'review'
+  | 'edit'
+  | 'settings'
 export interface PlannerContext {
   session: Session
   client: PlannerClient
@@ -31,12 +34,18 @@ export interface PlannerContext {
   dishId: string
   mealId: string
   busy: boolean
-  go: (screen: Screen, id?: string) => void
+  go: (screen: Screen, id?: string, params?: Record<string, string>) => void
   goTab: (screen: Screen) => void
   refresh: () => void
+  reload: () => Promise<void>
+  goBack: () => void
+  setMealTarget: (id: string) => void
+  pending: Record<string, boolean>
+  setShareInvite: (token: string) => void
+  shareInvite: string
   run: (action: string, data?: Record<string, unknown>, success?: string) => Promise<unknown>
   draft: RecognitionDraft | null
-  setDraft: (draft: RecognitionDraft) => void
+  setDraft: (draft: RecognitionDraft | null) => void
 }
 export const Planner = createContext<PlannerContext | null>(null)
 export function usePlanner() {

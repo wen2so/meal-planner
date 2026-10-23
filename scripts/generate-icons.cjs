@@ -18,6 +18,7 @@ const COLORS = {
   white: '#FFFFFF',
   orange: '#A85F2E',
   muted: '#5B6E50',
+  nav: '#8B948D',
 }
 
 // 名称: [Lucide 图标名, 颜色, 输出像素, 是否填充]
@@ -28,6 +29,10 @@ const ICONS = {
   book: ['book-open', 'green'],
   people: ['users', 'green'],
   fridge: ['refrigerator', 'green'],
+  'home-muted': ['house', 'nav'],
+  'book-muted': ['book-open', 'nav'],
+  'people-muted': ['users', 'nav'],
+  'fridge-muted': ['refrigerator', 'nav'],
   camera: ['camera', 'green'],
   wheel: ['ferris-wheel', 'orange'],
   arrow: ['arrow-right', 'white'],

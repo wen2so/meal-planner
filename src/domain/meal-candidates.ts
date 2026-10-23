@@ -82,6 +82,7 @@ export function applyMealCandidate(
     if (existing) return existing.id
     requireThat(space.dishes.length < 500, '当前空间最多维护 500 道菜品')
     const saved = recipe({ ...dish }, {}, actor, env)
+    saved.allergenReview = copy(dish.allergenReview || [])
     saved.source = dish.source
     saved.collectedFrom = source
     space.dishes.push(saved)
@@ -109,6 +110,12 @@ export function applyMealCandidate(
     return meal.id
   }
   let meal: Meal
+  const previous = action === 'meal.repeat' ? mealOf(space, data.sourceMealId) : undefined
+  if (previous) {
+    requireThat(previous.status === 'completed', '请选择已经完成的用餐记录')
+    requireThat(previous.revision === data.sourceRevision, '这份记录已变化，请重新打开', 'CONFLICT')
+    requireThat(!data.mealId, '请为今天重新安排一餐')
+  }
   if (data.mealId) meal = editable(space, actor, data)
   else {
     const diners = strings(data.diners)
@@ -130,6 +137,22 @@ export function applyMealCandidate(
       revision: 0,
     }
     space.meals.unshift(meal)
+  }
+  if (previous) {
+    const wanted = strings(data.dishIds)
+    requireThat(wanted.length > 0 && wanted.length <= 20, '请选择 1–20 道菜')
+    const ids = wanted.map((id) => {
+      const old = previous.dishes.find((d) => d.id === id)
+      requireThat(old, '记录中找不到这道菜')
+      const dish = recipe({ ...old }, {}, actor, env)
+      dish.allergenReview = copy(old.allergenReview || [])
+      dish.source = old.source
+      meal.candidates ||= []
+      meal.candidates.push(dish)
+      return dish.id
+    })
+    setSelection(space, meal, actor, ids)
+    return meal.id
   }
   requireThat(
     Array.isArray(data.recipes || []) && ((data.recipes as unknown[]) || []).length <= 20,

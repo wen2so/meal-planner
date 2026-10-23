@@ -93,6 +93,7 @@ exports.createHandler = function createHandler(store, recognize, makeEnv, review
       memberOf(space, actorId)
       return {
         actorId,
+        protocolVersion: 2,
         spaces: spaces.map(summary),
         space: publicSpace(space, actorId, env.now, reviewer?.limit || 0, assistant?.limit || 20),
       }
@@ -184,6 +185,7 @@ exports.createHandler = function createHandler(store, recognize, makeEnv, review
           if (!data.mealId)
             Object.assign(data, {
               diners: proposal.input.diners || s.members.map((m) => m.id),
+              name: proposal.input.mealName || data.name,
               servings: proposal.input.servings || s.members.length,
               date: proposal.input.date || day(env.now),
             })

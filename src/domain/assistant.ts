@@ -12,6 +12,7 @@ export interface AssistantInput {
   mealId?: string
   revision?: number
   date?: string
+  mealName?: string
   diners?: string[]
   servings?: number
   maxMinutes?: number
@@ -138,6 +139,7 @@ export function assistantContext(space: Space, actor: string, input: AssistantIn
     mealRevision: meal?.revision,
     inventoryRevision: space.inventoryRevision || 0,
     text: input.text || '',
+    mealName: meal?.name || String(input.mealName || '用餐').slice(0, 24),
     maxMinutes: input.maxMinutes || 60,
     inventoryOnly: !!input.inventoryOnly,
     temporaryAvoids,

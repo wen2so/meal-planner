@@ -212,12 +212,14 @@ npm run server:cleanup
 
 `POST /api/assistant/start` 和 `/api/assistant/get` 使用既有 Bearer 身份及 `spaceId`，参数放入 `data`。开始任务传 `kind`（meal.plan、recipe.draft、stock.parse、cooking.guide）及描述/餐次条件；查询传 `taskId`。只返回本人任务，结果不会自动写入菜单和库存。`AI_ASSISTANT_MODEL` 默认沿用点评模型或 AI_MODEL，`AI_ASSISTANT_DAILY_LIMIT` 默认 20；任务文件独立保存在 DATA_DIR/assistant，保留七天、每用户每空间最多 60 个已结束任务。缓存命中不计次数。
 
-新版请求携带 `protocolVersion: 2`。包含 candidates 的餐次拒绝旧客户端写入；其他旧餐次接口继续兼容。库存命令可携带 inventoryRevision，正式应用方案、菜单确认与采购依旧走服务端领域校验。助手任务图片及餐次临时配方均参与清理引用检查。
+新版请求携带 `protocolVersion: 2`，`bootstrap` 返回对应版本；新版客户端只有完成兼容握手后才允许写入，避免旧接口忽略最终菜品集合或库存版本。包含 candidates 的餐次拒绝旧客户端写入；其他旧餐次接口继续兼容。库存命令可携带 inventoryRevision，正式应用方案、菜单确认与采购依旧走服务端领域校验。助手任务图片及餐次临时配方均参与清理引用检查。发布时先更新 API，再发布小程序。
 
 `meal.applyPlan` 传 `taskId`、`dishIds`，已有餐次同时传 `mealId`、`revision`。任务目标餐次和当前事实必须一致；服务端从任务重建配方，不接受客户端替换其他任务结果。`recipeEdits` 按任务中的新菜 ID 提交修改，仍经过统一配方校验；`reviewedRecipeIds` 表示用户明确核对的配方。只保存本次选中的新菜，配方与本人选择一次写入，其他成员选择保留。已有结果的相同请求允许重放，正文变化则拒绝。
 
 任务输入中的 `avoids` 和明确的自然语言食材排除应用到本餐；长期成员资料保持原值。`inventoryOnly` 在应用时按整餐汇总再次检查。管理员或发起人通过 `meal.update` 调整本餐要求，确认菜单继续复核所有限制。可选天气只传城市与天气摘要，位置不进入服务端。
 
 `meal.selection.set` 携带餐次版本，只替换调用者的选择；`meal.confirm` 携带明确的最终 `dishIds`，必须来自大家已选集合；`dish.collect` 依据本餐配方另建家中菜谱并防重复收藏。`stock.addMany` 接收 1–40 行及 `inventoryRevision`，任一行无效时整次失败。采购、盘点和完成用餐共用库存版本，客户端在冲突后保留输入供核对。
+
+`meal.repeat` 传历史餐次的 `sourceMealId`、`sourceRevision`、快照中的 `dishIds`，以及今天的成员、份数和日期。服务端从自己的历史快照复制本餐候选，重新检查当前成员与禁忌；保留原配方的核对记录，不替旧数据补核对。操作可防重，旧历史和家中菜谱保持原样，采购按当前库存重新计算。
 
 模型调用最长 45 秒，超过 90 秒仍未完成的任务显示可重试。任务按用户、餐桌、输入、服务端事实与模型版本缓存，缓存不占额度；重试只有新的执行预约才计数。新任务预约时清理本用户本餐桌七天前及超过数量上限的已结束/已中断任务。任务记录损坏会中止图片清理扫描，避免误删引用图片。未知单位不会沿用原数字换成 g；批量食材保留空数量，菜谱中对应项要求补填。

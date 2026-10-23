@@ -18,16 +18,24 @@ export function memberReviewIssues(member: Member): FoodConstraint[] {
   return memberConstraints(member).filter((item) => item.status === 'needs_review')
 }
 
-export function reviewSummary(space: Pick<Space, 'members' | 'dishes'>) {
+export function reviewSummary(
+  space: Pick<Space, 'members' | 'dishes'> & Partial<Pick<Space, 'meals'>>
+) {
   const members = space.members
     .map((member) => ({ member, issues: memberReviewIssues(member) }))
     .filter((row) => row.issues.length > 0)
-  // 没有禁忌时，未核对配方不会阻止点菜；只有家里登记了禁忌才把配方列为待处理。
-  const constrained = space.members.some((member) => memberConstraints(member).length > 0)
-  const dishes = constrained
-    ? space.dishes
-        .map((dish) => ({ dish, issues: dishReviewIssues(dish) }))
-        .filter((row) => row.issues.length > 0)
-    : []
+  // 没有禁忌时，未核对配方不会阻止点菜；本餐要求也参与待核对判断。
+  const constrained =
+    space.members.some((member) => memberConstraints(member).length > 0) ||
+    (space.meals || []).some((m) => m.status === 'collecting' && !!m.avoids?.length)
+  const candidates = (space.meals || [])
+    .filter((m) => m.status === 'collecting' && (constrained || m.avoids?.length))
+    .flatMap((m) => m.candidates || [])
+  const dishes =
+    constrained || candidates.length
+      ? [...(constrained ? space.dishes : []), ...candidates]
+          .map((dish) => ({ dish, issues: dishReviewIssues(dish) }))
+          .filter((row) => row.issues.length > 0)
+      : []
   return { members, dishes, total: members.length + dishes.length }
 }

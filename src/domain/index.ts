@@ -352,8 +352,9 @@ export function execute(
   }
   const actor = memberOf(s, actorId)
   const onceKey =
-    ['dish.create', 'meal.create', 'meal.applyPlan', 'dish.collect'].includes(action) &&
-    data.requestId
+    ['dish.create', 'meal.create', 'meal.applyPlan', 'meal.repeat', 'dish.collect'].includes(
+      action
+    ) && data.requestId
       ? actorId + ':' + action + ':' + text(data.requestId, '操作标识', 100)
       : ''
   const fingerprint = onceKey ? stableJson(data) : ''
@@ -369,6 +370,7 @@ export function execute(
   let result: unknown = null
   switch (action) {
     case 'meal.applyPlan':
+    case 'meal.repeat':
     case 'meal.selection.set':
     case 'meal.recipe.update':
     case 'dish.collect':
@@ -468,15 +470,16 @@ export function execute(
       const m = mealOf(s, data.mealId)
       requireThat(m.status === 'collecting', '当前餐次已经锁定，请先调整菜单')
       requireThat(m.diners.includes(actorId), '仅当餐就餐成员可以点菜', 'FORBIDDEN')
-      const d = mealDish(s, m, String(data.dishId))
-      requireThat(d, '菜品不存在')
+      const dishId = text(data.dishId, '菜品标识', 100)
       const ids = m.selections[actorId] || []
       if (data.selected === true) {
+        const d = mealDish(s, m, dishId)
+        requireThat(d, '菜品不存在或已归档')
         requireThat(!d.archived, '菜品已归档')
         requireThat(!conflict(d, mealPeople(s, m)), conflict(d, mealPeople(s, m)))
         requireThat(selectedIds(m).length < 20 || selectedIds(m).includes(d.id), '一餐最多 20 道菜')
         m.selections[actorId] = [...new Set([...ids, d.id])]
-      } else m.selections[actorId] = ids.filter((id) => id !== d.id)
+      } else m.selections[actorId] = ids.filter((id) => id !== dishId)
       m.revision++
       break
     }

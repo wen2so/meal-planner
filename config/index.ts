@@ -24,6 +24,8 @@ export default defineConfig({
   cache: { enable: false },
   defineConstants: { APP_API_BASE: JSON.stringify(apiBase) },
   mini: {
+    // 原生逻辑像素配合弹性布局，保证窄屏正文和触控区域不随屏宽缩小。
+    postcss: { pxtransform: { enable: false } },
     // 微信 <image> 对 Data URI 的支持因客户端版本而异，图标统一输出为文件。
     imageUrlLoaderOption: { limit: -1 },
   },

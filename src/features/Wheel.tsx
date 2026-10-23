@@ -4,7 +4,7 @@ import Taro from '@tarojs/taro'
 import { usePlanner, useSpace } from '../services/context'
 import { Primary, Empty, Tag, notify } from '../components/ui'
 import { Icon } from '../components/Icon'
-import { conflict } from '../domain'
+import { conflict, mealPeople } from '../domain'
 import type { Draw } from '../domain'
 import { recommend } from '../domain/recommend'
 import { newId } from '../services/ids'
@@ -47,7 +47,7 @@ export function WheelPage() {
   const pool = s.dishes.filter(
       (d) =>
         !d.archived &&
-        !conflict(d, people) &&
+        !conflict(d, targetMeal ? mealPeople(s, targetMeal) : people) &&
         (source === '全部菜品' ||
           (source === '我的想吃'
             ? (s.wishes[p.session.actorId] || []).includes(d.id)

@@ -1,109 +1,114 @@
 import { useEffect, useState } from 'react'
 import { View, Text, Button } from '@tarojs/components'
-import Taro from '@tarojs/taro'
+import Taro, { useDidShow, useDidHide } from '@tarojs/taro'
 import { usePlanner, useSpace } from '../services/context'
+import { useScopedState } from '../services/useScopedState'
+import { useAssistant } from '../services/useAssistant'
+import { requirements } from '../domain/recommend'
 import { Primary, Link, Empty, Tag } from '../components/ui'
 import { Icon } from '../components/Icon'
-import { friendlyDate } from '../services/format'
-import { requirements } from '../domain/recommend'
-import { useScopedState } from '../services/useScopedState'
-
 export function CookingPage() {
   const p = usePlanner(),
     s = useSpace(),
-    m =
-      s.meals.find((m) => m.id === p.mealId && m.status === 'cooking') ||
-      s.meals.find((m) => m.status === 'cooking'),
-    [done, setDone] = useScopedState<Record<string, boolean>>(
-      'cooking:' + m?.id + ':' + m?.revision,
-      {}
-    )
+    m = s.meals.find((m) => m.id === p.mealId)
+  const [done, setDone] = useScopedState<Record<string, boolean>>(
+    'cooking:' + m?.id + ':' + m?.revision,
+    {}
+  )
+  const [dishId, setDishId] = useScopedState('cooking-current:' + m?.id, '')
+  const [guideOpen, setGuideOpen] = useState(false)
+  const a = useAssistant({ kind: 'cooking.guide', mealId: m?.id }, m?.status === 'cooking')
   useEffect(() => {
-    if (!m) return
-    try {
-      void Promise.resolve(Taro.setKeepScreenOn({ keepScreenOn: true })).catch(() => {})
-    } catch {
-      /* 部分设备不支持 */
-    }
+    if (m?.status === 'cooking') void Taro.setKeepScreenOn({ keepScreenOn: true }).catch(() => {})
     return () => {
-      try {
-        void Promise.resolve(Taro.setKeepScreenOn({ keepScreenOn: false })).catch(() => {})
-      } catch {
-        /* 部分设备不支持 */
-      }
+      void Taro.setKeepScreenOn({ keepScreenOn: false }).catch(() => {})
     }
-  }, [m?.id])
-  if (!m)
+  }, [])
+  useDidShow(() => {
+    if (m?.status === 'cooking') void Taro.setKeepScreenOn({ keepScreenOn: true }).catch(() => {})
+  })
+  useDidHide(() => {
+    void Taro.setKeepScreenOn({ keepScreenOn: false }).catch(() => {})
+  })
+  if (!m || m.status !== 'cooking')
     return (
       <Empty
-        icon="cooking-pot"
-        title="还没有在制作的餐次"
-        description="先确认菜单，再开始做饭。"
-        action={{ label: '回到一起点菜', onClick: () => p.go('meal') }}
+        title="先确认菜单，再开火"
+        action={{ label: '返回这一餐', onClick: () => p.go('meal', m?.id) }}
       />
     )
-  const total = m.dishes.reduce((n, d) => n + d.steps.length, 0),
-    complete = m.dishes.reduce(
-      (n, d) => n + d.steps.filter((_, i) => done[d.id + ':' + i]).length,
+  const d = m.dishes.find((d) => d.id === dishId) || m.dishes[0]
+  if (!d) return <Empty title="菜单里还没有菜" />
+  const complete = m.dishes.reduce(
+      (sum, d) => sum + d.steps.filter((_, i) => done[d.id + ':' + i]).length,
       0
-    )
+    ),
+    total = m.dishes.reduce((sum, d) => sum + d.steps.length, 0)
   return (
     <View className="page-content cooking-page">
-      <Tag>制作中</Tag>
-      <Text className="page-title spaced-small">开火，慢慢来</Text>
-      <Text className="muted">
-        {friendlyDate(m.date)} · {m.name} · {m.dishes.length} 道 · {m.servings} 人份
-      </Text>
-      <View className="card pale">
-        <View className="row between">
-          <Text className="muted">按每道菜的步骤来，先做耗时的，点一下勾掉已完成步骤。</Text>
-          {total > 0 && (
-            <Tag>
-              {complete}/{total} 步
-            </Tag>
-          )}
-        </View>
-        <Text className="small-muted">时间只是参考，按自家火候来；勾选进度只保存在本机。</Text>
+      <View className="row between">
+        <Text className="page-title">开始做饭</Text>
+        <Tag>
+          {complete}/{total} 步
+        </Tag>
       </View>
-      {m.dishes.map((d) => (
-        <View className="card cooking-dish" key={d.id}>
-          <View className="row between">
-            <Text className="section-title">{d.name}</Text>
-            <Tag>{d.minutes} 分钟</Tag>
+      <Text className="muted">
+        {m.name} · {m.servings} 人份
+      </Text>
+      <View className="filter-row rail">
+        {m.dishes.map((dish) => (
+          <Button
+            className={'filter ' + (dish.id === d.id ? 'selected' : '')}
+            key={dish.id}
+            onClick={() => setDishId(dish.id)}
+          >
+            {dish.name}
+          </Button>
+        ))}
+      </View>
+      <View className="cooking-ingredients-box">
+        <Text className="section-title">{d.name}</Text>
+        <Text className="muted">
+          {requirements([d], m.servings)
+            .map((i) => `${i.name} ${i.qty}${i.unit}`)
+            .join('、')}
+        </Text>
+        <Text className="small-muted">按本餐份数换算；步骤内写明的数量请一起核对。</Text>
+      </View>
+      {d.steps.map((step, i) => (
+        <Button
+          key={i}
+          className={'cooking-step ' + (done[d.id + ':' + i] ? 'done' : '')}
+          onClick={() => setDone({ ...done, [d.id + ':' + i]: !done[d.id + ':' + i] })}
+        >
+          <Icon name={done[d.id + ':' + i] ? 'circle-check' : 'check'} />
+          <View>
+            <Text className="small-muted">第 {i + 1} 步</Text>
+            <Text className="cooking-step-text">{step}</Text>
           </View>
-          <Text className="muted cooking-ingredients">
-            {requirements([d], m.servings)
-              .map((i) => `${i.name} ${i.qty} ${i.unit}`)
-              .join(' · ')}
-          </Text>
-          <Text className="small-muted">
-            按本餐 {m.servings} 人份换算；步骤中写明的用量请一起核对。
-          </Text>
-          {d.steps.length ? (
-            d.steps.map((step, index) => {
-              const key = d.id + ':' + index,
-                checked = !!done[key]
-              return (
-                <Button
-                  key={index}
-                  className={'cooking-step ' + (checked ? 'done' : '')}
-                  onClick={() => setDone({ ...done, [key]: !checked })}
-                >
-                  <Icon name={checked ? 'circle-check' : 'check'} className="cooking-step-icon" />
-                  <Text>{step}</Text>
-                </Button>
-              )
-            })
-          ) : (
-            <Text className="muted">这道菜还没有记录做法，按自家习惯来就好。</Text>
-          )}
-        </View>
+        </Button>
       ))}
-      <Primary onClick={() => p.go('complete', m.id)}>
-        <Icon name="check-white" className="button-icon" />
-        做完了，核对食材消耗
-      </Primary>
-      <Link onClick={() => p.go('meal', m.id)}>回到这一餐</Link>
+      {!d.steps.length && <Text className="muted">这道菜还没记录做法，按自家习惯来。</Text>}
+      <View className="cooking-guide">
+        <Link onClick={() => setGuideOpen(!guideOpen)}>
+          <Icon name="sparkles" />
+          {guideOpen ? '收起' : '查看'}整餐准备建议
+        </Link>
+        {guideOpen && (
+          <View>
+            {a.loading && <Text className="muted">正在整理准备顺序…</Text>}
+            {a.error && <Text className="small-muted">{a.error}</Text>}
+            <Text className="muted">{a.task?.output?.summary}</Text>
+            {a.task?.output?.guide?.map((g, i) => (
+              <Text className="guide-line" key={i}>
+                {m.dishes.find((d) => d.id === g.dishId)?.name} · 第 {g.stepIndex + 1} 步：{g.text}
+              </Text>
+            ))}
+          </View>
+        )}
+      </View>
+      <Primary onClick={() => p.go('complete', m.id)}>做完了，核对消耗</Primary>
+      <Link onClick={() => p.go('meal', m.id)}>返回这餐菜单</Link>
     </View>
   )
 }

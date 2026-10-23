@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execute, mealDishes } from '../src/domain/index.ts'
+import { execute, mealDishes, selectedIds } from '../src/domain/index.ts'
 import { mealReviewContext } from '../src/domain/meal-review.ts'
 import { sampleSpace } from './fixture.ts'
 import { intentAvoids } from '../src/domain/assistant.ts'
@@ -75,6 +75,61 @@ function setup() {
   ).space
   return { s, actor, other }
 }
+
+test('repeating a historical menu checks current people, preserves snapshots and never collects automatically', () => {
+  let { s, actor } = setup()
+  const original = s.meals[0]
+  s = execute(
+    s,
+    actor,
+    'meal.confirm',
+    { mealId: original.id, revision: original.revision },
+    env()
+  ).space
+  s = execute(
+    s,
+    actor,
+    'meal.complete',
+    { mealId: original.id, revision: s.meals[0].revision, consumed: [] },
+    env()
+  ).space
+  const history = structuredClone(s.meals[0]),
+    count = s.dishes.length
+  const data = {
+    sourceMealId: history.id,
+    sourceRevision: history.revision,
+    name: '午餐',
+    date: '2026-10-24',
+    diners: [actor],
+    servings: 1,
+    dishIds: history.dishes.map((d) => d.id),
+    requestId: 'repeat-one',
+  }
+  const out = execute(s, actor, 'meal.repeat', data, env())
+  assert.equal(out.space.meals.length, 2)
+  assert.equal(out.space.dishes.length, count)
+  assert.equal(mealDishes(out.space, out.space.meals[0])[0].name, history.dishes[0].name)
+  assert.deepEqual(out.space.meals[1], history)
+  assert.equal(execute(out.space, actor, 'meal.repeat', data, env()).space.meals.length, 2)
+  s.members[0].avoids = [history.dishes[0].ingredients[0].name]
+  assert.throws(() => execute(s, actor, 'meal.repeat', data, env()), /禁忌/)
+  assert.deepEqual(s.meals[0], history)
+  const legacy = structuredClone(s)
+  legacy.members[0].avoids = []
+  legacy.members[0].allergies = ['花生']
+  legacy.meals[0].dishes[0].ingredients = [{ name: '神秘酱', qty: 1, unit: 'g' }]
+  legacy.meals[0].dishes[0].verified = true
+  legacy.meals[0].dishes[0].allergenReview = []
+  assert.throws(() => execute(legacy, actor, 'meal.repeat', data, env()), /核对/)
+  const collected = execute(
+    legacy,
+    actor,
+    'dish.collect',
+    { mealId: history.id, dishId: history.dishes[0].id },
+    env()
+  )
+  assert.deepEqual(collected.space.dishes.at(-1)!.allergenReview, [])
+})
 test('replacing my choices preserves other diners and a final menu can be a subset', () => {
   let { s, actor, other } = setup()
   const id = s.meals[0].id
@@ -85,10 +140,20 @@ test('replacing my choices preserves other diners and a final menu can be a subs
     { mealId: id, dishIds: [s.dishes[0].id, s.dishes[1].id] },
     env()
   ).space
+  s.dishes[0].archived = true
+  s = execute(
+    s,
+    actor,
+    'meal.choose',
+    { mealId: id, dishId: s.dishes[0].id, selected: false },
+    env()
+  ).space
+  assert.deepEqual(s.meals[0].selections[other], [s.dishes[0].id, s.dishes[1].id])
   const revision = s.meals[0].revision
   s = execute(s, actor, 'meal.selection.set', { mealId: id, revision, dishIds: [] }, env()).space
   assert.deepEqual(s.meals[0].selections[other], [s.dishes[0].id, s.dishes[1].id])
-  assert.equal(mealDishes(s, s.meals[0]).length, 2)
+  assert.equal(selectedIds(s.meals[0]).length, 2)
+  assert.equal(mealDishes(s, s.meals[0]).length, 1)
   assert.throws(
     () => execute(s, actor, 'meal.selection.set', { mealId: id, revision, dishIds: [] }, env()),
     /最新菜单/

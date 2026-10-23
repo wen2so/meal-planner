@@ -11,7 +11,7 @@
 
 ## 项目概览
 
-“美味予你”是一个微信小程序，使用 Taro 4 + React 18 + TypeScript，Node.js 24，只构建 `weapp`。应用只有一个页面入口 `src/pages/index/index.tsx`，通过 `Screen` 状态切换 `src/features/` 下的界面。
+“美味予你”是一个微信小程序，使用 Taro 4 + React 18 + TypeScript，Node.js 24，只构建 `weapp`。应用使用微信原生页面栈和「今天、菜谱、食材、我的」tabBar；`src/pages/` 保留轻量入口，功能在 `src/features/`，会话与轮询由应用层 `PlannerProvider` 统一维护。
 
 应用只使用线上共享模式：构建时 `APP_API_BASE` 指向你的 HTTPS Node 服务，小程序通过 `RemoteClient` 调用 `server/`；服务端用微信登录 `code` 换取身份，共享空间跨设备同步；可选用兼容 OpenAI Chat Completions 的视觉模型。没有本地客户端或本地数据模式。
 
@@ -19,21 +19,22 @@
 
 ## 常用命令
 
-| 命令                                      | 用途                                                 |
-| ----------------------------------------- | ---------------------------------------------------- |
-| `npm ci`                                  | 安装锁定依赖                                         |
-| `npm run dev:weapp`                       | 微信小程序持续编译                                   |
-| `npm run build:weapp`                     | 构建一次小程序                                       |
-| `npm run typecheck`                       | TypeScript 类型检查                                  |
-| `npm test`                                | 业务与服务端测试；`pretest` 会先编译共享业务代码     |
-| `npm run check`                           | `typecheck` + 测试 + `build:weapp`                   |
-| `npm run format` / `npm run format:check` | Prettier 写入 / 检查                                 |
-| `npm run icons`                           | 从 Lucide 重新生成 `src/assets/icons/` 与 `icons.ts` |
-| `npm run build:server`                    | 将 `src/domain` 编译到 `server/lib`                  |
-| `npm run server:install`                  | 安装服务端依赖（阿里云 OSS 驱动需要）                |
-| `npm run server:start`                    | 启动自建 Node 服务                                   |
-| `npm run server:cleanup` / `:dry`         | 清理未被引用的 OSS/本地图片                          |
-| `npm run configure:wechat`                | 写入本地 AppID / API 地址（仅本地文件）              |
+| 命令                                      | 用途                                                   |
+| ----------------------------------------- | ------------------------------------------------------ |
+| `npm ci`                                  | 安装锁定依赖                                           |
+| `npm run dev:weapp`                       | 微信小程序持续编译                                     |
+| `npm run build:weapp`                     | 构建一次小程序                                         |
+| `npm run typecheck`                       | TypeScript 类型检查                                    |
+| `npm test`                                | 业务与服务端测试；`pretest` 会先编译共享业务代码       |
+| `npm run check`                           | `typecheck` + 测试 + `build:weapp`                     |
+| `npm run format` / `npm run format:check` | Prettier 写入 / 检查                                   |
+| `npm run icons`                           | 从 Lucide 重新生成 `src/assets/icons/` 与 `icons.ts`   |
+| `npm run build:server`                    | 将 `src/domain` 编译到 `server/lib`                    |
+| `npm run server:install`                  | 安装服务端依赖（阿里云 OSS 驱动需要）                  |
+| `npm run server:start`                    | 启动自建 Node 服务                                     |
+| `npm run server:cleanup` / `:dry`         | 清理未被引用的 OSS/本地图片                            |
+| `npm run configure:wechat`                | 写入本地 AppID / API 地址（仅本地文件）                |
+| `npm run test:ux`                         | 在独立微信项目和本地假数据上验证核心交互，先构建小程序 |
 
 提交前至少运行 `npm run check` 和 `npm run format:check`。服务端相关改动还要运行 `npm test`。
 
@@ -41,6 +42,10 @@
 
 - `src/domain/`：纯业务规则，不依赖 Taro、网络或存储。所有写操作通过 `execute` / `applyInventory`，接收 `Env`，返回新的 `Space`；可直接用 Node 测试。
 - `src/features/`：页面功能。表单、列表和交互可以调用 context 的 `run`，但业务校验必须留在 domain。
+- `src/pages/` / `services/navigation.ts`：原生路由、页面标题与参数；`components/PageFrame.tsx` 提供启动、分享、餐次上下文及浮动菜单。
+- `src/services/provider.tsx`：唯一会话、前台轮询、资源操作状态与餐桌隔离；原生页面始终挂载，启动等待放在页面内。
+- `src/components/DishCatalog.tsx` / `MealBasket.tsx`：共享分类列表与餐次选择，角标始终表示去重菜数，批量动作只影响本人。
+- `src/styles/`：基础、表单、分类与业务流程样式。字体使用 px，避免小屏按比例缩小触控和字号。
 - `src/services/client.ts`：`PlannerClient` 接口，由 `RemoteClient` 实现。
 - `src/services/remote.ts`：`RemoteClient`，负责微信登录、Bearer 令牌、HTTPS API、base64 图片上传和会话缓存；不得直接访问服务器数据目录。
 - `src/services/session.ts`：客户端会话类型（当前空间、成员身份、空间列表）。
@@ -56,6 +61,7 @@
 - `server/vision.js`：视觉模型请求与输出清洗；模型结果只能作为 `verified: false` 的初稿。
 - `src/domain/foods.ts` / `meal-review.ts`：共享食材约束与整餐点评上下文；保持纯函数，身份及数量判断不交给模型。
 - `server/meal-review.js` / `meal-review-model.js`：点评任务、缓存、额度与文本模型适配；事务与空间锁之外调用模型，不修改菜单或库存。
+- `server/assistant.js` / `assistant-model.js`：整餐、菜谱、食材与做饭助手任务；`domain/meal-candidates.ts` 处理临时配方、本人选择与收藏。
 - `src/services/useScopedState.ts`：按用户、空间和对象隔离本机未提交输入，服务端仍是正式共享数据来源。
 - `server/lib/`：由 `npm run build:server` 生成，不提交。
 - `test/`：`node:test`。`test/api.test.ts` 用 mock / 临时目录测试服务端，不依赖真实微信环境。
@@ -70,7 +76,7 @@
 - 身份只来自服务端用 `WECHAT_APP_ID` + `WECHAT_APP_SECRET` 换取并哈希的 `openid`，绝不使用客户端声明的 `actorId`。
 - `WECHAT_APP_SECRET`、`SESSION_SECRET`、`AI_API_KEY` 只放服务器环境变量；不提交、不打印、不写进小程序包。
 - 成员校验、邀请、权限和库存扣减必须在服务端完成；客户端不得直接读写 `DATA_DIR`。
-- `publicSpace` 对普通成员隐藏邀请列表；`receipts`（任务状态、防重）永远不返回客户端，只返回当前用户当天的识别 / 点评用量计数。
+- `publicSpace` 对普通成员隐藏邀请列表；`receipts`（任务状态、防重）永远不返回客户端，只返回当前用户当天的识别 / 点评 / 助手用量计数。
 - 图片必须上传到 `spaces/<空间ID>/<内部用户ID>/`，服务端校验路径；不能引用其他空间或他人的文件。
 - 位置只在用户主动点击「使用当前位置」后通过 `wx.getLocation` 获取；坐标保存在本机并直接请求 Open-Meteo，不写入共享空间或服务端。保留 `requiredPrivateInfos` 与隐私指引声明，拒绝授权时必须回退手动城市。
 - 图片存储支持 `STORAGE_DRIVER=local` 和 `STORAGE_DRIVER=oss`；OSS AccessKey、AppSecret、`SESSION_SECRET` 和 AI key 一样只放服务器环境变量，建议使用最小权限 RAM 用户。
@@ -85,6 +91,8 @@
 - 邀请 24 小时有效、使用一次、可撤销。
 - 菜品编辑检查 `revision`；归档保留配方和用餐历史。
 - 点菜按成员独立保存；确认菜单检查最新 revision 并再次校验禁忌；确认和取消不扣库存。
+- AI 新菜先留在本餐 `candidates`，确认保存快照，收藏才创建家中菜谱；本餐临时禁忌与成员禁忌共用服务端判断。
+- 采购、盘点、批量入库及完成用餐检查 `inventoryRevision`；冲突保留输入，结果未知时保留原请求正文以便重试。
 - 库存按批次管理，kg→g、l→ml；过期批次不计入可用量；完成用餐时按有效期优先、入库时间其次扣减，数量不足则整次失败。
 - 入库、盘点、采购和完成用餐使用防重标识；完成餐次以餐次 ID 防重。
 - 转盘先过滤禁忌，再按等概率或想吃人数加权；抽选结果不会自动加入当餐。
@@ -110,7 +118,7 @@
 
 - **新增业务动作**：在 `src/domain/index.ts`（库存相关在 `inventory.ts`）实现并加测试；确认 `RemoteClient` 是否需要透传；最后接 UI。
 - **新增服务端接口**：在 `server/handler.js` 增加 action，在 `server/index.js` 增加路由，在 `src/services/remote.ts` 增加客户端方法，并同步 `PlannerClient`；补充 `test/api.test.ts`。
-- **新增页面**：扩展 `src/services/context.tsx` 的 `Screen`，在 `src/pages/index/index.tsx` 补 `titles` / `back` / `pages`，在 `src/features/` 新建组件。
+- **新增页面**：扩展 `Screen` 与 `services/navigation.ts`，在 `app.config.ts` 注册 `src/pages/` 入口和页面配置，使用 `PageFrame` 包装功能组件；补路由回归。
 - **新增图标**：更新生成器清单并运行 `npm run icons`，不要直接改 `icons.ts`。
 - **服务器部署 / 配置**：按 `docs/server.md`；本地配置脚本只改被忽略的 `project.config.json` 与 `config/environment.local.json`。
 

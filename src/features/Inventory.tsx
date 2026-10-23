@@ -1,314 +1,210 @@
 import { useState } from 'react'
-import { View, Text, Button, Input } from '@tarojs/components'
+import { View, Text, Input, Button } from '@tarojs/components'
 import { usePlanner, useSpace } from '../services/context'
-import { NavLink, Tag, Empty, FormSheet, Link, SrOnly, confirm } from '../components/ui'
-import { Icon } from '../components/Icon'
-import type { IconName } from '../components/Icon'
+import { useScopedState } from '../services/useScopedState'
 import { day } from '../domain'
 import type { Batch } from '../domain'
+import { ingredientKey } from '../domain/recommend'
+import { Icon } from '../components/Icon'
+import { Link, Primary, Tag, Empty, FormSheet, confirm } from '../components/ui'
+import { STORAGE_PLACES } from '../services/constants'
 import { newId } from '../services/ids'
-import { STORAGE_PLACES, UNITS } from '../services/constants'
 import { formatDateTime } from '../services/format'
-
 export function expiry(b: Batch) {
-  if (!b.expiresOn) return '日期待确认'
-  const days = Math.round((Date.parse(b.expiresOn) - Date.parse(day(Date.now()))) / 86400000)
-  return days < 0 ? '已过期' : days === 0 ? '今天到期' : '还有 ' + days + ' 天'
-}
-const art: Record<string, IconName> = {
-  南瓜: 'sprout',
-  菠菜: 'leaf',
-  三文鱼: 'fish',
-  鸡蛋: 'egg',
-  牛奶: 'milk',
-  胡萝卜: 'carrot',
-  牛油果: 'avocado',
-  柠檬: 'citrus',
-  大米: 'wheat',
-  西兰花: 'broccoli',
-  虾: 'shrimp',
-  苹果: 'apple',
-  葡萄: 'grape',
-  樱桃: 'cherry',
-  香蕉: 'banana',
-  牛肉: 'beef',
-  鸡腿: 'drumstick',
-  火腿: 'ham',
+  if (!b.expiresOn) return '日期未知'
+  const left = Math.round((Date.parse(b.expiresOn) - Date.parse(day(Date.now()))) / 86400000)
+  return left < 0 ? '已过期' : left === 0 ? '今天到期' : `还有 ${left} 天`
 }
 export function InventoryPage() {
   const p = usePlanner(),
     s = useSpace(),
-    [place, setPlace] = useState('全部'),
-    [status, setStatus] = useState('全部'),
-    [query, setQuery] = useState(''),
-    [adding, setAdding] = useState(false),
-    [editing, setEditing] = useState<Batch | null>(null),
-    [nonce, setNonce] = useState(newId),
-    [ledger, setLedger] = useState(false)
-  const all = s.batches.filter((b) => b.qty > 0),
     today = day(Date.now()),
-    soon = day(Date.now() + 3 * 86400000),
-    usable = all.filter((b) => !b.expiresOn || b.expiresOn >= today),
-    expired = all.filter((b) => b.expiresOn && b.expiresOn < today),
-    expiring = all.filter((b) => b.expiresOn >= today && b.expiresOn <= soon),
-    term = query.trim(),
-    rows = all
-      .filter(
-        (b) =>
-          (place === '全部' || b.place === place) &&
-          (status === '全部' ||
-            (status === '临期' && b.expiresOn >= today && b.expiresOn <= soon) ||
-            (status === '过期' && b.expiresOn && b.expiresOn < today)) &&
-          (!term || b.name.includes(term))
-      )
-      .sort((a, b) => {
-        const rank = (x: Batch) =>
-          x.expiresOn && x.expiresOn < today
-            ? 0
-            : x.expiresOn && x.expiresOn <= soon
-              ? 1
-              : x.expiresOn
-                ? 2
-                : 3
-        return (
-          rank(a) - rank(b) ||
-          (a.expiresOn || '9999').localeCompare(b.expiresOn || '9999') ||
-          a.name.localeCompare(b.name, 'zh-CN')
-        )
-      }),
-    meal = s.meals.find((m) => m.status === 'cooking' || m.status === 'collecting')
+    soon = day(Date.now() + 3 * 86400000)
+  const [query, setQuery] = useScopedState('stock-search', ''),
+    [status, setStatus] = useScopedState('stock-status', '全部'),
+    [place, setPlace] = useScopedState('stock-place', '全部'),
+    [expanded, setExpanded] = useScopedState<string[]>('stock-expanded', [])
+  const [editing, setEditing] = useState<Batch | null>(null),
+    [ledger, setLedger] = useState(false),
+    [nonce, setNonce] = useState(newId)
+  const all = s.batches.filter((b) => b.qty > 0)
+  const filtered = all.filter(
+    (b) =>
+      (!query.trim() || b.name.includes(query.trim())) &&
+      (place === '全部' || place === b.place) &&
+      (status === '全部' ||
+        (status === '临期' && b.expiresOn >= today && b.expiresOn <= soon) ||
+        (status === '过期' && !!b.expiresOn && b.expiresOn < today) ||
+        (status === '日期未知' && !b.expiresOn))
+  )
+  const groups = [...new Set(filtered.map(ingredientKey))]
+    .map((key) => {
+      const batches = filtered
+        .filter((b) => ingredientKey(b) === key)
+        .sort((a, b) => (a.expiresOn || '9999').localeCompare(b.expiresOn || '9999'))
+      return {
+        key,
+        name: batches[0].name,
+        unit: batches[0].unit,
+        batches,
+        qty: batches
+          .filter((b) => !b.expiresOn || b.expiresOn >= today)
+          .reduce((sum, b) => sum + b.qty, 0),
+      }
+    })
+    .sort((a, b) =>
+      (a.batches[0].expiresOn || '9999').localeCompare(b.batches[0].expiresOn || '9999')
+    )
   return (
     <View className="page-content">
       <View className="row between">
         <View>
-          <Text className="page-title">好食材，别浪费</Text>
-          <Text className="muted">照顾冰箱，也照顾每一份新鲜</Text>
+          <Text className="page-title">家里的食材</Text>
+          <Text className="muted">先用新鲜的，也照顾临期的</Text>
         </View>
         <Button
-          className="square-add"
-          onClick={() => {
-            setNonce(newId())
-            setAdding(true)
-          }}
+          className="icon-button"
+          onClick={() => p.go('capture', undefined, { kind: 'stock' })}
         >
-          <Icon name="plus-white" />
-          <SrOnly>添加食材</SrOnly>
+          <Icon name="plus" />
+          入库
         </Button>
       </View>
-      <View className="card inventory-stats row">
-        <View>
-          <Text className="stat-number">
-            {new Set(usable.map((b) => b.name + '|' + b.unit)).size}
-          </Text>
-          <Text className="muted">种食材 · 可用</Text>
-        </View>
-        <View>
-          <Text className="stat-number orange">{expiring.length}</Text>
-          <Text className="muted">
-            项临期
-            {expired.length ? ` · ${expired.length} 项过期` : ' · 优先安排'}
-          </Text>
-        </View>
+      <View className="stock-overview">
+        <Text>
+          {new Set(all.filter((b) => !b.expiresOn || b.expiresOn >= today).map(ingredientKey)).size}{' '}
+          种可用食材
+        </Text>
+        <Text>{all.filter((b) => b.expiresOn >= today && b.expiresOn <= soon).length} 批临期</Text>
+        <Text>{all.filter((b) => b.expiresOn && b.expiresOn < today).length} 批过期</Text>
       </View>
       <View className="search-box">
-        <Icon name="search" className="search-icon" />
-        <Input
-          placeholder="找一种食材"
-          value={query}
-          confirmType="search"
-          placeholderClass="input-placeholder"
-          onInput={(e) => setQuery(e.detail.value)}
-        />
-        {query && (
-          <Button className="search-clear" onClick={() => setQuery('')}>
-            <Icon name="x" />
-            <SrOnly>清除搜索</SrOnly>
-          </Button>
-        )}
+        <Icon name="search" />
+        <Input value={query} placeholder="找一种食材" onInput={(e) => setQuery(e.detail.value)} />
+        {query && <Link onClick={() => setQuery('')}>清除</Link>}
       </View>
-      <View className="filter-row">
-        {['全部', '冷藏', '冷冻', '常温'].map((f) => (
+      <View className="filter-row rail">
+        {['全部', '临期', '过期', '日期未知'].map((value) => (
           <Button
-            key={f}
-            className={'filter ' + (place === f ? 'selected' : '')}
-            onClick={() => setPlace(f)}
+            key={value}
+            className={'filter ' + (status === value ? 'selected' : '')}
+            onClick={() => setStatus(value)}
           >
-            {f}
+            {value}
           </Button>
         ))}
       </View>
-      <View className="filter-row secondary">
-        {['全部', '临期', '过期'].map((f) => (
+      <View className="filter-row rail secondary">
+        {['全部', ...STORAGE_PLACES].map((value) => (
           <Button
-            key={f}
-            className={'filter ' + (status === f ? 'selected' : '')}
-            onClick={() => setStatus(status === f ? '全部' : f)}
+            key={value}
+            className={'filter ' + (place === value ? 'selected' : '')}
+            onClick={() => setPlace(value)}
           >
-            {f}
+            {value === '全部' ? '所有位置' : value}
           </Button>
         ))}
       </View>
-      {rows.length ? (
-        rows.map((b) => (
-          <View
-            className="card stock-row row between"
-            key={b.id}
-            onClick={() => {
-              setNonce(newId())
-              setEditing(b)
-            }}
+      {groups.map((group) => (
+        <View className="stock-group" key={group.key}>
+          <Button
+            className="stock-group-heading"
+            onClick={() =>
+              setExpanded(
+                expanded.includes(group.key)
+                  ? expanded.filter((key) => key !== group.key)
+                  : [...expanded, group.key]
+              )
+            }
           >
-            <View className="ingredient-art">
-              <Icon name={art[b.name] || 'sprout'} />
-            </View>
+            <Icon name="sprout" />
             <View className="stock-copy">
-              <Text className="item-title">{b.name}</Text>
-              <Text className="muted">
-                {b.place} · {b.qty} {b.unit}
+              <Text className="item-title">{group.name}</Text>
+              <Text className="small-muted">
+                可用 {Math.round(group.qty * 1000) / 1000} {group.unit} · {group.batches.length} 批
               </Text>
             </View>
-            <Tag warm={!!b.expiresOn && b.expiresOn <= soon}>{expiry(b)}</Tag>
-            <Icon name="chevron-right" className="inline-icon" />
-          </View>
-        ))
-      ) : (
-        <Empty
-          icon={query ? 'search' : 'fridge'}
-          title={query ? '没找到这种食材' : '这里暂时没有食材'}
-          description={
-            query
-              ? `没有找到包含“${query}”的食材，换个名字试试。`
-              : '添加常买的食材，记下日期，做饭时更从容。'
-          }
-          action={
-            query
-              ? { label: '清除搜索', onClick: () => setQuery('') }
-              : {
-                  label: '添加食材',
-                  onClick: () => {
+            <Tag warm={!!group.batches[0].expiresOn && group.batches[0].expiresOn <= soon}>
+              {expiry(group.batches[0])}
+            </Tag>
+            <Icon name="chevron-down" />
+          </Button>
+          {expanded.includes(group.key) && (
+            <View className="stock-batches">
+              {group.batches.map((b) => (
+                <Button
+                  className="stock-batch-row"
+                  key={b.id}
+                  onClick={() => {
+                    setEditing(b)
                     setNonce(newId())
-                    setAdding(true)
-                  },
-                }
-          }
-        />
-      )}
-      {meal && (
-        <View className="card pale" onClick={() => p.go('shopping', meal.id)}>
-          <View className="row between">
-            <Text className="section-title">这餐还差哪些食材？</Text>
-            <Icon name="chevron-right" className="inline-icon" />
-          </View>
-          <Text className="muted">采购清单已按配方合并，过期食材不会算进可用量。</Text>
-        </View>
-      )}
-      <NavLink onClick={() => setLedger(!ledger)}>{ledger ? '收起' : '查看'}库存变动记录</NavLink>
-      {ledger && (
-        <View className="card">
-          {s.movements.length ? (
-            s.movements.map((v) => (
-              <View className="ledger-row" key={v.id}>
-                <Text>
-                  {v.delta ? `${v.name} ${v.delta > 0 ? '+' : ''}${v.delta} ${v.unit}` : v.name}
-                </Text>
-                <Text className="muted">
-                  {v.reason} · {s.members.find((m) => m.id === v.actorId)?.name || '家人'} ·{' '}
-                  {formatDateTime(v.at)}
-                </Text>
-              </View>
-            ))
-          ) : (
-            <Text className="muted">还没有库存变动记录。</Text>
+                  }}
+                >
+                  <View>
+                    <Text>
+                      {b.place} · {b.qty} {b.unit}
+                    </Text>
+                    <Text className="small-muted">
+                      {b.expiresOn || '日期未知'} · {expiry(b)}
+                    </Text>
+                  </View>
+                  <Icon name="pencil" />
+                </Button>
+              ))}
+            </View>
           )}
         </View>
-      )}
-      {adding && (
-        <FormSheet
-          title="给冰箱补点新鲜"
-          description="同一食材不同日期可以分开记；不确定保质期可以先留空。"
-          fields={[
-            { key: 'name', label: '食材名称', required: true },
-            {
-              key: 'qty',
-              label: '数量',
-              value: '1',
-              type: 'digit',
-              required: true,
-              validate: (v) =>
-                Number(v) > 0 && Number(v) <= 100000 ? undefined : '数量需大于 0，且不超过 100000',
-            },
-            {
-              key: 'unit',
-              label: '单位',
-              value: 'g',
-              type: 'select',
-              options: UNITS,
-              required: true,
-            },
-            {
-              key: 'place',
-              label: '存放位置',
-              value: '冷藏',
-              type: 'select',
-              options: STORAGE_PLACES,
-              required: true,
-            },
-            { key: 'expiresOn', label: '保质日期（可空）', type: 'date' },
-          ]}
-          submit="确认入库"
-          onClose={() => setAdding(false)}
-          onSubmit={async (v) => {
-            await p.run('stock.add', { ...v, qty: Number(v.qty), requestId: nonce }, '已放进小冰箱')
-            setAdding(false)
-          }}
+      ))}
+      {!groups.length && (
+        <Empty
+          title={all.length ? '没有符合条件的食材' : '给家里添点新鲜'}
+          description={all.length ? '试着清除搜索和筛选。' : '拍照或写一段话，整理后一起入库。'}
+          action={
+            all.length
+              ? {
+                  label: '清除筛选',
+                  onClick: () => {
+                    setQuery('')
+                    setStatus('全部')
+                    setPlace('全部')
+                  },
+                }
+              : { label: '添加食材', onClick: () => p.go('capture', undefined, { kind: 'stock' }) }
+          }
         />
+      )}
+      <Link onClick={() => setLedger(!ledger)}>{ledger ? '收起' : '查看'}库存变动记录</Link>
+      {ledger && (
+        <View className="card">
+          {s.movements.slice(0, 40).map((v) => (
+            <View className="ledger-row" key={v.id}>
+              <Text>
+                {v.name} {v.delta > 0 ? '+' : ''}
+                {v.delta} {v.unit}
+              </Text>
+              <Text className="small-muted">
+                {v.reason} · {formatDateTime(v.at)}
+              </Text>
+            </View>
+          ))}
+          {!s.movements.length && <Text className="muted">还没有变动记录。</Text>}
+        </View>
       )}
       {editing && (
         <FormSheet
-          title={editing.name + ' · 盘点'}
-          description={`当前单位是 ${editing.unit}，${expiry(editing)}。盘点就是核对实际余量，修改会留下变动记录。`}
-          render={() => (
-            <View className="danger-zone">
-              <Text className="field-help">丢弃会从可用库存中移除，但仍保留历史记录。</Text>
-              <Link
-                className="danger-link"
-                onClick={async () => {
-                  if (
-                    await confirm(
-                      '丢弃这批食材',
-                      '这批食材会记为丢弃并从可用库存中移除，历史记录仍会保留。'
-                    )
-                  ) {
-                    await p.run(
-                      'stock.adjust',
-                      {
-                        id: editing.id,
-                        qty: 0,
-                        expectedQty: editing.qty,
-                        reason: 'discard',
-                        requestId: nonce,
-                      },
-                      '已丢弃这批食材'
-                    )
-                    setEditing(null)
-                  }
-                }}
-              >
-                <Icon name="trash-2" className="inline-icon" />
-                全部丢弃这批食材
-              </Link>
-            </View>
-          )}
+          title="盘点这批食材"
+          draftScope={editing.id}
+          baseRevision={s.inventoryRevision || 0}
           fields={[
-            { key: 'name', label: '食材名称', value: editing.name, required: true },
+            { key: 'name', label: '食材', value: editing.name, required: true },
             {
               key: 'qty',
-              label: '实际余量（填 0 表示已用完）',
+              label: `实际余量（${editing.unit}）`,
               value: String(editing.qty),
               type: 'digit',
               required: true,
               validate: (v) =>
-                Number(v) >= 0 && Number(v) <= 100000 ? undefined : '余量需为 0–100000',
+                Number(v) >= 0 && Number(v) <= 100000 ? undefined : '余量为 0–100000，0 表示用完',
             },
             {
               key: 'place',
@@ -316,38 +212,46 @@ export function InventoryPage() {
               value: editing.place,
               type: 'select',
               options: STORAGE_PLACES,
-              required: true,
             },
-            {
-              key: 'expiresOn',
-              label: '保质日期',
-              value: editing.expiresOn,
-              type: 'date',
-            },
+            { key: 'expiresOn', label: '保质日期，可留空', value: editing.expiresOn, type: 'date' },
           ]}
-          submit="保存盘点结果"
+          render={() => (
+            <Link
+              className="danger-link"
+              onClick={async () => {
+                if (await confirm('丢弃这批食材', '将实际余量记为 0，并保留变动记录。')) {
+                  await p.run('stock.adjust', {
+                    id: editing.id,
+                    expectedQty: editing.qty,
+                    qty: 0,
+                    reason: 'discard',
+                    requestId: nonce,
+                  })
+                  setEditing(null)
+                }
+              }}
+            >
+              丢弃这批食材
+            </Link>
+          )}
+          submit="保存盘点"
           onClose={() => setEditing(null)}
           onSubmit={async (v) => {
             await p.run(
               'stock.update',
               {
                 id: editing.id,
-                name: v.name,
-                place: v.place,
-                expiresOn: v.expiresOn,
+                ...v,
                 qty: Number(v.qty),
                 expectedQty: editing.qty,
                 requestId: nonce,
               },
-              '已更新食材'
+              '盘点已保存'
             )
             setEditing(null)
           }}
         />
       )}
-      <Text className="local-note">
-        同一食材多次买入会分别记日期；已过期食材不计入可用库存，也不参与推荐。
-      </Text>
     </View>
   )
 }

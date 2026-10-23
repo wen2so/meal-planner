@@ -38,6 +38,7 @@ interface Response<T> {
   jobStatus?: string
   review?: MealReview
   task?: AssistantTask
+  protocolVersion?: number
 }
 const TOKEN_KEY = 'meiwei-yuni.remote.token'
 const ACTIVE_SPACE_KEY = 'meiwei-yuni.remote.space'
@@ -62,6 +63,7 @@ export class RemoteClient implements PlannerClient {
   private token = ''
   private session!: Session
   private reading: Promise<Session> | null = null
+  private protocolVersion = 1
   private uploaded = new Map<string, string>()
   constructor(apiBase: string) {
     const base = String(apiBase || '').replace(/\/$/, '')
@@ -148,6 +150,7 @@ export class RemoteClient implements PlannerClient {
     // 切换空间时若旧请求晚到，不覆盖用户已经选择的空间。
     if (requested && this.session.activeSpaceId !== requested) return this.snapshot()
     if (!r.space || !r.actorId || !r.spaces?.length) throw new Error('数据加载失败，请稍后重试')
+    this.protocolVersion = Number(r.protocolVersion || 1)
     const incoming = r.space,
       cached = this.session?.spaces.find((s) => s.id === incoming.id),
       space = cached && cached.revision > incoming.revision ? cached : incoming
@@ -173,14 +176,15 @@ export class RemoteClient implements PlannerClient {
     Taro.setStorageSync(ACTIVE_SPACE_KEY, this.session.activeSpaceId)
   }
   private async upload(photo: string) {
+    const spaceId = this.session.activeSpaceId
     if (['salad', 'bowl', 'soup', 'greens'].includes(photo) || photo.startsWith('spaces/'))
       return photo
-    const cacheKey = this.session.activeSpaceId + ':' + photo
+    const cacheKey = spaceId + ':' + photo
     if (this.uploaded.has(cacheKey)) return this.uploaded.get(cacheKey)!
     const ext = /\.(png|webp|jpe?g)(?:$|\?)/i.exec(photo)?.[1]?.toLowerCase() || 'jpg',
       data = await readBase64(photo),
       result = await this.call<Response<unknown>>('/api/upload', {
-        spaceId: this.session.activeSpaceId,
+        spaceId,
         data,
         ext,
       })
@@ -189,6 +193,8 @@ export class RemoteClient implements PlannerClient {
     return result.fileId
   }
   async run(command: string, data: Record<string, unknown> = {}): Promise<Outcome> {
+    // 新页面不能让旧接口忽略最终菜单集合、临时配方或库存版本。
+    if (this.protocolVersion < 2) throw new Error('餐桌暂时无法保存，请稍后再试')
     const payload = { ...data }
     const spaceId = this.session.activeSpaceId
     if (
@@ -207,20 +213,56 @@ export class RemoteClient implements PlannerClient {
     const pending: Record<string, string> = Taro.getStorageSync(operationKey) || {}
     const fingerprint = stableJson({ command, data })
     const once =
-      ['dish.create', 'meal.create', 'meal.applyPlan', 'dish.collect'].includes(command) &&
-      !payload.requestId
+      ['dish.create', 'meal.create', 'meal.applyPlan', 'meal.repeat', 'dish.collect'].includes(
+        command
+      ) && !payload.requestId
     if (once) {
       payload.requestId = pending[fingerprint] || newId()
       pending[fingerprint] = String(payload.requestId)
       Taro.setStorageSync(operationKey, pending)
     }
+    const preparedKey = operationKey + ':prepared'
+    const prepared: Record<string, { hash: string; payload: Record<string, unknown>; at: number }> =
+      Taro.getStorageSync(preparedKey) || {}
+    const retryKey = payload.requestId
+      ? command + ':' + payload.requestId
+      : command === 'meal.complete'
+        ? command + ':' + payload.mealId
+        : ''
+    const inputHash = stableJson({ ...data, revision: undefined, inventoryRevision: undefined })
+    if (retryKey && prepared[retryKey]) {
+      if (prepared[retryKey].hash !== inputHash)
+        throw new Error('上次提交结果还未确认，请先重试原操作')
+      Object.assign(payload, prepared[retryKey].payload)
+    }
     if (typeof payload.photo === 'string' && payload.photo)
       payload.photo = await this.upload(payload.photo)
-    const result = await this.call<Response<Outcome>>('/api/execute', {
-      spaceId,
-      command,
-      data: payload,
-    })
+    if (retryKey) {
+      prepared[retryKey] = { hash: inputHash, payload, at: Date.now() }
+      Taro.setStorageSync(preparedKey, prepared)
+    }
+    let result: Response<Outcome>
+    try {
+      result = await this.call<Response<Outcome>>('/api/execute', {
+        spaceId,
+        command,
+        data: payload,
+      })
+    } catch (e) {
+      if (
+        retryKey &&
+        e instanceof ApiError &&
+        !['NETWORK', 'PROCESSING', 'SERVER_ERROR'].includes(e.code)
+      ) {
+        delete prepared[retryKey]
+        Taro.setStorageSync(preparedKey, prepared)
+      }
+      throw e
+    }
+    if (retryKey) {
+      delete prepared[retryKey]
+      Taro.setStorageSync(preparedKey, prepared)
+    }
     if (once) {
       delete pending[fingerprint]
       Taro.setStorageSync(operationKey, pending)

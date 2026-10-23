@@ -11,10 +11,6 @@ export function useScopedState<T>(
   revision?: number
 ): [T, Dispatch<SetStateAction<T>>, () => void, boolean] {
   const context = useContext(Planner)
-  const [initialValue] = useState<T>(() =>
-    typeof initial === 'function' ? (initial as () => T)() : initial
-  )
-  const base = useRef(initialValue)
   const object = context
     ? context.screen +
       ':' +
@@ -27,11 +23,36 @@ export function useScopedState<T>(
   const key = context
     ? draftKey(context.session.actorId, context.session.activeSpaceId, object, field)
     : ''
+  const base = useRef<{ key: string; value: T }>()
+  if (!base.current || base.current.key !== key)
+    base.current = { key, value: typeof initial === 'function' ? (initial as () => T)() : initial }
+  // 页面在切换餐桌或餐次后可能继续挂载，默认值也必须跟随归属重新取值。
+  const initialValue = base.current.value
   function read() {
     try {
-      return restoreDraft(Taro.getStorageSync(key), base.current, Date.now())
+      let stored = Taro.getStorageSync(key)
+      if (!stored && context?.screen === 'edit') {
+        const objects = context.dishId
+          ? ['detail:' + context.dishId]
+          : ['menu:', 'home:', 'recognition:']
+        for (const previous of objects) {
+          const oldKey = draftKey(
+            context.session.actorId,
+            context.session.activeSpaceId,
+            previous,
+            field
+          )
+          const old = Taro.getStorageSync(oldKey)
+          if (old) {
+            stored = old
+            Taro.setStorageSync(key, old)
+            break
+          }
+        }
+      }
+      return restoreDraft(stored, initialValue, Date.now())
     } catch {
-      return { value: base.current, at: Date.now(), revision }
+      return { value: initialValue, at: Date.now(), revision }
     }
   }
   const [state, setState] = useState(() => ({ key, draft: read() }))
@@ -55,7 +76,7 @@ export function useScopedState<T>(
     } catch {
       /* 保留当前可用流程 */
     }
-    setState({ key, draft: { value: base.current, at: Date.now(), revision } })
+    setState({ key, draft: { value: initialValue, at: Date.now(), revision } })
   }
   return [
     current.value,

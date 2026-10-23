@@ -1,7 +1,7 @@
 import { INPUT_LIMITS as L } from '../domain/validation'
 import { useRef, useState } from 'react'
 import { View, Text, Button, Switch } from '@tarojs/components'
-import Taro from '@tarojs/taro'
+import Taro, { useRouter } from '@tarojs/taro'
 import { APP_NAME, APP_DESCRIPTION } from '../brand'
 import { usePlanner, useSpace } from '../services/context'
 import { Primary, Link, NavLink, FormSheet, Tag, confirm, notify } from '../components/ui'
@@ -13,7 +13,7 @@ export default function SpacePage() {
   const p = usePlanner(),
     s = useSpace(),
     me = s.members.find((m) => m.id === p.session.actorId)!
-  const [form, setForm] = useState(''),
+  const [form, setForm] = useState(useRouter().params.form || ''),
     [invite, setInvite] = useState(''),
     [inviting, setInviting] = useState(false),
     invitingRef = useRef(false),
@@ -27,7 +27,10 @@ export default function SpacePage() {
     setInviting(true)
     try {
       const token = await p.run('space.invite', {}, '邀请已生成')
-      if (typeof token === 'string') setInvite(token)
+      if (typeof token === 'string') {
+        setInvite(token)
+        p.setShareInvite(token)
+      }
     } finally {
       invitingRef.current = false
       setInviting(false)

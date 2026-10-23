@@ -29,7 +29,7 @@ export async function addDishToMeal(p: PlannerContext, s: Space, dishId: string)
   }
   if (target) {
     await p.run('meal.chooseMany', { mealId: target.id, dishIds: [dishId] })
-    p.go('meal', target.id)
+    p.setMealTarget(target.id)
     return { mealId: target.id, created: false }
   }
   const id = await p.run('meal.create', {
@@ -39,6 +39,6 @@ export async function addDishToMeal(p: PlannerContext, s: Space, dishId: string)
     servings: s.members.length,
     dishIds: [dishId],
   })
-  p.go('meal', String(id))
+  p.setMealTarget(String(id))
   return { mealId: String(id), created: true }
 }
