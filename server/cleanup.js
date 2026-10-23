@@ -9,9 +9,6 @@ function referencedPhotoIds(spaces) {
     for (const meal of space.meals || [])
       for (const dish of [...(meal.dishes || []), ...(meal.candidates || [])])
         if (dish.photo) referenced.add(dish.photo)
-    // AI 初稿在 receipts 中保留到任务过期；期间不能删掉对应图片。
-    for (const receipt of Object.values(space.receipts || {}))
-      for (const photo of [receipt?.draft?.photo, receipt?.photo]) if (photo) referenced.add(photo)
   }
   return referenced
 }

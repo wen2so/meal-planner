@@ -4,7 +4,6 @@ import type { Space, Outcome } from '../domain'
 import type { Session } from './session'
 import { newId } from './ids'
 import type { PlannerClient } from './client'
-import type { RecognitionDraft } from './context'
 import { setRemotePhotoUrls } from './photos'
 import { stableJson } from '../domain/commands'
 import type { ReviewInput, MealReview } from '../domain/meal-review'
@@ -28,14 +27,12 @@ interface Response<T> {
   spaces?: Partial<Space>[]
   space?: Space
   result?: unknown
-  draft?: RecognitionDraft
   urls?: Record<string, string>
   token?: string
   fileId?: string
   url?: string
   left?: boolean
   invite?: { spaceName: string; expiresAt: number }
-  jobStatus?: string
   review?: MealReview
   task?: AssistantTask
   protocolVersion?: number
@@ -83,7 +80,7 @@ export class RemoteClient implements PlannerClient {
       method: 'POST',
       data: { ...payload, protocolVersion: 2 },
       header,
-      timeout: path === '/api/recognize' ? 40000 : 25000,
+      timeout: 25000,
     }).catch(() => {
       throw new ApiError('网络连接失败，结果尚未确认，请重试', 'NETWORK')
     })
@@ -118,6 +115,12 @@ export class RemoteClient implements PlannerClient {
     }
     const result = response.data as T
     if (response.statusCode < 200 || response.statusCode >= 300 || !result?.ok) {
+      if (path.startsWith('/api/assistant/') && result?.error?.code === 'UNKNOWN_ACTION')
+        throw new ApiError(
+          'AI 服务尚未就绪，输入已保留，可先手动录入',
+          'SERVICE_UPDATE_REQUIRED',
+          response.statusCode
+        )
       throw new ApiError(
         result?.error?.message || '服务返回异常，请稍后重试',
         result?.error?.code || 'SERVER_ERROR',
@@ -193,8 +196,8 @@ export class RemoteClient implements PlannerClient {
     return result.fileId
   }
   async run(command: string, data: Record<string, unknown> = {}): Promise<Outcome> {
-    // 新页面不能让旧接口忽略最终菜单集合、临时配方或库存版本。
-    if (this.protocolVersion < 2) throw new Error('餐桌暂时无法保存，请稍后再试')
+    if (this.protocolVersion !== 2)
+      throw new Error('餐桌服务尚未更新，输入已保留，请更新服务后继续')
     const payload = { ...data }
     const spaceId = this.session.activeSpaceId
     if (
@@ -300,34 +303,6 @@ export class RemoteClient implements PlannerClient {
     if (!result.invite) throw new Error('邀请无效、已过期或已使用')
     return result.invite
   }
-  async recognize(kind: RecognitionDraft['kind'], photo: string, requestId: string) {
-    const fileId = await this.upload(photo)
-    let result: Response<unknown>
-    try {
-      result = await this.call<Response<unknown>>('/api/recognize', {
-        spaceId: this.session.activeSpaceId,
-        kind,
-        photo: fileId,
-        requestId,
-      })
-    } catch (error) {
-      if (!(error instanceof ApiError) || !['NETWORK', 'PROCESSING'].includes(error.code))
-        throw error
-      result = await this.call<Response<unknown>>('/api/recognize/status', {
-        spaceId: this.session.activeSpaceId,
-        data: { requestId },
-      })
-      if (!result.draft)
-        throw new ApiError(
-          result.jobStatus === 'running'
-            ? '识别仍在处理中，稍后再次点击可取回结果'
-            : '识别尚未完成，请重试',
-          'PROCESSING'
-        )
-    }
-    if (!result.draft) throw new Error('识别结果为空，请手动录入')
-    return result.draft
-  }
   async reviewMeal(input: ReviewInput, start = false): Promise<MealReview> {
     const result = await this.call<Response<unknown>>(
       start ? '/api/meal/review' : '/api/meal/review/get',
@@ -340,6 +315,8 @@ export class RemoteClient implements PlannerClient {
     return result.review
   }
   async startAssistantTask(input: AssistantInput): Promise<AssistantTask> {
+    if (this.protocolVersion !== 2)
+      throw new ApiError('AI 服务尚未更新，输入已保留，可先手动录入', 'SERVICE_UPDATE_REQUIRED')
     const spaceId = this.session.activeSpaceId
     const data = { ...input }
     if (data.photo) data.photo = await this.upload(data.photo)

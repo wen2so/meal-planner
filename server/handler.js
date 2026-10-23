@@ -23,10 +23,6 @@ function publicSpace(space, actorId, now, reviewLimit, assistantLimit = 20) {
       used: Number(s.receipts['assistant-use:' + actorId + ':' + today] || 0),
       limit: assistantLimit,
     },
-    recognize: {
-      used: Number(s.receipts['ai-use:' + actorId + ':' + today] || 0),
-      limit: 20,
-    },
     review: {
       used: Number(s.receipts['review-use:' + actorId + ':' + today] || 0),
       limit: Math.max(0, Number(reviewLimit) || 0),
@@ -61,7 +57,7 @@ function assertSpaceId(value) {
   return spaceId
 }
 
-exports.createHandler = function createHandler(store, recognize, makeEnv, reviewer, assistant) {
+exports.createHandler = function createHandler(store, makeEnv, reviewer, assistant) {
   return async function handle(event, actorId) {
     requireThat(actorId, '请先通过微信登录', 'UNAUTHENTICATED')
     requireThat(event && typeof event === 'object', '请求格式不正确')
@@ -224,99 +220,6 @@ exports.createHandler = function createHandler(store, recognize, makeEnv, review
       requireThat(reviewer, '这一餐的点评暂不可用，可以继续安排用餐', 'AI_NOT_CONFIGURED')
       return {
         review: await reviewer[action === 'meal.review' ? 'start' : 'get'](spaceId, actorId, data),
-      }
-    }
-    if (action === 'recognize.status') {
-      const s = await store.get(spaceId)
-      memberOf(s, actorId)
-      const record =
-        s.receipts['ai-job:' + actorId + ':' + text(data.requestId, '识别请求标识', 100)]
-      return {
-        jobStatus: record?.status || 'missing',
-        ...(record?.status === 'done' ? { draft: record.draft } : {}),
-      }
-    }
-    if (action === 'recognize') {
-      requireThat(['成品照片', '菜谱截图', '食材照片'].includes(data.kind), '识别类型不受支持')
-      assertPhoto(data.photo, spaceId, actorId)
-      requireThat(
-        typeof data.photo === 'string' && data.photo.startsWith('spaces/'),
-        '请先上传待识别照片'
-      )
-      const key = 'ai-job:' + actorId + ':' + text(data.requestId, '识别请求标识', 100),
-        input = data.kind + ':' + data.photo,
-        attempt = env.id() + ':' + env.now,
-        usage = 'ai-use:' + actorId + ':' + day(env.now)
-      const reservation = await store.update(spaceId, (s) => {
-        memberOf(s, actorId)
-        const old = s.receipts[key]
-        if (old)
-          requireThat(
-            (old.input || (old.draft && old.draft.kind + ':' + old.draft.photo)) === input,
-            '识别内容已变化，请使用新的操作标识',
-            'CONFLICT'
-          )
-        if (old?.status === 'done') return { space: s, result: { cached: old.draft } }
-        if (old?.status === 'running' && env.now - old.createdAt < 90000)
-          throw new DomainError('PROCESSING', '识别仍在处理中，请稍后重试')
-        requireThat(
-          Number(s.receipts[usage] || 0) < 20,
-          '今天的识别次数用完了（每人每天 20 次），可以手动录入菜品',
-          'QUOTA'
-        )
-        for (const k of Object.keys(s.receipts))
-          if (
-            k.startsWith('ai-job:') &&
-            env.now - (s.receipts[k]?.createdAt || env.now) > 7 * 86400000
-          )
-            delete s.receipts[k]
-        s.receipts[usage] = Number(s.receipts[usage] || 0) + 1
-        s.receipts[key] = {
-          status: 'running',
-          createdAt: env.now,
-          input,
-          photo: data.photo,
-          attempt,
-        }
-        s.revision++
-        return { space: s, result: { run: true } }
-      })
-      if (reservation.result.cached) return { draft: reservation.result.cached }
-      try {
-        const draft = await recognize(data.kind, data.photo)
-        await store.update(spaceId, (s) => {
-          memberOf(s, actorId)
-          requireThat(
-            s.receipts[key]?.attempt === attempt,
-            '识别任务已更新，请重新取回结果',
-            'CONFLICT'
-          )
-          s.receipts[key] = {
-            status: 'done',
-            createdAt: env.now,
-            input,
-            photo: data.photo,
-            attempt,
-            draft,
-          }
-          s.revision++
-          return { space: s, result: null }
-        })
-        return { draft }
-      } catch (error) {
-        await store.update(spaceId, (s) => {
-          if (s.receipts[key]?.attempt === attempt)
-            s.receipts[key] = {
-              status: 'failed',
-              createdAt: env.now,
-              input,
-              photo: data.photo,
-              attempt,
-            }
-          return { space: s, result: null }
-        })
-        if (error.code === 'AI_NOT_CONFIGURED' || error.code === 'AI_FORMAT') throw error
-        throw new DomainError('AI_UNAVAILABLE', '识别暂不可用，请重试或手动录入；不会自动保存菜品')
       }
     }
     throw new DomainError('UNKNOWN_ACTION', '不支持的接口')

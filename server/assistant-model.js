@@ -114,8 +114,17 @@ function makeAssistantModel(storage, env = process.env, fetcher = fetch) {
     const content = [{ type: 'text', text: JSON.stringify(context) }]
     if (input.photo) {
       const b = await storage.read(input.photo)
+      requireThat(Buffer.isBuffer(b) && b.length > 0, '图片读取失败')
       requireThat(b.length <= 6 * 1024 * 1024, '图片不能超过 6MB')
-      const mime = b[0] === 0xff ? 'image/jpeg' : b[0] === 0x89 ? 'image/png' : 'image/webp'
+      const mime =
+        b[0] === 0xff && b[1] === 0xd8
+          ? 'image/jpeg'
+          : b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+            ? 'image/png'
+            : b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP'
+              ? 'image/webp'
+              : ''
+      requireThat(mime, '只支持 JPEG、PNG 和 WebP 图片')
       content.push({
         type: 'image_url',
         image_url: { url: 'data:' + mime + ';base64,' + b.toString('base64') },

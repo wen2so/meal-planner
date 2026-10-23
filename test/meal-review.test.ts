@@ -184,12 +184,7 @@ test(
       },
       { now: () => env.now }
     )
-    const handler = createHandler(
-      store,
-      async () => ({}),
-      () => env,
-      reviewer
-    )
+    const handler = createHandler(store, () => env, reviewer)
     const result = await handler(
       {
         action: 'execute',

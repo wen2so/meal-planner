@@ -97,7 +97,6 @@ export interface Space {
   meals: Meal[]
   aiReviewEnabled?: boolean
   limits?: {
-    recognize: { used: number; limit: number }
     review: { used: number; limit: number }
     assistant?: { used: number; limit: number }
   }

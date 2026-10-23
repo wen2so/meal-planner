@@ -17,7 +17,6 @@ const hasOss = (() => {
   }
 })()
 const { createHandler } = require('../server/handler.js')
-const { parseVision, makeVision } = require('../server/vision.js')
 const { exchangeCode, signSession, verifySession } = require('../server/auth.js')
 const { FileStore } = require('../server/store.js')
 const { createStorage } = require('../server/storage.js')
@@ -45,54 +44,10 @@ function memoryStore(initial: Space[] = []) {
 }
 const env = () => ({ now: 1792483200000, id: () => 'new', random: () => 0.1 })
 
-test('recognition caches bind the input and expose status only to the requesting member', async () => {
-  const store = memoryStore([createSpace('space', '家', 'owner', '我')])
-  let calls = 0
-  const handle = createHandler(
-    store,
-    async (kind: string, photo: string) => {
-      calls++
-      return { kind, photo, source: 'ai', dish: { verified: false } }
-    },
-    env
-  )
-  const event = {
-    action: 'recognize',
-    spaceId: 'space',
-    data: { kind: '成品照片', photo: 'spaces/space/owner/image.jpg', requestId: 'input' },
-  }
-  await handle(event, 'owner')
-  const status = await handle(
-    { action: 'recognize.status', spaceId: 'space', data: { requestId: 'input' } },
-    'owner'
-  )
-  assert.equal(status.jobStatus, 'done')
-  assert.equal(status.draft.kind, '成品照片')
-  await assert.rejects(
-    () => handle({ ...event, data: { ...event.data, kind: '食材照片' } }, 'owner'),
-    /识别内容已变化/
-  )
-  await assert.rejects(
-    () =>
-      handle(
-        { action: 'recognize.status', spaceId: 'space', data: { requestId: 'input' } },
-        'outsider'
-      ),
-    /尚未加入/
-  )
-  assert.equal(calls, 1)
-})
-
 test('server handler ignores forged user IDs and enforces membership on reads and writes', async () => {
   const owner = createSpace('space', '家', 'owner', '我'),
     store = memoryStore([owner]),
-    handle = createHandler(
-      store,
-      async () => {
-        throw new Error('not configured')
-      },
-      env
-    )
+    handle = createHandler(store, env)
   await assert.rejects(
     () => handle({ action: 'space.get', spaceId: 'space', data: { actorId: 'owner' } }, 'outsider'),
     /尚未加入/
@@ -119,7 +74,6 @@ test('server handler ignores forged user IDs and enforces membership on reads an
   assert.deepEqual(response.space.receipts, {})
   assert.deepEqual(response.space.limits, {
     assistant: { used: 0, limit: 20 },
-    recognize: { used: 0, limit: 20 },
     review: { used: 0, limit: 0 },
   })
 })
@@ -127,7 +81,7 @@ test('server handler ignores forged user IDs and enforces membership on reads an
 test('invited members can join through the server handler and read the joined space', async () => {
   const owner = createSpace('space', '家', 'owner', '我'),
     store = memoryStore([owner]),
-    handle = createHandler(store, async () => null, env)
+    handle = createHandler(store, env)
   const token = (
     await handle(
       { action: 'execute', spaceId: 'space', command: 'space.invite', data: {} },
@@ -152,7 +106,7 @@ test('invited members can join through the server handler and read the joined sp
 test('invitation preview validates the token before asking for a nickname', async () => {
   const owner = createSpace('space', '家', 'owner', '我'),
     store = memoryStore([owner]),
-    handle = createHandler(store, async () => null, env)
+    handle = createHandler(store, env)
   const token = (
     await handle(
       { action: 'execute', spaceId: 'space', command: 'space.invite', data: {} },
@@ -173,87 +127,9 @@ test('invitation preview validates the token before asking for a nickname', asyn
     /邀请无效/
   )
 })
-test('vision output is treated as a draft and cannot inject URLs or mark itself verified', () => {
-  const draft = parseVision(
-    JSON.stringify({
-      name: '一道菜',
-      photo: 'https://evil.example/x',
-      verified: true,
-      ingredients: [{ name: '菠菜', qty: null, unit: 'g' }],
-      steps: ['核对后制作'],
-    }),
-    '成品照片',
-    'spaces/s/u/photo.jpg'
-  )
-  assert.equal(draft.dish.verified, false)
-  assert.equal(draft.dish.photo, 'spaces/s/u/photo.jpg')
-  assert.equal(draft.dish.ingredients[0].qty, 0)
-  assert.throws(() => parseVision('这不是 JSON', '成品照片', 'x'), /有效 JSON/)
-  const ingredient = parseVision(
-    JSON.stringify({ name: '菠菜', qty: 200, unit: 'G', category: '蔬菜' }),
-    '食材照片',
-    'spaces/s/u/photo.jpg'
-  )
-  assert.deepEqual(ingredient.dish.ingredients, [{ name: '菠菜', qty: 200, unit: 'g' }])
-  assert.equal(ingredient.source, 'ai')
-  const nested = parseVision(
-    JSON.stringify({ name: '菠菜', ingredients: [{ name: '菠菜', qty: 200, unit: 'g' }] }),
-    '食材照片',
-    'spaces/s/u/photo.jpg'
-  )
-  assert.deepEqual(nested.dish.ingredients, [{ name: '菠菜', qty: 200, unit: 'g' }])
-})
-
-test('AI jobs reuse successful request IDs and enforce the daily quota before calling a model', async () => {
-  const space = createSpace('space', '家', 'owner', '我'),
-    store = memoryStore([space])
-  let calls = 0
-  const handle = createHandler(
-    store,
-    async () => {
-      calls++
-      return { source: 'ai', dish: { verified: false } }
-    },
-    env
-  )
-  const event = (id: string) => ({
-    action: 'recognize',
-    spaceId: 'space',
-    data: { kind: '成品照片', photo: 'spaces/space/owner/photo.jpg', requestId: id },
-  })
-  await handle(event('first'), 'owner')
-  await handle(event('first'), 'owner')
-  assert.equal(calls, 1)
-  for (let i = 1; i < 20; i++) await handle(event('job' + i), 'owner')
-  await assert.rejects(() => handle(event('over-quota'), 'owner'), /次数用完/)
-  assert.equal(calls, 20)
-  await assert.rejects(
-    () =>
-      handle(
-        {
-          ...event('forged'),
-          data: { ...event('forged').data, photo: 'spaces/other/owner/file.jpg' },
-        },
-        'owner'
-      ),
-    /自己的餐桌/
-  )
-  await assert.rejects(
-    () =>
-      handle(
-        {
-          ...event('traversal'),
-          data: { ...event('traversal').data, photo: 'spaces/space/owner/../../other/file.jpg' },
-        },
-        'owner'
-      ),
-    /自己的餐桌/
-  )
-})
-
 test('concurrent first login reuses a deterministic home without overwriting it', async () => {
   const store = memoryStore()
-  const handle = createHandler(store, async () => null, env)
+  const handle = createHandler(store, env)
   const result = await Promise.all([
     handle({ action: 'bootstrap' }, 'owner'),
     handle({ action: 'bootstrap' }, 'owner'),
@@ -261,60 +137,6 @@ test('concurrent first login reuses a deterministic home without overwriting it'
   assert.equal(store.records.size, 1)
   assert.equal(result[0].space.id, result[1].space.id)
   assert.equal(store.records.get(result[0].space.id)!.ownerId, 'owner')
-})
-
-test('vision transport uses configured HTTPS endpoint, image bytes and a private authorization header', async () => {
-  let captured: { url?: string; options?: { headers: Record<string, string>; body: string } } = {}
-  const image = Buffer.from([255, 216, 255, 224])
-  const model = makeVision(
-    { read: async () => image },
-    {
-      AI_API_KEY: 'unit-test-only',
-      AI_MODEL: 'test-vision',
-      AI_BASE_URL: 'https://model.example.test/v1',
-    },
-    async (url: string, options: { headers: Record<string, string>; body: string }) => {
-      captured = { url, options }
-      return {
-        ok: true,
-        json: async () => ({
-          choices: [
-            {
-              message: {
-                content: JSON.stringify({
-                  name: '待确认菜品',
-                  ingredients: [{ name: '菠菜', qty: 0, unit: 'g' }],
-                }),
-              },
-            },
-          ],
-        }),
-      }
-    }
-  )
-  const draft = await model('成品照片', 'spaces/s/u/a.jpg')
-  assert.equal(captured.url, 'https://model.example.test/v1/chat/completions')
-  assert.equal(captured.options!.headers.Authorization, 'Bearer unit-test-only')
-  assert.equal(
-    JSON.parse(captured.options!.body).messages[1].content[1].image_url.url,
-    'data:image/jpeg;base64,' + image.toString('base64')
-  )
-  assert.equal(draft.dish.verified, false)
-  assert.ok(!JSON.stringify(draft).includes('unit-test-only'))
-})
-
-test('vision is optional: missing configuration returns a clear code without leaking secrets', async () => {
-  const model = makeVision({ read: async () => Buffer.from([]) }, {}, async () => {
-    throw new Error('must not call')
-  })
-  await assert.rejects(
-    () => model('成品照片', 'spaces/s/u/a.jpg'),
-    (error: Error & { code: string }) => {
-      assert.equal(error.code, 'AI_NOT_CONFIGURED')
-      assert.match(error.message, /图片识别暂不可用/)
-      return true
-    }
-  )
 })
 
 test('session tokens are signed, expire and reject tampering', () => {

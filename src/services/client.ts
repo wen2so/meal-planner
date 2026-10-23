@@ -1,6 +1,5 @@
 import type { Session } from './session'
 import type { Space, Outcome } from '../domain'
-import type { RecognitionDraft } from './context'
 import type { ReviewInput, MealReview } from '../domain/meal-review'
 import type { AssistantInput, AssistantTask } from '../domain/assistant'
 
@@ -16,9 +15,4 @@ export interface PlannerClient {
   reviewMeal(input: ReviewInput, start?: boolean): Promise<MealReview>
   startAssistantTask(input: AssistantInput): Promise<AssistantTask>
   getAssistantTask(id: string): Promise<AssistantTask>
-  recognize(
-    kind: RecognitionDraft['kind'],
-    photo: string,
-    requestId: string
-  ): Promise<RecognitionDraft>
 }

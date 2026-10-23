@@ -13,6 +13,7 @@
     "server:cleanup": "node server/cleanup.js",
     "server:cleanup:dry": "node server/cleanup.js --dry-run",
     "server:start": "node server/index.js",
+    "server:verify": "node scripts/verify-api.cjs",
     "icons": "node scripts/generate-icons.cjs",
     "pretest": "npm run build:server",
     "typecheck": "tsc --noEmit",

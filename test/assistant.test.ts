@@ -37,7 +37,6 @@ test('applying an assistant plan is atomic, keeps recipe edits and blocks old cl
     let n = 0
     const handle = createHandler(
       store,
-      async () => null,
       () => ({ now: Date.now(), id: () => 'apply-' + ++n, random: () => 0 }),
       undefined,
       assistant

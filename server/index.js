@@ -6,7 +6,6 @@ const { FileStore } = require('./store.js')
 const { createStorage } = require('./storage.js')
 const { exchangeCode, signSession, verifySession } = require('./auth.js')
 const { createHandler } = require('./handler.js')
-const { makeVision } = require('./vision.js')
 const { makeMealReviewModel } = require('./meal-review-model.js')
 const { createMealReviewer } = require('./meal-review.js')
 const { makeAssistantModel } = require('./assistant-model.js')
@@ -71,13 +70,12 @@ function baseUrl(env, req) {
     protocol = forwarded || (req.socket.encrypted ? 'https' : 'http')
   return protocol + '://' + String(req.headers.host || 'localhost')
 }
-function collectPhotoUrls(space, draft) {
+function collectPhotoUrls(space) {
   const photos = [
     ...(space?.dishes || []).map((d) => d.photo),
     ...(space?.meals || []).flatMap((m) =>
       [...(m.dishes || []), ...(m.candidates || [])].map((d) => d.photo)
     ),
-    draft?.photo,
   ]
   return [...new Set(photos.filter((p) => typeof p === 'string' && p.startsWith('spaces/')))]
 }
@@ -128,7 +126,6 @@ function createServer(options = {}) {
     ),
     handler = createHandler(
       store,
-      makeVision(storage, env, options.fetcher || fetch),
       () => ({
         now: Date.now(),
         id: () => crypto.randomUUID(),
@@ -152,7 +149,12 @@ function createServer(options = {}) {
         return
       }
       if (req.method === 'GET' && pathname === '/health') {
-        json(res, 200, { ok: true, service: 'meiwei-yuni' })
+        json(res, 200, {
+          ok: true,
+          service: 'meiwei-yuni',
+          apiVersion: 2,
+          features: ['assistant.tasks', 'assistant.images', 'inventory.batch'],
+        })
         return
       }
       if (req.method === 'GET' && pathname.startsWith('/uploads/')) {
@@ -214,18 +216,11 @@ function createServer(options = {}) {
         data: body.data,
         protocolVersion: body.protocolVersion,
       }
-      if (action === 'recognize') {
-        event.data = {
-          kind: body.kind,
-          photo: body.photo,
-          requestId: body.requestId,
-        }
-      }
       if (action === 'space.create') {
         event.data = { name: body.name, nickname: body.nickname }
       }
       const result = await handler(event, actorId),
-        photos = collectPhotoUrls(result.space, result.draft),
+        photos = collectPhotoUrls(result.space),
         urls = Object.fromEntries(
           photos.map((photo) => [photo, storage.url(photo, baseUrl(env, req))])
         )

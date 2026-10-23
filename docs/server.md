@@ -26,7 +26,7 @@ AppID 不是密钥，可以写入本地配置；`WECHAT_APP_SECRET`、`SESSION_S
 ## 部署步骤
 
 1. 在微信公众平台注册小程序并拿到 AppID；在「开发管理 → 开发设置」生成 AppSecret。
-2. 把仓库放到云服务器（Node.js 18 或以上）：
+2. 把仓库放到云服务器（构建环境使用 Node.js 24 或以上）：
 
 ```sh
 npm ci
@@ -123,24 +123,24 @@ OSS_PREFIX=meiwei-yuni/
 
 ## 服务端接口
 
-整餐点评复用现有 `AI_BASE_URL`、`AI_API_KEY` 和 `AI_MODEL`，可用 `AI_REVIEW_MODEL` 指定同服务下的其他文本模型。`AI_REVIEW_DAILY_LIMIT` 默认每人每空间每天 5 次新生成，取 1–20 的整数范围，与图片识别额度分别计数。未配置模型时返回可继续安排用餐的提示；本地 mock 回归通过不代表真实供应商内容质量已验收。
+整餐点评复用现有 `AI_BASE_URL`、`AI_API_KEY` 和 `AI_MODEL`，可用 `AI_REVIEW_MODEL` 指定同服务下的其他文本模型。`AI_REVIEW_DAILY_LIMIT` 默认每人每空间每天 5 次新生成，取 1–20 的整数范围，与助手额度分别计数。未配置模型时返回可继续安排用餐的提示；本地 mock 回归通过不代表真实供应商内容质量已验收。
 
 - `POST /api/login`：`{ code }`，返回短期登录令牌和内部用户 ID。
-- `POST /api/bootstrap`：返回当前用户的空间摘要、当前空间完整数据和本人当天的识别 / 点评用量计数。
+- `POST /api/bootstrap`：返回当前用户的空间摘要、当前空间完整数据和本人当天的助手 / 点评用量计数。
 - `POST /api/space/create` / `POST /api/space/get`：创建或读取空间，读取结果同样包含本人当天的用量计数。
 - `POST /api/space/inviteInfo`：`{ spaceId, data: { token } }`，在加入前校验邀请码并返回空间名称与有效期。
 - `POST /api/execute`：`{ spaceId, command, data }`，执行共享空间的业务动作，包括库存资料更正 `stock.update`、批量加入当餐 `meal.chooseMany` 等。
-- `POST /api/recognize`：`{ spaceId, kind, photo, requestId }`，生成待确认识别初稿。
-- `POST /api/recognize/status`：`{ spaceId, data: { requestId } }`，查询本人识别任务，完成时返回初稿；仅查询不再次扣额度。
+- `POST /api/assistant/start`：`{ spaceId, data: { kind, photo?, text?, ... } }`，文字和图片统一整理为助手任务。
+- `POST /api/assistant/get`：`{ spaceId, data: { taskId } }`，查询本人任务，返回结构化初稿；查询不消耗额度。
 - `POST /api/meal/review`：`{ spaceId, data: { mealId, revision, retry? } }`，为已保存餐次生成或复用点评。预览新搭配使用 `{ dishIds, diners, servings }`；给已有点菜餐次附加 `dishIds` 时按已选菜与候选的并集预览，成员与份数以该餐次为准。
 - `POST /api/meal/review/get`：同样的目标参数，只查询当前上下文的点评，返回 `review.status`（missing/running/done/failed）及完成结果；轮询不扣额度。结果身份始终来自会话与空间成员校验。
 - `POST /api/upload`：`{ spaceId, data(base64), ext }`，保存图片并返回文件 ID 与 URL。
 - `GET /uploads/spaces/...`：local 模式的图片读取；OSS 模式直接返回 OSS 签名 URL 或自定义域名 URL。
-- `GET /health`：健康检查。
+- `GET /health`：返回 `apiVersion: 2` 和 `features`，包含 `assistant.tasks`、`assistant.images`、`inventory.batch`。发布小程序前运行 `npm run server:verify` 确认目标 API 已同步。
 
 所有业务请求使用 `Authorization: Bearer <token>`。令牌由 `SESSION_SECRET` 做 HMAC-SHA256 签名，默认 30 天有效；过期后客户端会用新的 `Taro.login()` code 自动重新登录。
 
-创建菜品与餐次的 `data.requestId` 绑定命令正文；相同 ID 与正文复用已有结果，正文变化返回冲突。当前客户端为创建操作保存未确认的请求标识，重试沿用；想吃使用 `wish.set` 的明确布尔值。识别任务标识绑定照片与类型，切换类型会新建标识；客户端为识别预留 40 秒，覆盖服务端模型的 25 秒超时，网络结果不确定时查询原任务。写入容量按 UTF-8 字节检查，普通命令正文低于 80KB、空间文件低于 900KB。
+创建菜品与餐次的 `data.requestId` 绑定命令正文；相同 ID 与正文复用已有结果，正文变化返回冲突。当前客户端为创建操作保存未确认的请求标识，重试沿用；想吃使用 `wish.set` 的明确布尔值。图片识别统一使用异步助手任务，预约后立即返回，客户端按任务 ID 查询；相同输入与上下文复用结果。模型调用最长 45 秒，任务超过 90 秒可重试。写入容量按 UTF-8 字节检查，普通命令正文低于 80KB、空间文件低于 900KB。
 
 点评使用服务端生成的上下文摘要作为防重键，同时绑定空间、提示词及模型版本；缓存命中不计次，多人同时请求只生成一次。任务短锁预约后在锁外调用模型，确认菜单响应不等待点评；任务超过 90 秒可重试，新尝试不会被旧回调覆盖。点评私有记录存于 receipts，只通过接口返回清洗后的展示字段；新生成时清理超过 30 天的结束记录，最多保留 60 份结束点评。历史只读取与本餐最终菜品版本、成员及份数一致的点评，区别于用户主动填写的用餐反馈。
 
@@ -151,16 +151,16 @@ OSS_PREFIX=meiwei-yuni/
 - 服务端只信任 `WECHAT_APP_ID` + `WECHAT_APP_SECRET` 换取到的 `openid`；不接收客户端声明的成员身份。
 - 每个空间一个 JSON 文件，写入使用临时文件 + rename；同一空间的修改用进程内队列串行化。单实例部署可用，多实例需要共享数据库。
 - 单空间上限 20 位成员 / 500 道菜品；单次写入小于 900KB。历史快照、库存流水和防重记录会持续增长，接近上限前先备份。
-- `publicSpace` 对普通成员隐藏邀请列表；`receipts`（AI 任务状态、防重记录）不返回客户端，只额外返回当前用户当天的识别与点评用量计数（`limits`），供界面显示剩余次数。
+- `publicSpace` 对普通成员隐藏邀请列表；`receipts`（配额与业务防重记录）不返回客户端，只额外返回当前用户当天的助手与点评用量计数（`limits`），供界面显示剩余次数。
 - 图片必须上传到 `spaces/<空间ID>/<内部用户ID>/`，服务端校验路径；不能引用其他空间或他人的文件。
-- 识别结果只作为 `verified: false` 的初稿，不能自行保存菜品、写入图片地址或标记为已核对；用户确认后才进入正式数据。
-- 每位用户每个空间每天最多 20 次模型请求；同一请求标识复用成功结果。模型失败会提示手动录入。
+- 图片助手结果只作为 `verified: false` 的初稿，不能自行保存菜品、写入图片地址或标记为已核对；用户确认后才进入正式数据。
+- 助手默认每位用户每个空间每天 20 次新任务，可配置 1–100；相同上下文缓存不消耗额度，模型失败保留原输入并支持手动录入。
 - 图片会发送给你配置的视觉模型服务商。请按实际用途在小程序隐私保护指引中说明相机、相册和图片处理用途；不要将识别结果当作医疗诊断。
 - 服务端不会打印请求令牌、AppSecret 或 AI key。日志只记录非敏感错误。
 
 ## 图片生命周期与清理
 
-- 菜品照片、历史用餐快照中的照片和识别中的 AI 初稿都会被视为“被引用”；只要还被引用，清理任务不会删除。
+- 菜品照片、用餐候选、历史快照及助手任务中的照片都会被视为“被引用”；只要还被引用，清理任务不会删除。
 - 替换菜品照片、取消识别或删除空间后留下的孤儿图片，会在超过 `CLEANUP_RETENTION_DAYS`（默认 7 天）后由清理任务删除。
 - 手动试运行（不删除）：
 
@@ -180,7 +180,7 @@ npm run server:cleanup
 15 4 * * * /usr/bin/docker exec meiwei-yuni-api node cleanup.js >> /var/log/meiwei-yuni-cleanup.log 2>&1
 ```
 
-清理脚本严格读取所有空间 JSON，读取失败、JSON 损坏或图片引用结构缺失都会中止。图片列举后再次核对菜品、历史快照、运行中的识别图片及 AI 初稿引用，只删除超过保留期且未被引用的文件。`FileStore` 的创建、更新与独立清理进程共用数据目录内 `.maintenance-lock` 闸门，避免删除时出现新引用；模型请求在闸门之外执行。
+清理脚本严格读取所有空间 JSON，读取失败、JSON 损坏或图片引用结构缺失都会中止。图片列举后再次核对菜品、历史快照、独立助手任务中的图片引用，只删除超过保留期且未被引用的文件。`FileStore` 的创建、更新与独立清理进程共用数据目录内 `.maintenance-lock` 闸门，避免删除时出现新引用；模型请求在闸门之外执行。
 
 若进程异常退出留下闸门，服务端日志会提示维护未正常结束，界面暂时提示服务不可用。先核对服务与清理进程，确认没有写入后再人工移除该空目录；不要运行自动清除闸门的定时任务。闸门保护当前文件存储维护流程，多实例扩展仍按前述数据库方案实施。上线前先 dry-run，并在隔离目录恢复备份核对数据和照片可读性。
 
@@ -212,7 +212,7 @@ npm run server:cleanup
 
 `POST /api/assistant/start` 和 `/api/assistant/get` 使用既有 Bearer 身份及 `spaceId`，参数放入 `data`。开始任务传 `kind`（meal.plan、recipe.draft、stock.parse、cooking.guide）及描述/餐次条件；查询传 `taskId`。只返回本人任务，结果不会自动写入菜单和库存。`AI_ASSISTANT_MODEL` 默认沿用点评模型或 AI_MODEL，`AI_ASSISTANT_DAILY_LIMIT` 默认 20；任务文件独立保存在 DATA_DIR/assistant，保留七天、每用户每空间最多 60 个已结束任务。缓存命中不计次数。
 
-新版请求携带 `protocolVersion: 2`，`bootstrap` 返回对应版本；新版客户端只有完成兼容握手后才允许写入，避免旧接口忽略最终菜品集合或库存版本。包含 candidates 的餐次拒绝旧客户端写入；其他旧餐次接口继续兼容。库存命令可携带 inventoryRevision，正式应用方案、菜单确认与采购依旧走服务端领域校验。助手任务图片及餐次临时配方均参与清理引用检查。发布时先更新 API，再发布小程序。
+项目统一使用助手任务接口和 `protocolVersion: 2`；`bootstrap` 返回该版本，客户端版本检查通过后才提交。图片识别不回退旧接口，已移除原 `recognize` 路由、视觉适配器及客户端方法。库存命令可携带 inventoryRevision，正式应用方案、菜单确认与采购依旧走服务端领域校验。助手任务图片及餐次临时配方均参与清理引用检查。发布时先更新 API，再发布小程序。
 
 `meal.applyPlan` 传 `taskId`、`dishIds`，已有餐次同时传 `mealId`、`revision`。任务目标餐次和当前事实必须一致；服务端从任务重建配方，不接受客户端替换其他任务结果。`recipeEdits` 按任务中的新菜 ID 提交修改，仍经过统一配方校验；`reviewedRecipeIds` 表示用户明确核对的配方。只保存本次选中的新菜，配方与本人选择一次写入，其他成员选择保留。已有结果的相同请求允许重放，正文变化则拒绝。
 

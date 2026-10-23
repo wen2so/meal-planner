@@ -65,7 +65,7 @@ test('maintenance rechecks references and serializes independent store writers',
       store: { all: async () => [s] },
       storage: {
         list: async () => {
-          s.receipts.running = { photo }
+          s.dishes.push({ photo })
           return [{ fileId: photo, lastModified: '2000-01-01' }]
         },
         remove: async () => {
