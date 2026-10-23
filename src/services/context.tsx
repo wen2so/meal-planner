@@ -14,7 +14,6 @@ export type Screen =
   | 'menu'
   | 'detail'
   | 'capture'
-  | 'recognition'
   | 'recommend'
   | 'meal'
   | 'cooking'

@@ -90,7 +90,6 @@ export default function SpacePage() {
           </View>
         )
       })}
-      <Primary onClick={() => setForm('profile')}>编辑我的口味与饮食禁忌</Primary>
       {me.role !== 'owner' ? (
         <Link
           className="danger-link"

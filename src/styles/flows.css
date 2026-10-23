@@ -11,9 +11,50 @@
   color: #626c64;
   margin-bottom: 4px;
 }
-.home-space .ui-icon {
+.home-context {
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.home-context .home-space {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.city-trigger {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  max-width: 170px;
+  color: #365b43;
+  font-size: 14px;
+}
+.city-trigger text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.city-trigger .ui-icon {
   width: 16px;
   height: 16px;
+  flex-shrink: 0;
+}
+.city-sheet {
+  text-align: left;
+}
+.city-region-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 0;
+  margin: 12px 0;
+  border-bottom: 1px solid #e2e7da;
+  min-height: 44px;
+  font-size: 16px;
 }
 .today-meal,
 .assistant-panel {
@@ -98,22 +139,6 @@
   font-size: 14px;
   color: #365b43;
   text-align: left;
-}
-.home-shortcuts {
-  display: flex;
-  gap: 10px;
-  margin: 20px 0;
-}
-.home-shortcuts button {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 4px;
-  border-radius: 14px;
-  background: #ecefe5;
-  font-size: 14px;
 }
 .home-reminder,
 .upcoming-meal {

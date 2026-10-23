@@ -1,10 +1,12 @@
-import { View, Text, Button } from '@tarojs/components'
+import { View, Text } from '@tarojs/components'
 import { usePlanner, useSpace } from '../services/context'
 import { day, selectedIds } from '../domain'
 import { MealAssistant } from '../components/MealAssistant'
 import { Icon } from '../components/Icon'
 import { Primary, NavLink, Tag } from '../components/ui'
 import { friendlyDate } from '../services/format'
+import { WeatherPreferences } from '../components/WeatherPreferences'
+import { shortages } from '../domain/recommend'
 export default function HomePage() {
   const p = usePlanner(),
     s = useSpace(),
@@ -19,6 +21,9 @@ export default function HomePage() {
       )
     })
   const current = meals.find((m) => m.date === today)
+  const needShopping =
+    current?.status === 'cooking' &&
+    shortages(s, current.dishes, current.servings, Date.now()).length > 0
   const expiring = s.batches.filter(
     (b) =>
       b.qty > 0 &&
@@ -28,12 +33,12 @@ export default function HomePage() {
   )
   return (
     <View className="page-content home-page">
+      <View className="row between home-context">
+        <Text className="home-space">{s.name}</Text>
+        <WeatherPreferences />
+      </View>
       <View className="row between home-heading">
         <View>
-          <Button className="home-space" onClick={() => p.go('settings')}>
-            {s.name}
-            <Icon name="chevron-down" />
-          </Button>
           <Text className="page-title">今天，吃点喜欢的</Text>
         </View>
         <Text className="small-muted">{friendlyDate(today)}</Text>
@@ -55,35 +60,24 @@ export default function HomePage() {
               .map((m) => m.name)
               .join('、')}
           </Text>
-          <Primary onClick={() => p.go('meal', current.id)}>
-            {current.status === 'collecting' ? '继续一起选菜' : '看看这餐，准备开饭'}
+          <Primary
+            onClick={() =>
+              p.go(
+                current.status === 'collecting' ? 'meal' : needShopping ? 'shopping' : 'cooking',
+                current.id
+              )
+            }
+          >
+            {current.status === 'collecting'
+              ? '继续一起选菜'
+              : needShopping
+                ? '查看采购清单'
+                : '开始做饭'}
           </Primary>
-          {current.status === 'cooking' && (
-            <NavLink onClick={() => p.go('cooking', current.id)}>直接看做法</NavLink>
-          )}
         </View>
       ) : (
         <MealAssistant />
       )}
-      <View className="home-shortcuts">
-        <Button onClick={() => p.goTab('menu')}>
-          <Icon name="book" />
-          <Text>家中菜谱</Text>
-        </Button>
-        <Button
-          onClick={() => {
-            p.setDraft(null)
-            p.go('capture')
-          }}
-        >
-          <Icon name="camera" />
-          <Text>整理新菜</Text>
-        </Button>
-        <Button onClick={() => p.go('history')}>
-          <Icon name="history" />
-          <Text>吃过的饭</Text>
-        </Button>
-      </View>
       {expiring.length > 0 && (
         <View className="home-reminder" onClick={() => p.goTab('inventory')}>
           <Icon name="leaf" />
@@ -109,9 +103,11 @@ export default function HomePage() {
             <Icon name="chevron-right" />
           </View>
         ))}
-      <NavLink onClick={() => p.go('recommend', undefined, { newMeal: 'yes', mealId: '' })}>
-        另安排一餐
-      </NavLink>
+      {current && (
+        <NavLink onClick={() => p.go('recommend', undefined, { newMeal: 'yes', mealId: '' })}>
+          另安排一餐
+        </NavLink>
+      )}
     </View>
   )
 }

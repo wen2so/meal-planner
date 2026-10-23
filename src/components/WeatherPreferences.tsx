@@ -1,54 +1,89 @@
 import { useState } from 'react'
-import { View, Text } from '@tarojs/components'
-import Taro from '@tarojs/taro'
-import { savedLocation, locate, saveLocation, clearSavedLocation } from '../services/weather'
-import { FormSheet, Link, notify } from './ui'
+import { View, Text, Button, Picker } from '@tarojs/components'
+import { useCity, cityPreference } from '../services/city'
+import { Link, Primary, notify } from './ui'
 import { Icon } from './Icon'
 export function WeatherPreferences() {
-  const [city, setCity] = useState(String(Taro.getStorageSync('meiwei-yuni.city') || ''))
-  const [located, setLocated] = useState(!!savedLocation()),
-    [editing, setEditing] = useState(false),
-    [busy, setBusy] = useState(false)
+  const state = useCity()
+  const [open, setOpen] = useState(false)
+  const selection = state.selection
   return (
-    <View className="card">
-      <Text className="section-title">搭配时参考天气</Text>
-      <Text className="muted">{located ? '已设置当前位置' : city || '未设置城市，按季节搭配'}</Text>
-      <View className="row">
-        <Link onClick={() => setEditing(true)}>设置城市</Link>
-        <Link
-          onClick={async () => {
-            if (busy) return
-            setBusy(true)
-            try {
-              saveLocation(await locate())
-              setLocated(true)
-              void notify('已保存当前位置')
-            } catch (e) {
-              void notify((e as Error).message)
-            } finally {
-              setBusy(false)
-            }
-          }}
-        >
-          <Icon name="map-pin" />
-          {busy ? '定位中…' : '使用当前位置'}
-        </Link>
-      </View>
-      <Text className="small-muted">位置仅保存在本机，搭配只使用城市和天气。</Text>
-      {editing && (
-        <FormSheet
-          title="天气城市"
-          fields={[{ key: 'city', label: '城市', value: city, required: true, maxLength: 30 }]}
-          submit="保存城市"
-          onClose={() => setEditing(false)}
-          onSubmit={(v) => {
-            setCity(v.city)
-            Taro.setStorageSync('meiwei-yuni.city', v.city)
-            clearSavedLocation()
-            setLocated(false)
-            setEditing(false)
-          }}
-        />
+    <View className="city-control">
+      <Button className="city-trigger" onClick={() => setOpen(true)} aria-label="调整所在城市">
+        <Icon name="map-pin" />
+        <Text>{state.loading && !selection?.city ? '定位中…' : selection?.city || '选择城市'}</Text>
+        <Icon name="chevron-down" />
+      </Button>
+      {open && (
+        <View className="sheet-mask" onClick={() => setOpen(false)}>
+          <View className="sheet city-sheet" onClick={(e) => e.stopPropagation()}>
+            <View className="sheet-body">
+              <View className="sheet-handle" />
+              <View className="row between">
+                <Text className="sheet-title">所在城市</Text>
+                <Button
+                  className="icon-button"
+                  onClick={() => setOpen(false)}
+                  aria-label="关闭城市设置"
+                >
+                  <Icon name="x" />
+                </Button>
+              </View>
+              <Text className="muted">用于天气搭配，可以手动调整。</Text>
+              <Picker
+                mode="region"
+                level="city"
+                value={
+                  selection?.province && selection.city ? [selection.province, selection.city] : []
+                }
+                onChange={(e) => {
+                  const [province, city] = e.detail.value
+                  try {
+                    cityPreference.select({ province, city })
+                  } catch (error) {
+                    void notify((error as Error).message)
+                  }
+                }}
+              >
+                <View className="city-region-row">
+                  <View>
+                    <Text className="field-label">省份和城市</Text>
+                    <Text>
+                      {selection?.city
+                        ? [...new Set([selection.province, selection.city])]
+                            .filter(Boolean)
+                            .join(' · ')
+                        : '请选择'}
+                    </Text>
+                  </View>
+                  <Icon name="chevron-right" />
+                </View>
+              </Picker>
+              <View className="row between">
+                <Text className="small-muted">
+                  {selection?.source === 'manual'
+                    ? '当前使用手动选择'
+                    : state.loading
+                      ? '正在获取当前位置…'
+                      : '根据当前位置获取'}
+                </Text>
+                <Link
+                  onClick={async () => {
+                    if (state.loading) return
+                    const next = await cityPreference.refresh(true)
+                    if (next.error) void notify(next.error)
+                  }}
+                >
+                  {state.loading ? '定位中…' : '重新定位'}
+                </Link>
+              </View>
+              {!!state.error && <Text className="field-help">{state.error}</Text>}
+            </View>
+            <View className="sheet-footer">
+              <Primary onClick={() => setOpen(false)}>完成</Primary>
+            </View>
+          </View>
+        </View>
       )}
     </View>
   )

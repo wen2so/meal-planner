@@ -9,7 +9,6 @@ export const ROUTES: Record<Screen, string> = {
   edit: '/pages/edit/index',
   settings: '/pages/settings/index',
   capture: '/pages/capture/index',
-  recognition: '/pages/recognition/index',
   recommend: '/pages/recommend/index',
   cooking: '/pages/cooking/index',
   shopping: '/pages/shopping/index',

@@ -290,18 +290,20 @@ export function MenuPage() {
     <View className="page-content catalog-screen">
       <View className="row between catalog-page-heading">
         <Text className="page-title">家中菜谱</Text>
-        <Button
-          className="icon-button"
-          onClick={() => {
-            p.setDraft(null)
-            p.go('capture')
-          }}
-        >
-          <Icon name="plus" />
-          <Text>添加</Text>
-        </Button>
+        {!!dishes.length && (
+          <Button
+            className="icon-button"
+            onClick={() => {
+              p.setDraft(null)
+              p.go('capture')
+            }}
+          >
+            <Icon name="plus" />
+            <Text>添加</Text>
+          </Button>
+        )}
       </View>
-      <MealTargetPicker />
+      {!archived && <MealTargetPicker />}
       <View className="row between">
         <Text className="small-muted">
           {selecting

@@ -38,16 +38,18 @@ export function MealPage() {
               ? '这餐吃过了'
               : '这一餐'}
         </Text>
-        <Button
-          className="icon-button"
-          onClick={() => {
-            setDiners(s.members.map((x) => x.id))
-            setCreating(true)
-          }}
-        >
-          <Icon name="plus" />
-          <Text>新的一餐</Text>
-        </Button>
+        {(!m || m.status === 'cooking') && (
+          <Button
+            className="icon-button"
+            onClick={() => {
+              setDiners(s.members.map((x) => x.id))
+              setCreating(true)
+            }}
+          >
+            <Icon name="plus" />
+            <Text>{m ? '新的一餐' : '自己选菜'}</Text>
+          </Button>
+        )}
       </View>
       {!m && (
         <Empty

@@ -52,13 +52,13 @@
 - `src/services/ids.ts`：客户端请求标识生成，用于服务端防重和识别任务缓存。
 - `src/services/context.tsx`：React context、`Screen` 与 `RecognitionDraft` 类型。
 - `src/services/photos.ts`：示例图片、服务端图片 URL 缓存、微信选图与保存。
-- `src/services/weather.ts`：Open-Meteo 天气与城市解析，2 小时缓存。
+- `src/services/weather.ts`：Open-Meteo 天气，2 小时缓存。`city.ts` / `city-data.ts`：自动定位、城市解析及省市选择状态。
 - `server/index.js`：Node HTTP 入口，登录、API 路由、图片静态访问和错误映射。
 - `server/auth.js`：微信 `code` 换 `openid`、HMAC 会话令牌。
 - `server/handler.js`：接口分发、成员校验、`publicSpace` 脱敏、邀请、识别额度与任务缓存。
 - `server/store.js`：单实例 JSON 文件存储与同空间串行锁。
 - `server/storage.js`：图片文件保存 / 读取 / URL 生成。
-- `server/vision.js`：视觉模型请求与输出清洗；模型结果只能作为 `verified: false` 的初稿。
+- `server/assistant-model.js`：统一文字和图片模型请求、输出清洗；配方只能作为 `verified: false` 的初稿。
 - `src/domain/foods.ts` / `meal-review.ts`：共享食材约束与整餐点评上下文；保持纯函数，身份及数量判断不交给模型。
 - `server/meal-review.js` / `meal-review-model.js`：点评任务、缓存、额度与文本模型适配；事务与空间锁之外调用模型，不修改菜单或库存。
 - `server/assistant.js` / `assistant-model.js`：整餐、菜谱、食材与做饭助手任务；`domain/meal-candidates.ts` 处理临时配方、本人选择与收藏。
@@ -76,9 +76,9 @@
 - 身份只来自服务端用 `WECHAT_APP_ID` + `WECHAT_APP_SECRET` 换取并哈希的 `openid`，绝不使用客户端声明的 `actorId`。
 - `WECHAT_APP_SECRET`、`SESSION_SECRET`、`AI_API_KEY` 只放服务器环境变量；不提交、不打印、不写进小程序包。
 - 成员校验、邀请、权限和库存扣减必须在服务端完成；客户端不得直接读写 `DATA_DIR`。
-- `publicSpace` 对普通成员隐藏邀请列表；`receipts`（任务状态、防重）永远不返回客户端，只返回当前用户当天的识别 / 点评 / 助手用量计数。
+- `publicSpace` 对普通成员隐藏邀请列表；`receipts`（配额、防重）永远不返回客户端，只返回当前用户当天的点评 / 助手用量计数；助手任务独立保存。
 - 图片必须上传到 `spaces/<空间ID>/<内部用户ID>/`，服务端校验路径；不能引用其他空间或他人的文件。
-- 位置只在用户主动点击「使用当前位置」后通过 `wx.getLocation` 获取；坐标保存在本机并直接请求 Open-Meteo，不写入共享空间或服务端。保留 `requiredPrivateInfos` 与隐私指引声明，拒绝授权时必须回退手动城市。
+- 首页默认通过 `wx.getLocation` 获取位置，首次由微信请求授权；已拒绝时不重复弹窗，保留原生省份、城市选择和主动重新定位。设备本次坐标直接交给 BigDataCloud 解析城市、Open-Meteo 查询天气，仅保存在本机，不写入共享空间或自建 API；模型仅接收城市与天气摘要。保留 `requiredPrivateInfos`，并在隐私指引中声明定位及上述外部处理用途。
 - 图片存储支持 `STORAGE_DRIVER=local` 和 `STORAGE_DRIVER=oss`；OSS AccessKey、AppSecret、`SESSION_SECRET` 和 AI key 一样只放服务器环境变量，建议使用最小权限 RAM 用户。
 - 视觉模型输出必须清洗：只接受白名单字段，图片地址、身份和 `verified` 由服务端决定，默认 `false`。
 - 识别额度为每位用户每个空间每天 20 次；请求标识要复用成功结果。模型不可用时回退人工录入。

@@ -1,5 +1,7 @@
 import Taro from '@tarojs/taro'
 import type { Weather } from '../domain/recommend'
+import { validLocation } from './city-data'
+import type { GeoLocation } from './city-data'
 
 export const cities: Record<string, [number, number]> = {
   杭州: [30.27, 120.15],
@@ -12,72 +14,36 @@ export const cities: Record<string, [number, number]> = {
   南京: [32.06, 118.8],
   西安: [34.34, 108.94],
 }
-export interface GeoLocation {
-  latitude: number
-  longitude: number
-}
-const LOCATION_KEY = 'meiwei-yuni.location'
 const CITY_CACHE = 'meiwei-yuni.weather.'
 const LOCATION_CACHE = 'meiwei-yuni.weather.at.'
 const pending = new Map<string, Promise<Weather | null>>()
 
-function validLocation(value: unknown): value is GeoLocation {
-  if (!value || typeof value !== 'object') return false
-  const location = value as GeoLocation
-  return (
-    Number.isFinite(location.latitude) &&
-    Number.isFinite(location.longitude) &&
-    location.latitude >= -90 &&
-    location.latitude <= 90 &&
-    location.longitude >= -180 &&
-    location.longitude <= 180
-  )
-}
-export function savedLocation(): GeoLocation | null {
-  try {
-    const value = Taro.getStorageSync(LOCATION_KEY)
-    return validLocation(value) ? value : null
-  } catch {
-    return null
-  }
-}
-export function saveLocation(location: GeoLocation) {
-  if (!validLocation(location)) throw new Error('定位结果无效')
-  Taro.setStorageSync(LOCATION_KEY, {
-    latitude: location.latitude,
-    longitude: location.longitude,
-  })
-}
-export function clearSavedLocation() {
-  Taro.removeStorageSync(LOCATION_KEY)
-}
-
 /**
- * 调用微信定位。第一次会触发系统授权；用户拒绝后给出可操作的提示，
- * 已拒绝过时引导到设置页，仍拒绝则让调用方回退到手动城市。
+ * 首次通过微信请求定位授权；自动定位遇到已拒绝权限时安静回退，
+ * 只有用户主动重新定位，才引导进入设置。
  */
-export async function locate(): Promise<GeoLocation> {
+export async function locate(interactive = false): Promise<GeoLocation> {
   const setting = await Taro.getSetting().catch(
     () => ({ authSetting: {} }) as { authSetting: Record<string, boolean> }
   )
   if (setting.authSetting?.['scope.userLocation'] === false) {
+    if (!interactive) throw new Error('未开启定位，可手动选择省市')
     const modal = await Taro.showModal({
       title: '需要位置权限',
-      content: '用于根据当前位置获取天气和饮食推荐。也可以在“调整条件”里手动填写城市。',
+      content: '用于获取当前城市和天气。也可以手动选择省份和城市。',
       confirmText: '去设置',
       confirmColor: '#345d43',
     })
-    if (!modal.confirm) throw new Error('未获得位置权限，可继续使用手动城市')
+    if (!modal.confirm) throw new Error('未开启定位，可手动选择省市')
     const opened = await Taro.openSetting().catch(() => null)
-    if (!opened?.authSetting?.['scope.userLocation'])
-      throw new Error('未获得位置权限，可继续使用手动城市')
+    if (!opened?.authSetting?.['scope.userLocation']) throw new Error('未开启定位，可手动选择省市')
   }
   const result = await Taro.getLocation({
     type: 'wgs84',
     isHighAccuracy: false,
     highAccuracyExpireTime: 4000,
   }).catch(() => {
-    throw new Error('定位失败，请检查位置权限后重试')
+    throw new Error('定位失败，可重试或手动选择省市')
   })
   const location = { latitude: result.latitude, longitude: result.longitude }
   if (!validLocation(location)) throw new Error('定位结果无效，请重试')
@@ -111,8 +77,12 @@ async function requestWeather(
   }
 }
 function cached(key: string): Weather | null {
-  const value = Taro.getStorageSync(key) as Weather
-  return value && Date.now() - value.fetchedAt < 2 * 3600000 ? value : null
+  try {
+    const value = Taro.getStorageSync(key) as Weather
+    return value && Date.now() - value.fetchedAt < 2 * 3600000 ? value : null
+  } catch {
+    return null
+  }
 }
 function loadWeather(key: string, request: () => Promise<Weather | null>) {
   const old = cached(key)
@@ -121,32 +91,36 @@ function loadWeather(key: string, request: () => Promise<Weather | null>) {
   if (existing) return existing
   const task = request()
     .then((weather) => {
-      if (weather) Taro.setStorageSync(key, weather)
+      try {
+        if (weather) Taro.setStorageSync(key, weather)
+      } catch {
+        /* 缓存失败不影响本次天气和用餐建议。 */
+      }
       return weather
     })
+    .catch(() => null)
     .finally(() => pending.delete(key))
   pending.set(key, task)
   return task
 }
 
-export async function getWeather(city: string): Promise<Weather | null> {
+export async function getWeather(city: string, province = ''): Promise<Weather | null> {
   if (!city) return null
-  return loadWeather(CITY_CACHE + city, async () => {
-    let coord = cities[city],
+  return loadWeather(CITY_CACHE + province + ':' + city, async () => {
+    let coord = cities[city.replace(/市$/, '')],
       resolvedCity = city
     if (!coord) {
       try {
         const lookup = await Taro.request<{
           results?: { name: string; latitude: number; longitude: number }[]
         }>({
-          url: `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=zh&format=json`,
+          url: `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(province ? city + ',' + province : city)}&countryCode=CN&count=1&language=zh&format=json`,
           timeout: 6000,
         })
         const place = lookup.data.results?.[0]
         if (!place || !Number.isFinite(place.latitude) || !Number.isFinite(place.longitude))
           return null
         coord = [place.latitude, place.longitude]
-        resolvedCity = place.name
       } catch {
         return null
       }
@@ -162,7 +136,7 @@ export async function getWeatherAt(
   if (!validLocation(location)) return null
   const latitude = Math.round(location.latitude * 100) / 100,
     longitude = Math.round(location.longitude * 100) / 100
-  return loadWeather(LOCATION_CACHE + latitude + ',' + longitude, () =>
+  return loadWeather(LOCATION_CACHE + latitude + ',' + longitude + ':' + label, () =>
     requestWeather(latitude, longitude, label)
   )
 }

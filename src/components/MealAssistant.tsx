@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 import { View, Text, Button, Input } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
-import { getWeather, getWeatherAt, savedLocation } from '../services/weather'
+import { getWeather, getWeatherAt } from '../services/weather'
+import { useCity } from '../services/city'
 import { usePlanner, useSpace } from '../services/context'
 import { useScopedState } from '../services/useScopedState'
 import { useAssistant } from '../services/useAssistant'
@@ -28,28 +29,38 @@ export function MealAssistant({ meal }: { meal?: Meal }) {
   )
   const [weather, setWeather] = useState<AssistantInput['weather']>()
   const [weatherReady, setWeatherReady] = useState(false)
+  const city = useCity()
   useEffect(() => {
+    if (!city.ready) return
     let current = true
-    const saved = savedLocation(),
-      city = String(Taro.getStorageSync('meiwei-yuni.city') || '')
-    void (saved ? getWeatherAt(saved) : city ? getWeather(city) : Promise.resolve(null)).then(
-      (w) => {
-        if (current) {
-          if (w)
-            setWeather({
-              city: w.city,
-              temperature: w.temperature,
-              code: w.code,
-              fetchedAt: w.fetchedAt,
-            })
-          setWeatherReady(true)
-        }
+    setWeatherReady(false)
+    setWeather(undefined)
+    const selected = city.selection
+    void (
+      selected?.location
+        ? getWeatherAt(selected.location, selected.city || '当前位置')
+        : selected?.city
+          ? getWeather(selected.city, selected.province)
+          : Promise.resolve(null)
+    ).then((w) => {
+      if (current) {
+        setWeather(
+          w
+            ? {
+                city: w.city,
+                temperature: w.temperature,
+                code: w.code,
+                fetchedAt: w.fetchedAt,
+              }
+            : undefined
+        )
+        setWeatherReady(true)
       }
-    )
+    })
     return () => {
       current = false
     }
-  }, [])
+  }, [city.ready, city.selection])
   const [stockOnly, setStockOnly] = useScopedState('plan-stock-only', false)
   const [avoids, setAvoids] = useScopedState<string[]>('plan-avoids:' + (meal?.id || 'new'), [])
   const [edits, setEdits] = useState<Record<string, Partial<Dish>>>({})

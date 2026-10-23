@@ -9,7 +9,6 @@ export default defineAppConfig({
     'pages/edit/index',
     'pages/settings/index',
     'pages/capture/index',
-    'pages/recognition/index',
     'pages/recommend/index',
     'pages/cooking/index',
     'pages/shopping/index',
@@ -53,7 +52,7 @@ export default defineAppConfig({
   },
   permission: {
     'scope.userLocation': {
-      desc: '用于根据当前位置获取天气和饮食推荐',
+      desc: '用于自动获取所在城市及天气，提供用餐搭配建议',
     },
   },
   requiredPrivateInfos: ['getLocation'],

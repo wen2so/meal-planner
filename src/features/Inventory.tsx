@@ -62,13 +62,15 @@ export function InventoryPage() {
           <Text className="page-title">家里的食材</Text>
           <Text className="muted">先用新鲜的，也照顾临期的</Text>
         </View>
-        <Button
-          className="icon-button"
-          onClick={() => p.go('capture', undefined, { kind: 'stock' })}
-        >
-          <Icon name="plus" />
-          入库
-        </Button>
+        {!!all.length && (
+          <Button
+            className="icon-button"
+            onClick={() => p.go('capture', undefined, { kind: 'stock' })}
+          >
+            <Icon name="plus" />
+            入库
+          </Button>
+        )}
       </View>
       <View className="stock-overview">
         <Text>

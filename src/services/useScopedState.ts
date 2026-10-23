@@ -30,26 +30,7 @@ export function useScopedState<T>(
   const initialValue = base.current.value
   function read() {
     try {
-      let stored = Taro.getStorageSync(key)
-      if (!stored && context?.screen === 'edit') {
-        const objects = context.dishId
-          ? ['detail:' + context.dishId]
-          : ['menu:', 'home:', 'recognition:']
-        for (const previous of objects) {
-          const oldKey = draftKey(
-            context.session.actorId,
-            context.session.activeSpaceId,
-            previous,
-            field
-          )
-          const old = Taro.getStorageSync(oldKey)
-          if (old) {
-            stored = old
-            Taro.setStorageSync(key, old)
-            break
-          }
-        }
-      }
+      const stored = Taro.getStorageSync(key)
       return restoreDraft(stored, initialValue, Date.now())
     } catch {
       return { value: initialValue, at: Date.now(), revision }

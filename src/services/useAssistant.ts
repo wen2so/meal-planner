@@ -10,7 +10,7 @@ import { stableJson } from '../domain/commands'
 export function useAssistant(input: AssistantInput, automatic = false) {
   const p = usePlanner(),
     s = useSpace()
-  const [saved, setSaved] = useScopedState<{
+  const [saved, setSaved, clearSaved] = useScopedState<{
     key: string
     task: AssistantTask | null
     lastDone?: AssistantTask
@@ -102,5 +102,12 @@ export function useAssistant(input: AssistantInput, automatic = false) {
     loading: starting || (saved.key === key && saved.task?.status === 'running'),
     error: error || (saved.task?.status === 'failed' ? saved.task.message || '暂时没能完成' : ''),
     start,
+    clear: () => {
+      sequence.current++
+      attempted.current = ''
+      clearSaved()
+      setError('')
+      setStarting(false)
+    },
   }
 }

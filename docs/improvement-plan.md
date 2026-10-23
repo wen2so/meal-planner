@@ -17,10 +17,16 @@
 | R07、R12 与主要操作连续性 | 已实现，待真机验收           | 草稿/筛选/采购/消耗/步骤按用户空间与对象隔离；旧版本提示；今日排序、归档恢复、筛选空态和多餐次选择                          |
 | R13 整餐 AI 点评          | 已实现，待真实模型与真机验收 | 服务端上下文、并发缓存与独立额度、异步自动/手动点评、状态恢复、历史匹配及卡片展示                                           |
 | 关键输入与小屏布局        | 已调整，待真机验收           | 共享边界与字段计数、名称/份数优先、食材换行、缩小首页图片、超限保留与标签归一回显                                           |
-| 原生路由、分类与浮动菜单  | 已实现，待真机验收           | 四个原生 tab、17 个页面入口、共用分类与搜索恢复、去重菜篮、本人清空及最终菜单整理；微信模拟器隔离回归                       |
+| 原生路由、分类与浮动菜单  | 已实现，待真机验收           | 四个原生 tab、16 个页面入口、共用分类与搜索恢复、去重菜篮、本人清空及最终菜单整理；微信模拟器隔离回归                       |
 | AI 搭配与本餐临时配方     | 已实现，待真实模型验收       | 四类助手任务、上下文缓存与额度、换一道、配方修改、临时禁忌、收藏与历史快照隔离                                              |
 | 采购、做饭与管理页面      | 已重构，待真机验收           | 食材汇总与批次、批量输入、实际采购行内修改、步骤勾选、预填消耗与库存冲突恢复                                                |
 | 规模扩展                  | 按实测推进                   | 已记录合成体积/纯函数基线；网络、渲染、真实用户与数据库迁移另行实测                                                         |
+
+### 2026-10-23：识图、重复入口与城市反馈修正
+
+- 文字和图片统一使用新助手任务，移除旧识图接口、客户端方法、旧草稿迁移及核对中转页。增加图片 HTTP 路由、权限、缓存、传输与模型配置回归，以及发布前 API 能力核对。
+- 首页移除菜谱、新菜和历史快捷入口，当餐保留一个下一步；“我的”合并餐桌与家人入口，去掉重复菜谱管理。菜谱和库存空状态只保留一个添加入口，选菜页通过目标餐次入口创建新餐。录入按来源进入菜谱或食材，手动表单按需展开。
+- 城市默认根据授权定位自动获取，首页保留一个调整入口，提供省份/城市原生列表及重新定位；拒绝时不重复弹窗，手动选择不被晚到结果覆盖。城市解析、天气失败仍可手动选择和继续搭配。
 
 ### 2026-10-23：分类选菜、浮动菜单与 AI 协作
 
@@ -450,14 +456,14 @@ R13 整餐 AI 点评作为独立功能，在 A–C 对应前置问题处理后�
 | 结论                         | 主要代码/依据                                                                                                                                                                                                                          |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 标签输入、禁忌词与食材匹配   | [`conflict`](../src/domain/index.ts#L309)、[`normalizeIngredient`](../src/domain/index.ts#L195)、[快捷项与拆分](../src/services/constants.ts)、[菜品表单](../src/features/Dishes.tsx#L182)、[偏好表单](../src/features/Space.tsx#L280) |
-| AI 点评现有能力边界          | [客户端接口](../src/services/client.ts)、[规则推荐](../src/domain/recommend.ts)、[图片识别](../server/vision.js)、[菜单确认与调整](../src/domain/index.ts#L509)、[用餐反馈](../src/features/Complete.tsx)                              |
+| AI 点评现有能力边界          | [客户端接口](../src/services/client.ts)、[规则推荐](../src/domain/recommend.ts)、[图片识别](../server/assistant-model.js)、[菜单确认与调整](../src/domain/index.ts#L509)、[用餐反馈](../src/features/Complete.tsx)                     |
 | 清理读取不完整仍继续         | [`FileStore.all`](../server/store.js#L49)、[`cleanup`](../server/cleanup.js#L18)                                                                                                                                                       |
 | 库存组合与推荐规则           | [`recommend` / `shortages`](../src/domain/recommend.ts)、[推荐页](../src/features/Recommend.tsx)                                                                                                                                       |
 | 菜单上限、移除成员、创建防重 | [`meal.chooseMany`](../src/domain/index.ts#L488)、[`meal.confirm`](../src/domain/index.ts#L509)、[`member.remove`](../src/domain/index.ts#L642)、[`meal.create`](../src/domain/index.ts#L408)                                          |
 | 做饭份数与临时勾选           | [做饭页](../src/features/Cooking.tsx#L10)、[`requirements`](../src/domain/recommend.ts#L18)                                                                                                                                            |
 | 导航、全局 busy、12 秒读取   | [页面入口](../src/pages/index/index.tsx)、[RemoteClient](../src/services/remote.ts)                                                                                                                                                    |
-| 字段与模型步骤限制           | [FormSheet](../src/components/ui.tsx)、[DishForm](../src/features/Dishes.tsx)、[`strings` / `recipe`](../src/domain/index.ts)、[vision 清洗](../server/vision.js#L50)                                                                  |
-| 识别缓存与超时               | [拍照页](../src/features/Capture.tsx#L15)、[识别处理](../server/handler.js#L139)、[模型请求](../server/vision.js#L91)、[客户端](../src/services/remote.ts)                                                                             |
+| 字段与模型步骤限制           | [FormSheet](../src/components/ui.tsx)、[DishForm](../src/features/Dishes.tsx)、[`strings` / `recipe`](../src/domain/index.ts)、[助手输出清洗](../server/assistant-model.js)                                                            |
+| 识别缓存与超时               | [拍照页](../src/features/Capture.tsx#L15)、[识别处理](../server/handler.js#L139)、[模型请求](../server/assistant-model.js)、[客户端](../src/services/remote.ts)                                                                        |
 | 图片访问与导出               | [HTTP 图片路由](../server/index.js)、[图片存储](../server/storage.js)、[餐桌导出](../src/features/Space.tsx)                                                                                                                           |
 | 字号、触控与食材行布局       | [应用样式](../src/app.css)、[设计尺寸配置](../config/index.ts)                                                                                                                                                                         |
 

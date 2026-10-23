@@ -83,7 +83,7 @@ git check-ignore project.config.json
 - 标签输入中已选项和输入框在同一区域，常用项只显示尚未添加的内容；按完成键或加号生成，保存时未添加的文字也会计入；无法识别的饮食限制有可见警示。
 - 首页的待核对卡片能进入队列；补充饮食资料或核对配方后卡片消失；识别和点评显示当天剩余次数，用完时给出手动录入或明天再试的路径。
 - 日期已过的餐次有提醒，可改到今天或取消；转盘候选超过 20 道时可换一批，长菜名在转盘里仍可读。
-- 「我的」中选择城市或主动使用当前位置后，首页搭配可参考天气；拒绝授权后仍能手动填写城市。
+- 首页默认定位获取城市；拒绝授权后可在城市入口选择省份和城市，主动重新定位才引导打开权限设置。
 - 检查 Lucide 图标在返回、下拉、搜索、心形、勾选、评分和导航处的大小与对齐，不出现文字符号图标。
 - 从菜品详情分享卡片打开后能定位到对应菜品；共享空间页的邀请分享能带出昵称确认。
 - 转盘结果与选中的菜品一致，抽选后主动点击才加入当餐。
@@ -97,9 +97,9 @@ git check-ignore project.config.json
 - 正文与辅助文字在系统字体放大后仍可读；主要按钮和心形、勾选、选菜按钮容易点中。
 - 检查胶囊位置、底部安全区、弹窗表单和手机键盘遮挡。
 
-天气请求使用 `https://api.open-meteo.com` 和 `https://geocoding-api.open-meteo.com`。本地开发已在 `project.config.json` 中关闭合法域名校验（`setting.urlCheck` 为 `false`），无需在微信后台配置。真机预览或正式发布时，才需要在微信公众平台后台的「开发设置 → 服务器域名」中把这两个域名加入 request 合法域名。天气不可用时仍按季节、偏好和库存推荐。
+城市逆解析使用 `https://api.bigdatacloud.net`，天气请求使用 `https://api.open-meteo.com` 和 `https://geocoding-api.open-meteo.com`。本地开发已在 `project.config.json` 中关闭合法域名校验（`setting.urlCheck` 为 `false`），无需在微信后台配置。真机预览或正式发布时，才需要在微信公众平台后台的「开发设置 → 服务器域名」中把这三个域名加入 request 合法域名。天气不可用时仍按季节、偏好和库存推荐。
 
-「我的」中「使用当前位置」会调用 `wx.getLocation`，使用 `wgs84` 坐标直接请求 Open-Meteo，不再经过城市名解析。坐标只保存在当前设备；拒绝授权或定位失败时继续使用手动城市。`app.json` 已声明 `requiredPrivateInfos: ["getLocation"]` 和 `permission.scope.userLocation`；正式发布前还需要在微信公众平台的《用户隐私保护指引》中声明位置用途，否则真机可能无法调用该接口。
+首页默认调用 `wx.getLocation`，首次由微信询问授权；已拒绝时自动流程安静回退，手动调整使用微信原生省市列表。BigDataCloud 客户端逆解析只接收用户设备本次取得的坐标，按其 [使用要求](https://www.bigdatacloud.com/docs/article/why-is-reverse-geocoding-api-free) 不从服务器代理、不发送历史坐标；Open-Meteo 根据坐标获取天气。坐标仅存本机，AI 仅接收城市和天气摘要。`app.json` 已声明 `requiredPrivateInfos: ["getLocation"]` 和位置用途；正式发布前，微信公众平台《用户隐私保护指引》需声明定位、城市解析与天气服务的外部处理用途。未配置合法域名或定位失败时，保留手动省市选择与无天气推荐。
 
 ## 微信界面自动化
 
@@ -116,3 +116,7 @@ npm run test:ux
 结果默认写入系统临时目录 `meiwei-ux-evidence`，包含界面截图、`report.json`，失败时写入 `failure.log`；可用 `UX_OUTPUT_DIR` 指定输出目录。端口冲突时设置 `UX_AUTO_PORT`。模拟模型仅验证流程、解析和数据变化，不代表真实识别或搭配质量。
 
 每次发布前补充 320、375、390、430 宽度及大字号检查：分类栏、长菜名、搜索恢复、底部菜单、原生 tabBar、安全区和键盘；至少使用一台 iOS 和一台 Android 真机、两名真实成员，覆盖断网返回、分享冷启动、多人确认冲突、相册与定位授权。将设备、基础库、真实模型和结果记录到 [验证记录](validation.md)。
+
+## 图片助手发布检查
+
+项目只使用新的 `/api/assistant/start` 与 `/api/assistant/get`，不回退旧识图接口。先构建并发布当前 API，再运行 `npm run server:verify`；目标来自 `TARO_APP_API_BASE` 或本机配置。检查 `/health` 返回 `apiVersion: 2` 和 `assistant.images` 能力后，再发布小程序。健康检查通过表示接口版本已同步，图片识别质量仍以真实模型调用为准。服务尚未同步时保留输入并显示服务未就绪提示。
