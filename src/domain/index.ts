@@ -4,6 +4,8 @@ import { constraintReason, foodName, memberConstraints, reviewedFoodNames } from
 import type { FoodConstraint } from './foods.ts'
 import { stableJson } from './commands.ts'
 import { INPUT_LIMITS as L, INPUT_UNITS, rangeInputError, stepInputError } from './validation.ts'
+import { applyMealCandidate, mealDish } from './meal-candidates.ts'
+export { mealDish, mealDishes } from './meal-candidates.ts'
 export type Role = 'owner' | 'admin' | 'member'
 export interface Member {
   id: string
@@ -35,6 +37,8 @@ export interface Dish {
   creatorId: string
   revision: number
   archived?: boolean
+  source?: 'ai' | 'manual' | 'photo'
+  collectedFrom?: string
 }
 export interface Batch {
   id: string
@@ -65,6 +69,7 @@ export interface Meal {
   status: 'collecting' | 'cooking' | 'completed' | 'cancelled'
   selections: Record<string, string[]>
   dishes: Dish[]
+  candidates?: Dish[]
   completedAt?: number
   feedback?: string
   feedbackExplicit?: boolean
@@ -92,6 +97,7 @@ export interface Space {
   limits?: {
     recognize: { used: number; limit: number }
     review: { used: number; limit: number }
+    assistant?: { used: number; limit: number }
   }
   batches: Batch[]
   movements: Movement[]
@@ -99,6 +105,7 @@ export interface Space {
   invites: { token: string; expiresAt: number; remaining: number }[]
   receipts: Record<string, unknown>
   revision: number
+  inventoryRevision?: number
 }
 export interface Env {
   now: number
@@ -343,7 +350,8 @@ export function execute(
   }
   const actor = memberOf(s, actorId)
   const onceKey =
-    ['dish.create', 'meal.create'].includes(action) && data.requestId
+    ['dish.create', 'meal.create', 'meal.applyPlan', 'dish.collect'].includes(action) &&
+    data.requestId
       ? actorId + ':' + action + ':' + text(data.requestId, '操作标识', 100)
       : ''
   const fingerprint = onceKey ? stableJson(data) : ''
@@ -358,7 +366,14 @@ export function execute(
   }
   let result: unknown = null
   switch (action) {
+    case 'meal.applyPlan':
+    case 'meal.selection.set':
+    case 'meal.recipe.update':
+    case 'dish.collect':
+      result = applyMealCandidate(s, actorId, action, data, env)
+      break
     case 'stock.add':
+    case 'stock.addMany':
     case 'stock.update':
     case 'stock.adjust':
     case 'purchase.confirm':
@@ -449,7 +464,7 @@ export function execute(
       const m = mealOf(s, data.mealId)
       requireThat(m.status === 'collecting', '当前餐次已经锁定，请先调整菜单')
       requireThat(m.diners.includes(actorId), '仅当餐就餐成员可以点菜', 'FORBIDDEN')
-      const d = s.dishes.find((d) => d.id === data.dishId)
+      const d = mealDish(s, m, String(data.dishId))
       requireThat(d, '菜品不存在')
       const ids = m.selections[actorId] || []
       if (data.selected === true) {
@@ -496,7 +511,7 @@ export function execute(
       const ids = strings(data.dishIds)
       requireThat(ids.length > 0 && ids.length <= 20, '请选择 1–20 道菜')
       ids.forEach((id) => {
-        const d = s.dishes.find((d) => d.id === id && !d.archived)
+        const d = mealDish(s, m, id)
         requireThat(d, '菜品不存在或已归档')
         const why = conflict(
           d,
@@ -516,12 +531,12 @@ export function execute(
       requireThat(m.status === 'collecting', '请先回到点菜状态')
       requireThat(data.revision === m.revision, '其他成员刚更新了点菜，请刷新后再确认', 'CONFLICT')
       m.diners.forEach((id) => memberOf(s, id))
-      const ids = selectedIds(m)
+      const ids = data.dishIds === undefined ? selectedIds(m) : strings(data.dishIds)
       requireThat(ids.length > 0, '先选一道大家想吃的菜')
       requireThat(ids.length <= 20, '一餐最多 20 道菜')
       requireThat(m.diners.length > 0, '请先安排至少一位就餐成员')
       m.dishes = ids.map((id) => {
-        const d = s.dishes.find((d) => d.id === id && !d.archived)
+        const d = mealDish(s, m, id)
         requireThat(d, '有菜品已被归档，请调整选择')
         requireThat(
           !conflict(

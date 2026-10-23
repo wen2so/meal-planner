@@ -7,7 +7,8 @@ function referencedPhotoIds(spaces) {
   for (const space of spaces) {
     for (const dish of space.dishes || []) if (dish.photo) referenced.add(dish.photo)
     for (const meal of space.meals || [])
-      for (const dish of meal.dishes || []) if (dish.photo) referenced.add(dish.photo)
+      for (const dish of [...(meal.dishes || []), ...(meal.candidates || [])])
+        if (dish.photo) referenced.add(dish.photo)
     // AI 初稿在 receipts 中保留到任务过期；期间不能删掉对应图片。
     for (const receipt of Object.values(space.receipts || {}))
       for (const photo of [receipt?.draft?.photo, receipt?.photo]) if (photo) referenced.add(photo)
@@ -22,12 +23,14 @@ async function cleanup({
   now = Date.now(),
   dryRun = false,
   log = console.log,
+  assistant,
 }) {
   const run = async () => {
     const spaces = await store.all({ strict: true }),
       referenced = referencedPhotoIds(spaces),
       cutoff = now - Math.max(1, retentionDays) * 86400000,
       files = await storage.list()
+    if (assistant) for (const photo of await assistant.referencedPhotos()) referenced.add(photo)
     // 列举图片可能耗时，删除前再次严格扫描；期间所有 FileStore 写入由维护闸门隔离。
     for (const id of referencedPhotoIds(await store.all({ strict: true }))) referenced.add(id)
     let deleted = 0,
@@ -81,7 +84,13 @@ if (require.main === module) {
         expires: env.OSS_URL_EXPIRES,
       },
     })
-  cleanup({ store, storage, retentionDays, dryRun }).catch((error) => {
+  const { createAssistant } = require('./assistant.js')
+  const assistant = createAssistant(
+    store,
+    path.join(dataDir, 'assistant'),
+    Object.assign(async () => {}, { available: false })
+  )
+  cleanup({ store, storage, retentionDays, dryRun, assistant }).catch((error) => {
     console.error('清理失败：' + error.message)
     process.exit(1)
   })

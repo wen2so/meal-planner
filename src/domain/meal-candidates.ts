@@ -1,0 +1,139 @@
+import {
+  recipe,
+  mealOf,
+  memberOf,
+  requireThat,
+  strings,
+  selectedIds,
+  conflict,
+  servingsValue,
+  text,
+  validDate,
+  canManageMeal,
+  copy,
+} from './index.ts'
+import type { Space, Meal, Dish, Env } from './index.ts'
+
+/** 优先读取确认时的快照；点菜中的临时配方只属于当前餐次。 */
+export function mealDish(space: Space, meal: Meal | undefined, id: string): Dish | undefined {
+  if (meal && meal.status !== 'collecting' && meal.status !== 'cancelled')
+    return meal.dishes.find((dish) => dish.id === id)
+  return (
+    meal?.candidates?.find((dish) => dish.id === id) ||
+    space.dishes.find((dish) => dish.id === id && !dish.archived)
+  )
+}
+export function mealDishes(space: Space, meal: Meal): Dish[] {
+  return meal.status === 'collecting'
+    ? selectedIds(meal)
+        .map((id) => mealDish(space, meal, id))
+        .filter((d): d is Dish => !!d)
+    : meal.dishes
+}
+function editable(space: Space, actor: string, data: Record<string, unknown>) {
+  const meal = mealOf(space, data.mealId)
+  requireThat(meal.status === 'collecting', '菜单已确认，请先回到选菜状态', 'CONFLICT')
+  requireThat(meal.diners.includes(actor), '仅当餐就餐成员可以选菜', 'FORBIDDEN')
+  requireThat(meal.revision === data.revision, '家人刚更新了选择，请核对最新菜单', 'CONFLICT')
+  return meal
+}
+function setSelection(space: Space, meal: Meal, actor: string, ids: string[]) {
+  requireThat(ids.length <= 20, '一餐最多选择 20 道菜')
+  const people = space.members.filter((member) => meal.diners.includes(member.id))
+  for (const id of ids) {
+    const dish = mealDish(space, meal, id)
+    requireThat(dish, '菜品不存在或已归档')
+    const why = conflict(dish, people)
+    requireThat(!why, why || '菜品需要核对')
+  }
+  meal.selections[actor] = ids
+  requireThat(selectedIds(meal).length <= 20, '大家合计最多选择 20 道菜')
+  meal.revision++
+}
+
+/** 批量替换只作用于本人；临时菜谱和选择在同一次领域事务中保存。 */
+export function applyMealCandidate(
+  space: Space,
+  actor: string,
+  action: string,
+  data: Record<string, unknown>,
+  env: Env
+): unknown {
+  if (action === 'dish.collect') {
+    const meal = mealOf(space, data.mealId)
+    const dish = mealDish(space, meal, String(data.dishId))
+    requireThat(dish, '这餐中找不到这道菜')
+    const source = meal.id + ':' + dish.id
+    const existing = space.dishes.find((d) => d.collectedFrom === source)
+    if (existing) return existing.id
+    requireThat(space.dishes.length < 500, '当前空间最多维护 500 道菜品')
+    const saved = recipe({ ...dish }, {}, actor, env)
+    saved.source = dish.source
+    saved.collectedFrom = source
+    space.dishes.push(saved)
+    return saved.id
+  }
+  if (action === 'meal.recipe.update') {
+    const meal = mealOf(space, data.mealId)
+    requireThat(canManageMeal(space, actor, meal), '请由发起人或管理员调整本餐配方', 'FORBIDDEN')
+    requireThat(
+      meal.status === 'collecting' && meal.revision === data.revision,
+      '菜单已变化，请回到选菜状态后核对',
+      'CONFLICT'
+    )
+    const old = meal.candidates?.find((dish) => dish.id === data.id)
+    requireThat(old, '本餐临时配方不存在')
+    const updated = recipe(data, old, actor, env)
+    updated.source = old.source
+    meal.candidates = meal.candidates!.map((dish) => (dish.id === old.id ? updated : dish))
+    meal.revision++
+    return old.id
+  }
+  if (action === 'meal.selection.set') {
+    const meal = editable(space, actor, data)
+    setSelection(space, meal, actor, strings(data.dishIds))
+    return meal.id
+  }
+  let meal: Meal
+  if (data.mealId) meal = editable(space, actor, data)
+  else {
+    const diners = strings(data.diners)
+    requireThat(
+      diners.length > 0 && diners.length <= 20 && diners.includes(actor),
+      '请选择包括自己在内的就餐成员'
+    )
+    diners.forEach((id) => memberOf(space, id))
+    meal = {
+      id: env.id(),
+      name: text(data.name, '餐次名称', 24),
+      date: validDate(data.date),
+      diners,
+      creatorId: actor,
+      servings: servingsValue(data.servings),
+      status: 'collecting',
+      selections: {},
+      dishes: [],
+      revision: 0,
+    }
+    space.meals.unshift(meal)
+  }
+  requireThat(
+    Array.isArray(data.recipes || []) && ((data.recipes as unknown[]) || []).length <= 20,
+    '请核对本餐新菜'
+  )
+  const mapping = new Map<string, string>()
+  const reviewed = strings(data.reviewedRecipeIds || [])
+  for (const raw of (data.recipes || []) as Record<string, unknown>[]) {
+    const key = text(raw.id, '新菜标识', 100)
+    requireThat(!mapping.has(key), '新菜标识重复')
+    const dish = recipe({ ...raw, verified: reviewed.includes(key) }, {}, actor, env)
+    dish.source = 'ai'
+    mapping.set(key, dish.id)
+    meal.candidates ||= []
+    requireThat(meal.candidates.length < 40, '这餐的临时配方较多，请先整理')
+    meal.candidates.push(dish)
+  }
+  const ids = strings(data.dishIds).map((id) => mapping.get(id) || id)
+  setSelection(space, meal, actor, [...new Set(ids)])
+  return meal.id
+}

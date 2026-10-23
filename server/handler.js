@@ -12,13 +12,17 @@ const {
 const SAMPLE_PHOTOS = ['salad', 'bowl', 'soup', 'greens']
 const PHOTO_PATH = /^spaces\/([\w-]+)\/([\w-]+)\/[\w.-]+\.(?:jpg|jpeg|png|webp)$/i
 
-function publicSpace(space, actorId, now, reviewLimit) {
+function publicSpace(space, actorId, now, reviewLimit, assistantLimit = 20) {
   const s = copy(space),
     me = memberOf(s, actorId),
     today = day(now)
   if (me.role === 'member') s.invites = []
   // Receipts contain quota and job state; clients only receive today's counters.
   s.limits = {
+    assistant: {
+      used: Number(s.receipts['assistant-use:' + actorId + ':' + today] || 0),
+      limit: assistantLimit,
+    },
     recognize: {
       used: Number(s.receipts['ai-use:' + actorId + ':' + today] || 0),
       limit: 20,
@@ -37,7 +41,9 @@ function summary(s) {
 function photosIn(space) {
   return [
     ...(space.dishes || []).map((d) => d.photo),
-    ...(space.meals || []).flatMap((m) => (m.dishes || []).map((d) => d.photo)),
+    ...(space.meals || []).flatMap((m) =>
+      [...(m.dishes || []), ...(m.candidates || [])].map((d) => d.photo)
+    ),
   ].filter((p) => typeof p === 'string' && p)
 }
 function assertPhoto(photo, spaceId, actorId, existing = []) {
@@ -55,7 +61,7 @@ function assertSpaceId(value) {
   return spaceId
 }
 
-exports.createHandler = function createHandler(store, recognize, makeEnv, reviewer) {
+exports.createHandler = function createHandler(store, recognize, makeEnv, reviewer, assistant) {
   return async function handle(event, actorId) {
     requireThat(actorId, '请先通过微信登录', 'UNAUTHENTICATED')
     requireThat(event && typeof event === 'object', '请求格式不正确')
@@ -88,7 +94,7 @@ exports.createHandler = function createHandler(store, recognize, makeEnv, review
       return {
         actorId,
         spaces: spaces.map(summary),
-        space: publicSpace(space, actorId, env.now, reviewer?.limit || 0),
+        space: publicSpace(space, actorId, env.now, reviewer?.limit || 0, assistant?.limit || 20),
       }
     }
     if (action === 'space.create') {
@@ -96,7 +102,7 @@ exports.createHandler = function createHandler(store, recognize, makeEnv, review
       const space = createSpace(env.id(), data.name, actorId, data.nickname || '微信用户')
       await store.create(space)
       return {
-        space: publicSpace(space, actorId, env.now, reviewer?.limit || 0),
+        space: publicSpace(space, actorId, env.now, reviewer?.limit || 0, assistant?.limit || 20),
       }
     }
     const spaceId = assertSpaceId(event.spaceId)
@@ -113,14 +119,66 @@ exports.createHandler = function createHandler(store, recognize, makeEnv, review
       const space = await store.get(spaceId)
       memberOf(space, actorId)
       return {
-        space: publicSpace(space, actorId, env.now, reviewer?.limit || 0),
+        space: publicSpace(space, actorId, env.now, reviewer?.limit || 0, assistant?.limit || 20),
+      }
+    }
+    if (action === 'assistant.start' || action === 'assistant.get') {
+      memberOf(await store.get(spaceId), actorId)
+      requireThat(assistant, 'AI 助手暂不可用，可以手动继续', 'AI_NOT_CONFIGURED')
+      if (data.photo) {
+        assertPhoto(data.photo, spaceId, actorId)
+        requireThat(data.photo.startsWith('spaces/'), '请先上传照片')
+      }
+      return {
+        task:
+          action === 'assistant.start'
+            ? await assistant.start(spaceId, actorId, data)
+            : await assistant.get(spaceId, actorId, data.taskId),
       }
     }
     if (action === 'execute') {
+      let proposal
+      let replay = false
+      if (event.command === 'meal.applyPlan' && data.taskId) {
+        requireThat(assistant, '助手暂不可用')
+        const current = await store.get(spaceId)
+        replay = !!(
+          data.requestId && current.receipts[actorId + ':meal.applyPlan:' + data.requestId]
+        )
+        proposal = await assistant.proposal(spaceId, actorId, data.taskId, replay)
+      }
       const out = await store.update(spaceId, (s) => {
         const command = text(event.command, '操作名称')
         if (command !== 'space.join') memberOf(s, actorId)
+        const meal = data.mealId && s.meals.find((m) => m.id === data.mealId)
+        if (meal?.candidates?.length && Number(event.protocolVersion || 1) < 2)
+          throw new DomainError('CLIENT_UPDATE_REQUIRED', '这餐包含新菜谱，请更新小程序后继续操作')
+        if (proposal) {
+          const { assistantContext } = require('./lib/assistant.js')
+          const { stableJson } = require('./lib/commands.js')
+          const crypto = require('node:crypto')
+          const contextHash = crypto
+            .createHash('sha256')
+            .update(stableJson(assistantContext(s, actorId, proposal.input, env.now)))
+            .digest('hex')
+          requireThat(
+            replay || contextHash === proposal.contextHash,
+            '就餐资料已变化，请重新搭配',
+            'CONFLICT'
+          )
+          data.recipes = (proposal.output.dishes || [])
+            .filter((d) => d.recipe)
+            .map((d) => ({ ...d.recipe, id: d.id }))
+          if (!data.mealId)
+            Object.assign(data, {
+              diners: proposal.input.diners || s.members.map((m) => m.id),
+              servings: proposal.input.servings || s.members.length,
+              date: proposal.input.date || day(env.now),
+            })
+        }
         assertPhoto(data.photo, s.id, actorId, photosIn(s))
+        if (Array.isArray(data.recipes))
+          for (const recipe of data.recipes) assertPhoto(recipe.photo, s.id, actorId, photosIn(s))
         const result = execute(s, actorId, command, data, env)
         requireThat(
           Buffer.byteLength(JSON.stringify(result.space), 'utf8') < 900000,
@@ -136,7 +194,13 @@ exports.createHandler = function createHandler(store, recognize, makeEnv, review
       }
       return out.space.members.some((m) => m.id === actorId)
         ? {
-            space: publicSpace(out.space, actorId, env.now, reviewer?.limit || 0),
+            space: publicSpace(
+              out.space,
+              actorId,
+              env.now,
+              reviewer?.limit || 0,
+              assistant?.limit || 20
+            ),
             result: out.result,
           }
         : { left: true, result: out.result }

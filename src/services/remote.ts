@@ -8,6 +8,7 @@ import type { RecognitionDraft } from './context'
 import { setRemotePhotoUrls } from './photos'
 import { stableJson } from '../domain/commands'
 import type { ReviewInput, MealReview } from '../domain/meal-review'
+import type { AssistantInput, AssistantTask } from '../domain/assistant'
 
 export class ApiError extends Error {
   constructor(
@@ -36,6 +37,7 @@ interface Response<T> {
   invite?: { spaceName: string; expiresAt: number }
   jobStatus?: string
   review?: MealReview
+  task?: AssistantTask
 }
 const TOKEN_KEY = 'meiwei-yuni.remote.token'
 const ACTIVE_SPACE_KEY = 'meiwei-yuni.remote.space'
@@ -77,7 +79,7 @@ export class RemoteClient implements PlannerClient {
     const response = await Taro.request({
       url: this.apiBase + path,
       method: 'POST',
-      data: payload,
+      data: { ...payload, protocolVersion: 2 },
       header,
       timeout: path === '/api/recognize' ? 40000 : 25000,
     }).catch(() => {
@@ -188,10 +190,25 @@ export class RemoteClient implements PlannerClient {
   }
   async run(command: string, data: Record<string, unknown> = {}): Promise<Outcome> {
     const payload = { ...data }
+    const spaceId = this.session.activeSpaceId
+    if (
+      [
+        'purchase.confirm',
+        'stock.update',
+        'stock.adjust',
+        'meal.complete',
+        'stock.addMany',
+      ].includes(command) &&
+      payload.inventoryRevision === undefined
+    )
+      payload.inventoryRevision =
+        this.session.spaces.find((s) => s.id === spaceId)?.inventoryRevision || 0
     const operationKey = `meiwei-yuni.pending:${this.session.actorId}:${this.session.activeSpaceId}`
     const pending: Record<string, string> = Taro.getStorageSync(operationKey) || {}
     const fingerprint = stableJson({ command, data })
-    const once = ['dish.create', 'meal.create'].includes(command) && !payload.requestId
+    const once =
+      ['dish.create', 'meal.create', 'meal.applyPlan', 'dish.collect'].includes(command) &&
+      !payload.requestId
     if (once) {
       payload.requestId = pending[fingerprint] || newId()
       pending[fingerprint] = String(payload.requestId)
@@ -200,7 +217,7 @@ export class RemoteClient implements PlannerClient {
     if (typeof payload.photo === 'string' && payload.photo)
       payload.photo = await this.upload(payload.photo)
     const result = await this.call<Response<Outcome>>('/api/execute', {
-      spaceId: this.session.activeSpaceId,
+      spaceId,
       command,
       data: payload,
     })
@@ -279,5 +296,22 @@ export class RemoteClient implements PlannerClient {
     )
     if (!result.review) throw new Error('点评暂不可用，请稍后重试')
     return result.review
+  }
+  async startAssistantTask(input: AssistantInput): Promise<AssistantTask> {
+    const spaceId = this.session.activeSpaceId
+    const data = { ...input }
+    if (data.photo) data.photo = await this.upload(data.photo)
+    if (this.session.activeSpaceId !== spaceId) throw new Error('餐桌已切换，请重新操作')
+    const result = await this.call<Response<unknown>>('/api/assistant/start', { spaceId, data })
+    if (!result.task) throw new Error('助手暂不可用')
+    return result.task
+  }
+  async getAssistantTask(id: string): Promise<AssistantTask> {
+    const result = await this.call<Response<unknown>>('/api/assistant/get', {
+      spaceId: this.session.activeSpaceId,
+      data: { taskId: id },
+    })
+    if (!result.task) throw new Error('找不到这次建议')
+    return result.task
   }
 }

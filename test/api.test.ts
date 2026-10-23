@@ -118,6 +118,7 @@ test('server handler ignores forged user IDs and enforces membership on reads an
   assert.equal(response.space.name, '新家')
   assert.deepEqual(response.space.receipts, {})
   assert.deepEqual(response.space.limits, {
+    assistant: { used: 0, limit: 20 },
     recognize: { used: 0, limit: 20 },
     review: { used: 0, limit: 0 },
   })

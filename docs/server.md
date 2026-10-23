@@ -207,3 +207,9 @@ npm run server:cleanup
 - **图片显示不出来**：检查 `PUBLIC_BASE_URL`、`STORAGE_DIR` 权限、Nginx 是否代理 `/uploads/`，以及图片 URL 是否使用 HTTPS。
 - **提示「餐桌数据损坏」**：先备份 `DATA_DIR`，检查对应 JSON 是否完整；不要直接删除全部数据。
 - **AI 识别不可用**：在服务器环境变量补齐 `AI_BASE_URL`、`AI_MODEL`、`AI_API_KEY`，或继续使用示例 / 人工录入。
+
+## 家庭用餐助手接口
+
+`POST /api/assistant/start` 和 `/api/assistant/get` 使用既有 Bearer 身份及 `spaceId`，参数放入 `data`。开始任务传 `kind`（meal.plan、recipe.draft、stock.parse、cooking.guide）及描述/餐次条件；查询传 `taskId`。只返回本人任务，结果不会自动写入菜单和库存。`AI_ASSISTANT_MODEL` 默认沿用点评模型或 AI_MODEL，`AI_ASSISTANT_DAILY_LIMIT` 默认 20；任务文件独立保存在 DATA_DIR/assistant，保留七天、每用户每空间最多 60 个已结束任务。缓存命中不计次数。
+
+新版请求携带 `protocolVersion: 2`。包含 candidates 的餐次拒绝旧客户端写入；其他旧餐次接口继续兼容。库存命令可携带 inventoryRevision，正式应用方案、菜单确认与采购依旧走服务端领域校验。助手任务图片及餐次临时配方均参与清理引用检查。

@@ -9,6 +9,8 @@ const { createHandler } = require('./handler.js')
 const { makeVision } = require('./vision.js')
 const { makeMealReviewModel } = require('./meal-review-model.js')
 const { createMealReviewer } = require('./meal-review.js')
+const { makeAssistantModel } = require('./assistant-model.js')
+const { createAssistant } = require('./assistant.js')
 
 const BODY_LIMIT = 12 * 1024 * 1024
 const MIME = {
@@ -72,7 +74,9 @@ function baseUrl(env, req) {
 function collectPhotoUrls(space, draft) {
   const photos = [
     ...(space?.dishes || []).map((d) => d.photo),
-    ...(space?.meals || []).flatMap((m) => (m.dishes || []).map((d) => d.photo)),
+    ...(space?.meals || []).flatMap((m) =>
+      [...(m.dishes || []), ...(m.candidates || [])].map((d) => d.photo)
+    ),
     draft?.photo,
   ]
   return [...new Set(photos.filter((p) => typeof p === 'string' && p.startsWith('spaces/')))]
@@ -116,6 +120,12 @@ function createServer(options = {}) {
     reviewer = createMealReviewer(store, makeMealReviewModel(env, options.fetcher || fetch), {
       dailyLimit: env.AI_REVIEW_DAILY_LIMIT,
     }),
+    assistant = createAssistant(
+      store,
+      path.join(dataDir, 'assistant'),
+      makeAssistantModel(storage, env, options.fetcher || fetch),
+      { dailyLimit: env.AI_ASSISTANT_DAILY_LIMIT }
+    ),
     handler = createHandler(
       store,
       makeVision(storage, env, options.fetcher || fetch),
@@ -124,7 +134,8 @@ function createServer(options = {}) {
         id: () => crypto.randomUUID(),
         random: () => crypto.randomInt(0, 0x100000000) / 0x100000000,
       }),
-      reviewer
+      reviewer,
+      assistant
     )
 
   const server = http.createServer(async (req, res) => {
@@ -196,7 +207,13 @@ function createServer(options = {}) {
         return
       }
 
-      const event = { action, spaceId: body.spaceId, command: body.command, data: body.data }
+      const event = {
+        action,
+        spaceId: body.spaceId,
+        command: body.command,
+        data: body.data,
+        protocolVersion: body.protocolVersion,
+      }
       if (action === 'recognize') {
         event.data = {
           kind: body.kind,
@@ -227,7 +244,7 @@ function createServer(options = {}) {
       })
     }
   })
-  return { server, store, storage, reviewer }
+  return { server, store, storage, reviewer, assistant }
 }
 
 if (require.main === module) {

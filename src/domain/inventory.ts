@@ -9,6 +9,7 @@ import {
   canManageMeal,
 } from './index.ts'
 import type { Space, Env, Ingredient, Batch } from './index.ts'
+import { stableJson } from './commands.ts'
 export function applyInventory(
   s: Space,
   actorId: string,
@@ -22,7 +23,21 @@ export function applyInventory(
     action === 'meal.complete'
       ? 'complete:' + m!.id
       : actorId + ':' + action + ':' + text(data.requestId, '操作标识', 100)
-  if (Object.prototype.hasOwnProperty.call(s.receipts, key)) return s.receipts[key]
+  if (Object.prototype.hasOwnProperty.call(s.receipts, key)) {
+    if (s.receipts['body:' + key])
+      requireThat(
+        s.receipts['body:' + key] === stableJson(data),
+        '操作内容已变化，请重新提交',
+        'CONFLICT'
+      )
+    return s.receipts[key]
+  }
+  if (data.inventoryRevision !== undefined)
+    requireThat(
+      data.inventoryRevision === (s.inventoryRevision || 0),
+      '食材库存刚有变化，请核对最新数量',
+      'CONFLICT'
+    )
   let result: unknown = null
   function add(raw: Ingredient, place: string, expiresOn: string, reason: string) {
     const i = normalizeIngredient(raw)
@@ -42,7 +57,15 @@ export function applyInventory(
     })
     return b.id
   }
-  if (action === 'stock.add')
+  if (action === 'stock.addMany') {
+    requireThat(
+      Array.isArray(data.items) && data.items.length > 0 && data.items.length <= 40,
+      '每次请入库 1–40 项食材'
+    )
+    result = (data.items as (Ingredient & { place: string; expiresOn?: string })[]).map((i) =>
+      add(i, i.place, i.expiresOn || '', '批量入库')
+    )
+  } else if (action === 'stock.add')
     result = add(
       data as unknown as Ingredient,
       text(data.place, '存放位置'),
@@ -180,5 +203,8 @@ export function applyInventory(
     result = m!.id
   }
   s.receipts[key] = result
+  s.receipts['body:' + key] = stableJson(data)
+  if (action !== 'meal.complete' || m!.consumed?.length)
+    s.inventoryRevision = (s.inventoryRevision || 0) + 1
   return result
 }

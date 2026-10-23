@@ -1,0 +1,138 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { execute, mealDishes } from '../src/domain/index.ts'
+import { mealReviewContext } from '../src/domain/meal-review.ts'
+import { sampleSpace } from './fixture.ts'
+let n = 0
+const env = () => ({ now: Date.now(), id: () => 'candidate-' + ++n, random: () => 0 })
+function setup() {
+  let s = sampleSpace()
+  s.members.forEach((member) => {
+    member.preferences = []
+    member.allergies = []
+  })
+  const actor = s.members[0].id,
+    other = s.members[1].id
+  s = execute(
+    s,
+    actor,
+    'meal.create',
+    { name: '晚餐', date: '2026-10-23', diners: [actor, other], dishIds: [s.dishes[0].id] },
+    env()
+  ).space
+  return { s, actor, other }
+}
+test('replacing my choices preserves other diners and a final menu can be a subset', () => {
+  let { s, actor, other } = setup()
+  const id = s.meals[0].id
+  s = execute(
+    s,
+    other,
+    'meal.chooseMany',
+    { mealId: id, dishIds: [s.dishes[0].id, s.dishes[1].id] },
+    env()
+  ).space
+  const revision = s.meals[0].revision
+  s = execute(s, actor, 'meal.selection.set', { mealId: id, revision, dishIds: [] }, env()).space
+  assert.deepEqual(s.meals[0].selections[other], [s.dishes[0].id, s.dishes[1].id])
+  assert.equal(mealDishes(s, s.meals[0]).length, 2)
+  assert.throws(
+    () => execute(s, actor, 'meal.selection.set', { mealId: id, revision, dishIds: [] }, env()),
+    /最新菜单/
+  )
+  s = execute(
+    s,
+    actor,
+    'meal.confirm',
+    { mealId: id, revision: s.meals[0].revision, dishIds: [s.dishes[1].id] },
+    env()
+  ).space
+  assert.equal(s.meals[0].dishes.length, 1)
+  assert.equal(s.meals[0].selections[other].length, 2)
+})
+test('AI recipes stay inside the meal, snapshot at confirmation, and collect idempotently', () => {
+  let { s, actor } = setup()
+  const originalCount = s.dishes.length,
+    id = s.meals[0].id
+  const raw = { ...s.dishes[0], id: 'proposal-1', name: '新菜', verified: true }
+  const data = {
+    mealId: id,
+    revision: s.meals[0].revision,
+    recipes: [raw],
+    dishIds: ['proposal-1'],
+    requestId: 'plan-1',
+  }
+  const out = execute(s, actor, 'meal.applyPlan', data, env())
+  s = out.space
+  assert.equal(s.dishes.length, originalCount)
+  assert.equal(s.meals[0].candidates![0].verified, false)
+  assert.equal(mealReviewContext(s, actor, { mealId: id }, Date.now()).dishes[0].name, '新菜')
+  assert.deepEqual(execute(s, actor, 'meal.applyPlan', data, env()).space, s)
+  s = execute(s, actor, 'meal.confirm', { mealId: id, revision: s.meals[0].revision }, env()).space
+  const draftId = s.meals[0].dishes[0].id
+  const saved = execute(s, actor, 'dish.collect', { mealId: id, dishId: draftId }, env())
+  s = saved.space
+  assert.equal(s.dishes.length, originalCount + 1)
+  assert.equal(
+    execute(s, actor, 'dish.collect', { mealId: id, dishId: draftId }, env()).space.dishes.length,
+    originalCount + 1
+  )
+  s.dishes.at(-1)!.name = '收藏后改名'
+  assert.equal(s.meals[0].dishes[0].name, '新菜')
+})
+test('unreviewed generated recipes cannot bypass dietary restrictions and application is atomic', () => {
+  const { s, actor } = setup()
+  s.members[0].avoids = ['香菜']
+  const before = JSON.stringify(s)
+  assert.throws(
+    () =>
+      execute(
+        s,
+        actor,
+        'meal.applyPlan',
+        {
+          mealId: s.meals[0].id,
+          revision: s.meals[0].revision,
+          recipes: [{ ...s.dishes[0], id: 'unreviewed', verified: true }],
+          dishIds: ['unreviewed'],
+        },
+        env()
+      ),
+    /人工核对/
+  )
+  assert.equal(JSON.stringify(s), before)
+})
+test('batch inbound validates all rows, tracks inventory versions, and reuses matching requests', () => {
+  const { s, actor } = setup()
+  const data = {
+    requestId: 'inbound-1',
+    inventoryRevision: 0,
+    items: [
+      { name: '番茄', qty: 500, unit: 'g', place: '常温' },
+      { name: '鸡蛋', qty: 6, unit: '个', place: '冷藏' },
+    ],
+  }
+  const out = execute(s, actor, 'stock.addMany', data, env())
+  assert.equal(out.space.batches.length, s.batches.length + 2)
+  assert.equal(out.space.inventoryRevision, 1)
+  const replay = execute(out.space, actor, 'stock.addMany', data, env()).space
+  assert.deepEqual(replay.batches, out.space.batches)
+  assert.deepEqual(replay.movements, out.space.movements)
+  assert.equal(replay.inventoryRevision, 1)
+  assert.throws(
+    () => execute(out.space, actor, 'stock.addMany', { ...data, requestId: 'stale' }, env()),
+    /库存刚有变化/
+  )
+  assert.throws(
+    () =>
+      execute(
+        s,
+        actor,
+        'stock.addMany',
+        { ...data, items: [...data.items, { name: '盐', qty: 0, unit: 'g', place: '常温' }] },
+        env()
+      ),
+    /正数/
+  )
+  assert.equal(s.batches.length, 8)
+})

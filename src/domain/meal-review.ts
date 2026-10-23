@@ -2,6 +2,7 @@ import { memberOf, mealOf, selectedIds, strings, servingsValue, conflict, day } 
 import type { Space, Dish } from './index.ts'
 import { requirements, shortages } from './recommend.ts'
 import { memberConstraints } from './foods.ts'
+import { mealDish } from './meal-candidates.ts'
 
 export interface ReviewInput {
   mealId?: string
@@ -46,7 +47,7 @@ export function mealReviewContext(space: Space, actorId: string, input: ReviewIn
       ? [...new Set([...selectedIds(meal), ...strings(input.dishIds || [])])]
       : strings(input.dishIds || [])
     dishes = ids.map((id) => {
-      const dish = space.dishes.find((d) => d.id === id && !d.archived)
+      const dish = mealDish(space, meal, id)
       if (!dish) throw new Error('菜品已变化，请重新选择')
       return dish
     })
