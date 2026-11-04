@@ -15,7 +15,3 @@ export const COMMON_PREFERENCES = [
 export function splitTags(value: string) {
   return splitFoodTags(value)
 }
-export function toggleTag(value: string, tag: string) {
-  const tags = splitTags(value)
-  return (tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag]).join('、')
-}

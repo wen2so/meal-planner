@@ -5,6 +5,7 @@ import type { FoodConstraint } from './foods.ts'
 import { stableJson } from './commands.ts'
 import { INPUT_LIMITS as L, INPUT_UNITS, rangeInputError, stepInputError } from './validation.ts'
 import { applyMealCandidate, mealDish, mealPeople } from './meal-candidates.ts'
+import { COMPACT_RETENTION, pruneSpace } from './retention.ts'
 export { mealDish, mealDishes, mealPeople } from './meal-candidates.ts'
 export type Role = 'owner' | 'admin' | 'member'
 export interface Member {
@@ -438,16 +439,11 @@ export function execute(
       ids.forEach((id) => {
         const d = s.dishes.find((d) => d.id === id && !d.archived)
         requireThat(d, '菜品不存在或已归档')
-        requireThat(
-          !conflict(
-            d,
-            s.members.filter((m) => diners.includes(m.id))
-          ),
-          conflict(
-            d,
-            s.members.filter((m) => diners.includes(m.id))
-          )
+        const why = conflict(
+          d,
+          s.members.filter((m) => diners.includes(m.id))
         )
+        requireThat(!why, `${d.name}：${why}`)
       })
       const m: Meal = {
         id: env.id(),
@@ -475,7 +471,8 @@ export function execute(
         const d = mealDish(s, m, dishId)
         requireThat(d, '菜品不存在或已归档')
         requireThat(!d.archived, '菜品已归档')
-        requireThat(!conflict(d, mealPeople(s, m)), conflict(d, mealPeople(s, m)))
+        const why = conflict(d, mealPeople(s, m))
+        requireThat(!why, `${d.name}：${why}`)
         requireThat(selectedIds(m).length < 20 || selectedIds(m).includes(d.id), '一餐最多 20 道菜')
         m.selections[actorId] = [...new Set([...ids, d.id])]
       } else m.selections[actorId] = ids.filter((id) => id !== dishId)
@@ -512,7 +509,7 @@ export function execute(
         const d = mealDish(s, m, id)
         requireThat(d, '菜品不存在或已归档')
         const why = conflict(d, mealPeople(s, m))
-        requireThat(!why, why || '与当餐禁忌冲突')
+        requireThat(!why, `${d.name}：${why}`)
       })
       const merged = [...new Set([...(m.selections[actorId] || []), ...ids])]
       requireThat(new Set([...selectedIds(m), ...merged]).size <= 20, '一餐最多 20 道菜')
@@ -533,7 +530,8 @@ export function execute(
       m.dishes = ids.map((id) => {
         const d = mealDish(s, m, id)
         requireThat(d, '有菜品已被归档，请调整选择')
-        requireThat(!conflict(d, mealPeople(s, m)), conflict(d, mealPeople(s, m)))
+        const why = conflict(d, mealPeople(s, m))
+        requireThat(!why, `${d.name}：${why}`)
         return copy(d)
       })
       m.status = 'cooking'
@@ -555,6 +553,21 @@ export function execute(
       }
       m.dishes = []
       m.revision++
+      break
+    }
+    case 'meal.delete': {
+      const m = mealOf(s, data.mealId)
+      requireThat(canManageMeal(s, actorId, m), '只有发起人或管理员能删除记录', 'FORBIDDEN')
+      requireThat(m.status === 'cancelled', '只能删除已取消的餐次')
+      s.meals = s.meals.filter((item) => item.id !== m.id)
+      break
+    }
+    case 'meal.pruneHistory': {
+      manager(s, actorId)
+      const before = validDate(data.before)
+      const removed = s.meals.filter((m) => m.status === 'completed' && m.date < before)
+      s.meals = s.meals.filter((m) => m.status !== 'completed' || m.date >= before)
+      result = removed.length
       break
     }
     case 'dish.create': {
@@ -651,13 +664,19 @@ export function execute(
       memberOf(s, id)
       s.members = s.members.filter((m) => m.id !== id)
       delete s.wishes[id]
-      for (const meal of s.meals.filter((m) => m.status === 'collecting')) {
+      for (const meal of s.meals.filter((m) => ['collecting', 'cooking'].includes(m.status))) {
         if (!meal.diners.includes(id) && !meal.selections[id]) continue
         meal.diners = meal.diners.filter((memberId) => memberId !== id)
         delete meal.selections[id]
-        if (!meal.diners.length) meal.status = 'cancelled'
+        if (meal.status === 'collecting' && !meal.diners.length) meal.status = 'cancelled'
         meal.revision++
       }
+      break
+    }
+    case 'space.compact': {
+      manager(s, actorId)
+      pruneSpace(s, env.now, COMPACT_RETENTION)
+      result = { receipts: Object.keys(s.receipts).length, movements: s.movements.length }
       break
     }
     case 'space.transfer': {
@@ -674,5 +693,6 @@ export function execute(
   }
   s.revision++
   if (onceKey) s.receipts[onceKey] = { fingerprint, result, createdAt: env.now }
+  pruneSpace(s, env.now)
   return { space: s, result }
 }

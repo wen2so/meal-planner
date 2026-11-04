@@ -23,3 +23,18 @@ export async function pickPhoto(): Promise<string> {
   if (!('savedFilePath' in saved)) throw new Error('照片保存失败')
   return saved.savedFilePath
 }
+
+/** 清理超过保留期的本机图片，避免反复编辑耗尽微信的本地文件配额。 */
+export async function cleanupSavedPhotos(maxAge = 7 * 86400000) {
+  try {
+    const result = await Taro.getSavedFileList()
+    const cutoff = Date.now() - maxAge
+    await Promise.all(
+      (result.fileList || [])
+        .filter((file) => Number(file.createTime) * 1000 < cutoff)
+        .map((file) => Taro.removeSavedFile({ filePath: file.filePath }).catch(() => {}))
+    )
+  } catch {
+    /* 清理失败不影响录入 */
+  }
+}

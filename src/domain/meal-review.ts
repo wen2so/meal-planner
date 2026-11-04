@@ -37,7 +37,13 @@ export function mealReviewContext(space: Space, actorId: string, input: ReviewIn
   }
   const diners = meal ? meal.diners : strings(input.diners || [])
   const people = space.members.filter((member) => diners.includes(member.id))
-  if (!diners.length || diners.length > 20 || people.length !== diners.length)
+  // 确认后的餐次保留快照；成员后来退出不应让历史点评永久失效。
+  const missingDiners = people.length !== diners.length
+  if (
+    !diners.length ||
+    diners.length > 20 ||
+    (missingDiners && (!meal || meal.status === 'collecting'))
+  )
     throw new Error('就餐成员已变化，请先调整菜单')
   const servings = servingsValue(meal?.servings ?? input.servings)
   let dishes: Dish[]

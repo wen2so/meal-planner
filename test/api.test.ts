@@ -326,3 +326,20 @@ test('server routes login, bootstrap and image upload over HTTP', async (t) => {
   assert.equal(file.status, 200)
   assert.deepEqual(Buffer.from(await file.arrayBuffer()), image)
 })
+
+test('revision endpoint requires membership and reports space and inventory versions', async () => {
+  const owner = createSpace('space', '家', 'owner', '我')
+  owner.inventoryRevision = 3
+  const store = memoryStore([owner]),
+    handle = createHandler(store, env)
+  await assert.rejects(
+    () => handle({ action: 'space.revision', spaceId: 'space' }, 'outsider'),
+    /尚未加入/
+  )
+  const result = (await handle({ action: 'space.revision', spaceId: 'space' }, 'owner')) as {
+    revision: number
+    inventoryRevision: number
+  }
+  assert.equal(result.revision, 1)
+  assert.equal(result.inventoryRevision, 3)
+})

@@ -5,6 +5,7 @@ import { usePlanner, useSpace } from '../services/context'
 import { useScopedState } from '../services/useScopedState'
 import { useAssistant } from '../services/useAssistant'
 import { requirements } from '../domain/recommend'
+import { canManageMeal } from '../domain'
 import { Primary, Link, Empty, Tag } from '../components/ui'
 import { Icon } from '../components/Icon'
 export function CookingPage() {
@@ -17,7 +18,7 @@ export function CookingPage() {
   )
   const [dishId, setDishId] = useScopedState('cooking-current:' + m?.id, '')
   const [guideOpen, setGuideOpen] = useState(false)
-  const a = useAssistant({ kind: 'cooking.guide', mealId: m?.id }, m?.status === 'cooking')
+  const a = useAssistant({ kind: 'cooking.guide', mealId: m?.id })
   useEffect(() => {
     if (m?.status === 'cooking') void Taro.setKeepScreenOn({ keepScreenOn: true }).catch(() => {})
     return () => {
@@ -39,6 +40,7 @@ export function CookingPage() {
     )
   const d = m.dishes.find((d) => d.id === dishId) || m.dishes[0]
   if (!d) return <Empty title="菜单里还没有菜" />
+  const canFinish = canManageMeal(s, p.session.actorId, m)
   const complete = m.dishes.reduce(
       (sum, d) => sum + d.steps.filter((_, i) => done[d.id + ':' + i]).length,
       0
@@ -90,12 +92,23 @@ export function CookingPage() {
       ))}
       {!d.steps.length && <Text className="muted">这道菜还没记录做法，按自家习惯来。</Text>}
       <View className="cooking-guide">
-        <Link onClick={() => setGuideOpen(!guideOpen)}>
+        <Link
+          onClick={() => {
+            if (!guideOpen && (!a.task || a.stale) && !a.loading) void a.start()
+            setGuideOpen(!guideOpen)
+          }}
+        >
           <Icon name="sparkles" />
           {guideOpen ? '收起' : '查看'}整餐准备建议
         </Link>
         {guideOpen && (
           <View>
+            {s.limits?.assistant && s.limits.assistant.limit > 0 && (
+              <Text className="field-help">
+                今天还可让 AI 整理 {Math.max(0, s.limits.assistant.limit - s.limits.assistant.used)}{' '}
+                次
+              </Text>
+            )}
             {a.loading && <Text className="muted">正在整理准备顺序…</Text>}
             {a.error && <Text className="small-muted">{a.error}</Text>}
             <Text className="muted">{a.task?.output?.summary}</Text>
@@ -107,7 +120,10 @@ export function CookingPage() {
           </View>
         )}
       </View>
-      <Primary onClick={() => p.go('complete', m.id)}>做完了，核对消耗</Primary>
+      <Primary onClick={() => p.go('complete', m.id)}>
+        {canFinish ? '做完了，核对消耗' : '查看本餐用量'}
+      </Primary>
+      {!canFinish && <Text className="small-muted">核对消耗和完成记录由发起人或管理员确认。</Text>}
       <Link onClick={() => p.go('meal', m.id)}>返回这餐菜单</Link>
     </View>
   )

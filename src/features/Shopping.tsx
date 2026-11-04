@@ -7,6 +7,7 @@ import { requirements, shortages, ingredientKey } from '../domain/recommend'
 import { Primary, Link, Empty, notify } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { STORAGE_PLACES } from '../services/constants'
+import { friendlyDate } from '../services/format'
 import { newId } from '../services/ids'
 export function ShoppingPage() {
   const p = usePlanner(),
@@ -73,7 +74,7 @@ export function ShoppingPage() {
     <View className="page-content">
       <Text className="page-title">买齐这一餐</Text>
       <Text className="muted">
-        {m.date} · {m.name} · {m.servings} 人份
+        {friendlyDate(m.date)} · {m.name} · {m.servings} 人份
       </Text>
       <View className="purchase-summary">
         <Text className="section-title">
@@ -115,10 +116,11 @@ export function ShoppingPage() {
               }}
             >
               <View className="bulk-control">
-                {date || '统一日期'}
+                {date || '统一保质期'}
                 <Icon name="calendar-days" />
               </View>
             </Picker>
+            {date && <Link onClick={() => setDate('')}>清除统一保质期</Link>}
           </View>
         </View>
       )}
@@ -216,6 +218,9 @@ export function ShoppingPage() {
       )}
       {picked.length > 40 && <Text className="field-error">每次最多入库 40 项，请分批保存。</Text>}
       {!missing.length && <Primary onClick={() => p.go('cooking', m.id)}>开始做饭</Primary>}
+      {!!missing.length && (
+        <Link onClick={() => p.go('cooking', m.id)}>食材已经有了，不登记采购，先做饭</Link>
+      )}
       <Link onClick={() => p.go('capture', undefined, { kind: 'stock' })}>
         还有其他采购，批量整理入库
       </Link>

@@ -132,8 +132,9 @@ OSS_PREFIX=meiwei-yuni/
 - `POST /api/login`：`{ code }`，返回短期登录令牌和内部用户 ID。
 - `POST /api/bootstrap`：返回当前用户的空间摘要、当前空间完整数据和本人当天的助手 / 点评用量计数。
 - `POST /api/space/create` / `POST /api/space/get`：创建或读取空间，读取结果同样包含本人当天的用量计数。
+- `POST /api/space/revision`：`{ spaceId }`，只返回空间与库存版本；前台轮询先用它判断是否需要拉取整份空间。
 - `POST /api/space/inviteInfo`：`{ spaceId, data: { token } }`，在加入前校验邀请码并返回空间名称与有效期。
-- `POST /api/execute`：`{ spaceId, command, data }`，执行共享空间的业务动作，包括库存资料更正 `stock.update`、批量加入当餐 `meal.chooseMany` 等。
+- `POST /api/execute`：`{ spaceId, command, data }`，执行共享空间的业务动作，包括库存资料更正 `stock.update`、批量加入当餐 `meal.chooseMany`，以及创建者或管理员的 `space.compact`、`meal.pruneHistory` 记录维护。
 - `POST /api/assistant/start`：`{ spaceId, data: { kind, photo?, text?, ... } }`，文字和图片统一整理为助手任务。
 - `POST /api/assistant/get`：`{ spaceId, data: { taskId } }`，查询本人任务，返回结构化初稿；查询不消耗额度。
 - `POST /api/meal/review`：`{ spaceId, data: { mealId, revision, retry? } }`，为已保存餐次生成或复用点评。预览新搭配使用 `{ dishIds, diners, servings }`；给已有点菜餐次附加 `dishIds` 时按已选菜与候选的并集预览，成员与份数以该餐次为准。

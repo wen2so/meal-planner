@@ -12,9 +12,12 @@ import { Icon } from '../components/Icon'
 import { normalizeIngredient, mealDish, canManageMeal } from '../domain'
 import type { Dish, Ingredient } from '../domain'
 import { photoUrl, pickPhoto } from '../services/photos'
-import { addDishToMeal, collectingMealFor } from '../services/actions'
+import { addDishToMeal } from '../services/actions'
+import { requirements } from '../domain/recommend'
+import { friendlyDate } from '../services/format'
+import { usePageTitle } from '../services/pageTitle'
 import { COMMON_ALLERGENS, DISH_CATEGORIES, UNITS, splitTags } from '../services/constants'
-import { WishButton, wishCount } from '../components/WishButton'
+import { WishButton } from '../components/WishButton'
 import { INPUT_LIMITS as L, rangeInputError, stepInputError } from '../domain/validation'
 
 interface IngredientRow {
@@ -68,14 +71,15 @@ export function DishForm({
   return (
     <FormSheet
       fullPage={fullPage}
-      foldAfter={fullPage ? 3 : undefined}
+      foldAfter={fullPage ? 7 : undefined}
+      foldLabel="添加标签（可选）"
       title={dish ? '编辑共享配方' : '录入一道拿手菜'}
       description="食材按标准份数填写用量；不确定的配方保持“待核对”。"
       reviewToken={JSON.stringify(rows)}
       reviewInvalid={rowsChanged}
       draftScope={draftId}
       baseRevision={dish?.revision}
-      headerPosition={2}
+      headerPosition={3}
       dirty={rowsChanged || photo !== (d?.photo || '')}
       header={
         <View>
@@ -157,6 +161,14 @@ export function DishForm({
           validate: (v) => rangeInputError(v, 'servings'),
         },
         {
+          key: 'minutes',
+          label: '预计时间（分钟）',
+          value: String(d?.minutes || 20),
+          type: 'number',
+          required: true,
+          validate: (v) => rangeInputError(v, 'minutes'),
+        },
+        {
           key: 'steps',
           label: '做法（每行一步）',
           validate: stepInputError,
@@ -174,23 +186,6 @@ export function DishForm({
           required: true,
         },
         {
-          key: 'minutes',
-          label: '预计时间（分钟）',
-          value: String(d?.minutes || 20),
-          type: 'number',
-          required: true,
-          validate: (v) => rangeInputError(v, 'minutes'),
-        },
-        {
-          key: 'tags',
-          label: '标签',
-          type: 'tags',
-          options: ['少油', '蔬菜', '高蛋白', '快手菜'],
-          value: d?.tags?.join('、'),
-          placeholder: '快手菜、高蛋白',
-          help: '会显示在菜单和搜索里；少油、蔬菜、蛋白等词也会被推荐参考。',
-        },
-        {
           key: 'allergens',
           label: '明确含有的过敏原',
           type: 'tags',
@@ -206,6 +201,15 @@ export function DishForm({
           value: d?.verified ? 'yes' : 'no',
           type: 'boolean',
           help: '有家人登记了禁忌时，未核对的配方不会参与推荐和点菜。',
+        },
+        {
+          key: 'tags',
+          label: '标签',
+          type: 'tags',
+          options: ['少油', '蔬菜', '高蛋白', '快手菜'],
+          value: d?.tags?.join('、'),
+          placeholder: '快手菜、高蛋白',
+          help: '会显示在菜单和搜索里；少油、蔬菜、蛋白等词也会被推荐参考。',
         },
       ]}
       submit={dish ? '保存共享配方' : '确认保存到共享菜单'}
@@ -344,6 +348,7 @@ export function DetailPage() {
     (origin === 'library'
       ? s.dishes.find((d) => d.id === p.dishId && !d.archived)
       : mealDish(s, meal, p.dishId)) || s.dishes.find((d) => d.id === p.dishId && !d.archived)
+  usePageTitle(d?.name || '菜品详情')
   if (!d)
     return (
       <Empty
@@ -355,6 +360,9 @@ export function DetailPage() {
   const temporary = !s.dishes.some((item) => item.id === d.id)
   const editable =
     !historical && (!temporary || (!!meal && canManageMeal(s, p.session.actorId, meal)))
+  const mealServings = origin !== 'library' && meal ? meal.servings : 0
+  const scaled = mealServings > 0 && d.ingredients.every((item) => item.qty > 0)
+  const amounts = scaled ? requirements([d], mealServings) : d.ingredients
   return (
     <View className="page-content detail-page">
       {d.photo && <Image className="recipe-cover" src={photoUrl(d.photo)} mode="aspectFill" />}
@@ -365,14 +373,11 @@ export function DetailPage() {
             className="icon-button"
             onClick={async () => {
               const selected = await Taro.showActionSheet({
-                itemList: historical
-                  ? ['分享这道菜']
-                  : ['编辑菜谱', ...(temporary ? [] : ['归档菜谱'])],
+                itemList: ['编辑菜谱', ...(temporary ? [] : ['归档菜谱'])],
               }).catch(() => null)
               if (!selected) return
-              if (!historical && selected.tapIndex === 0) p.go('edit', d.id)
+              if (selected.tapIndex === 0) p.go('edit', d.id)
               if (
-                !historical &&
                 selected.tapIndex === 1 &&
                 (await confirm('归档菜谱', '菜谱会从家中列表收起，用餐记录继续保留。'))
               ) {
@@ -387,7 +392,7 @@ export function DetailPage() {
         )}
       </View>
       <Text className="muted">
-        约 {d.minutes} 分钟 · {d.servings} 人份{historical ? ' · 本餐保存的配方' : ''}
+        约 {d.minutes} 分钟 · 标准 {d.servings} 人份{historical ? ' · 本餐保存的配方' : ''}
       </Text>
       <View className="row detail-toolbar">
         {!temporary && <WishButton dishId={d.id} className="inline" />}
@@ -415,7 +420,14 @@ export function DetailPage() {
         )}
       </View>
       <Text className="section-title spaced">食材与用量</Text>
-      {d.ingredients.map((i, index) => (
+      {!!mealServings && (
+        <Text className="small-muted">
+          {scaled
+            ? `已按本餐 ${mealServings} 人份换算；配方标准为 ${d.servings} 人份。`
+            : '这份配方有食材用量待补充，先按标准配方显示。'}
+        </Text>
+      )}
+      {amounts.map((i, index) => (
         <View className="ingredient-row" key={index}>
           <Text>{i.name}</Text>
           <Text>
@@ -435,11 +447,11 @@ export function DetailPage() {
         <Text className="muted">还没记录做法，可以补上家里的版本。</Text>
       )}
       {!historical && (
-        <View className="detail-actions">
+        <View className="detail-actions sticky">
           <Text className="small-muted">
             {c.meal?.status === 'collecting'
-              ? `加入 ${c.meal.date} · ${c.meal.name}`
-              : '选择要加入的餐次'}
+              ? `加入 ${friendlyDate(c.meal.date)} · ${c.meal.name}`
+              : '还没有进行中的餐次，加入时会新建或选择一餐'}
           </Text>
           <Primary
             disabled={c.pending.includes(d.id)}
@@ -452,7 +464,7 @@ export function DetailPage() {
               ? '取消我的选择'
               : c.meal?.status === 'collecting'
                 ? '选入这餐'
-                : '选择餐次并加入'}
+                : '加入今天的餐'}
           </Primary>
         </View>
       )}

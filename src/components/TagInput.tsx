@@ -72,7 +72,7 @@ export function TagInput({
               <Text>{tag}</Text>
               <Button
                 className="icon-button"
-                ariaLabel={'删除标签' + tag}
+                aria-label={'删除标签' + tag}
                 onClick={() => {
                   setError('')
                   onChange(values.filter((s) => s !== tag))
@@ -100,7 +100,7 @@ export function TagInput({
             />
             <Button
               className="icon-button tag-add"
-              ariaLabel="添加标签"
+              aria-label="添加标签"
               disabled={!draft.trim()}
               onClick={() => add()}
             >

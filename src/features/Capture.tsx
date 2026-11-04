@@ -1,16 +1,19 @@
 import { View, Text, Textarea, Image } from '@tarojs/components'
 import { useRouter } from '@tarojs/taro'
-import { usePlanner } from '../services/context'
+import { usePlanner, useSpace } from '../services/context'
 import { useScopedState } from '../services/useScopedState'
 import { useAssistant } from '../services/useAssistant'
+import { usePageTitle } from '../services/pageTitle'
 import { photoUrl, pickPhoto } from '../services/photos'
 import { newId } from '../services/ids'
 import { Primary, Link, notify } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { StockDraftEditor } from '../components/StockDraftEditor'
 export function CapturePage() {
-  const p = usePlanner()
+  const p = usePlanner(),
+    s = useSpace()
   const mode = useRouter().params.kind === 'stock' ? 'stock' : 'recipe'
+  usePageTitle(mode === 'stock' ? '整理食材' : '添加菜谱')
   const [manual, setManual] = useScopedState('capture-manual:' + mode, false)
   const [text, setText] = useScopedState('capture-description:' + mode, '')
   const [photo, setPhoto] = useScopedState('capture-photo:' + mode, '')
@@ -62,6 +65,12 @@ export function CapturePage() {
             </Link>
             {photo && <Link onClick={() => setPhoto('')}>移除</Link>}
           </View>
+          {s.limits?.assistant && s.limits.assistant.limit > 0 && (
+            <Text className="field-help">
+              今天还可让 AI 整理 {Math.max(0, s.limits.assistant.limit - s.limits.assistant.used)}{' '}
+              次
+            </Text>
+          )}
           <Primary
             disabled={!!a.loading || (!text.trim() && !photo) || text.length > 4000}
             onClick={() => void a.start({ retry: true })}

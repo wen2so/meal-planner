@@ -47,6 +47,7 @@ export function InventoryPage() {
         name: batches[0].name,
         unit: batches[0].unit,
         batches,
+        next: batches.find((b) => !b.expiresOn || b.expiresOn >= today),
         qty: batches
           .filter((b) => !b.expiresOn || b.expiresOn >= today)
           .reduce((sum, b) => sum + b.qty, 0),
@@ -126,8 +127,8 @@ export function InventoryPage() {
                 可用 {Math.round(group.qty * 1000) / 1000} {group.unit} · {group.batches.length} 批
               </Text>
             </View>
-            <Tag warm={!!group.batches[0].expiresOn && group.batches[0].expiresOn <= soon}>
-              {expiry(group.batches[0])}
+            <Tag warm={!group.next || (!!group.next.expiresOn && group.next.expiresOn <= soon)}>
+              {group.next ? expiry(group.next) : '已过期'}
             </Tag>
             <Icon name="chevron-down" />
           </Button>

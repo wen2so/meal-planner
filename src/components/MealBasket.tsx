@@ -2,7 +2,7 @@ import { createContext, PropsWithChildren, useContext, useEffect, useRef, useSta
 import { View, Text, Button, ScrollView } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { usePlanner, useSpace } from '../services/context'
-import { canManageMeal, mealDish } from '../domain'
+import { canManageMeal, conflict, mealDish, mealPeople } from '../domain'
 import { Icon } from './Icon'
 import { Empty, Link, Primary } from './ui'
 import { friendlyDate } from '../services/format'
@@ -116,20 +116,25 @@ export function MealBasket() {
     return null
   const manager = canManageMeal(s, p.session.actorId, m),
     stale = finalIds !== null && baseRevision !== m.revision
+  const people = mealPeople(s, m)
   const dishes = c.ids.map((id) => {
     const dish = mealDish(s, m, id)
     return {
       id,
       name: dish?.name || s.dishes.find((d) => d.id === id)?.name || '找不到的菜',
       available: !!dish,
+      why: dish ? conflict(dish, people) : '',
     }
   })
+  const finalConflicts = finalIds
+    ? dishes.filter((d) => finalIds!.includes(d.id) && d.why).map((d) => d.name)
+    : []
   function arrange() {
     setFinalIds(c.ids)
     setBaseRevision(m!.revision)
   }
   async function confirmMenu() {
-    if (!finalIds || stale) return
+    if (!finalIds || stale || finalConflicts.length) return
     try {
       await p.run(
         'meal.confirm',
@@ -201,13 +206,19 @@ export function MealBasket() {
                       setOpen(false)
                       p.go('detail', d.id)
                     }}
+                    aria-role="button"
+                    aria-label={`查看${d.name}的配方`}
                   >
                     <Text className="item-title">{d.name}</Text>
-                    <Text className="small-muted">
-                      {Object.entries(m.selections)
-                        .filter(([, ids]) => ids.includes(d.id))
-                        .map(([id]) => s.members.find((member) => member.id === id)?.name || '家人')
-                        .join('、') || '我的选择'}
+                    <Text className={d.why ? 'catalog-conflict' : 'small-muted'}>
+                      {d.why ||
+                        Object.entries(m.selections)
+                          .filter(([, ids]) => ids.includes(d.id))
+                          .map(
+                            ([id]) => s.members.find((member) => member.id === id)?.name || '家人'
+                          )
+                          .join('、') ||
+                        '我的选择'}
                       {!d.available ? ' · 已归档或移除' : ''}
                     </Text>
                   </View>
@@ -243,9 +254,20 @@ export function MealBasket() {
                   清空我的选择
                 </Link>
               )}
+              {finalIds && !!finalConflicts.length && (
+                <Text className="field-error">
+                  {finalConflicts.join('、')} 需要核对或与当餐禁忌冲突，请先移除再确认。
+                </Text>
+              )}
               {finalIds ? (
                 <Primary
-                  disabled={stale || !finalIds.length || !!c.pending.length || p.busy}
+                  disabled={
+                    stale ||
+                    !finalIds.length ||
+                    !!finalConflicts.length ||
+                    !!c.pending.length ||
+                    p.busy
+                  }
                   onClick={() => void confirmMenu()}
                 >
                   确认这 {finalIds.length} 道菜
@@ -255,7 +277,13 @@ export function MealBasket() {
                   整理菜单
                 </Primary>
               ) : (
-                <Primary onClick={() => setOpen(false)}>选好了，继续看看</Primary>
+                <View>
+                  <Text className="small-muted">发起人或管理员会整理最终菜单并确认。</Text>
+                  <Primary onClick={() => setOpen(false)}>选好了，继续看看</Primary>
+                  <Button className="link-button" openType="share">
+                    提醒家人来看看
+                  </Button>
+                </View>
               )}
               {finalIds && <Link onClick={() => setFinalIds(null)}>返回大家的选择</Link>}
             </View>

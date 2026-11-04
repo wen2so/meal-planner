@@ -85,6 +85,7 @@ function statusFor(code) {
   if (code === 'NOT_FOUND') return 404
   if (code === 'CONFLICT' || code === 'PROCESSING') return 409
   if (code === 'INSUFFICIENT_STOCK' || code === 'QUOTA') return 422
+  if (code === 'CAPACITY') return 413
   if (code === 'SERVER_ERROR' || code === 'DB_SETUP') return 500
   return 400
 }

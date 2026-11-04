@@ -88,10 +88,15 @@ export function StockDraftEditor({
           onChange={(e) => setRows(rows.map((r) => ({ ...r, expiresOn: String(e.detail.value) })))}
         >
           <View className="bulk-control">
-            统一日期
+            统一保质期
             <Icon name="calendar-days" />
           </View>
         </Picker>
+        {rows.some((r) => r.expiresOn) && (
+          <Link onClick={() => setRows(rows.map((r) => ({ ...r, expiresOn: '' })))}>
+            清除保质期
+          </Link>
+        )}
       </View>
       {rows.map((r, index) => (
         <View className="stock-edit-card" key={index}>

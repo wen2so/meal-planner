@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react'
-import { View, Text, Button } from '@tarojs/components'
+import { View, Text, Button, Image } from '@tarojs/components'
+import Taro from '@tarojs/taro'
 import { usePlanner, useSpace } from '../services/context'
 import { MealReviewCard } from '../components/MealReviewCard'
 import { DishCatalog } from '../components/DishCatalog'
 import { MealTargetPicker } from '../components/MealTargetPicker'
 import { Primary, Link, Empty, FormSheet, Tag, confirm } from '../components/ui'
 import { Icon } from '../components/Icon'
-import { day, canManageMeal, mealDishes } from '../domain'
+import { day, canManageMeal, conflict, mealDishes, mealPeople, selectedIds } from '../domain'
 import { friendlyDate, mealSlot } from '../services/format'
+import { photoUrl } from '../services/photos'
+import { usePageTitle } from '../services/pageTitle'
 import { shortages } from '../domain/recommend'
 export function MealPage() {
   const p = usePlanner(),
@@ -21,13 +24,66 @@ export function MealPage() {
   const m = p.mealId ? s.meals.find((m) => m.id === p.mealId) : active[0]
   const [setup, setSetup] = useState(false),
     [creating, setCreating] = useState(false),
+    [reviewOpen, setReviewOpen] = useState(false),
+    [inviting, setInviting] = useState(false),
+    [justInvited, setJustInvited] = useState(false),
     [diners, setDiners] = useState<string[]>([])
   useEffect(() => {
     if (m && !p.mealId) p.setMealTarget(m.id)
   }, [m?.id, p.mealId])
+  usePageTitle(
+    !m
+      ? '一起选菜'
+      : m.status === 'collecting'
+        ? '一起选菜'
+        : m.status === 'completed'
+          ? '这餐吃过了'
+          : m.status === 'cancelled'
+            ? '这餐已取消'
+            : '这一餐'
+  )
   const manager = m ? canManageMeal(s, p.session.actorId, m) : true
+  const hasInvite = s.invites.some((i) => i.remaining > 0 && i.expiresAt > Date.now())
   const dishes = m ? mealDishes(s, m) : [],
-    missing = m ? shortages(s, dishes, m.servings, Date.now()) : []
+    missing = m ? shortages(s, dishes, m.servings, Date.now()) : [],
+    chosen = m ? selectedIds(m).length : 0,
+    conflicts =
+      m?.status === 'collecting'
+        ? dishes
+            .map((d) => ({ dish: d, why: conflict(d, mealPeople(s, m)) }))
+            .filter((row) => row.why)
+        : []
+  function startCreate() {
+    setDiners(s.members.map((x) => x.id))
+    setCreating(true)
+  }
+  async function makeInvite() {
+    if (inviting) return
+    setInviting(true)
+    try {
+      const token = await p.run('space.invite', {})
+      if (typeof token === 'string') {
+        p.setShareInvite(token)
+        setJustInvited(true)
+      }
+    } catch {
+      /* run 已提示 */
+    } finally {
+      setInviting(false)
+    }
+  }
+  function openTools() {
+    if (!m) return
+    const items = [...(manager && m.status === 'collecting' ? ['调整安排'] : []), '转盘选菜']
+    void Taro.showActionSheet({ itemList: items })
+      .then(({ tapIndex }) => {
+        if (items[tapIndex] === '调整安排') {
+          setDiners(m.diners)
+          setSetup(true)
+        } else p.go('wheel', m.id)
+      })
+      .catch(() => {})
+  }
   return (
     <View className="page-content catalog-screen">
       <View className="row between catalog-page-heading">
@@ -36,16 +92,12 @@ export function MealPage() {
             ? '一起选菜'
             : m?.status === 'completed'
               ? '这餐吃过了'
-              : '这一餐'}
+              : m?.status === 'cancelled'
+                ? '这餐已取消'
+                : '这一餐'}
         </Text>
-        {(!m || m.status === 'cooking') && (
-          <Button
-            className="icon-button"
-            onClick={() => {
-              setDiners(s.members.map((x) => x.id))
-              setCreating(true)
-            }}
-          >
+        {(!m || ['cooking', 'completed', 'cancelled'].includes(m.status)) && (
+          <Button className="icon-button" onClick={startCreate}>
             <Icon name="plus" />
             <Text>{m ? '新的一餐' : '自己选菜'}</Text>
           </Button>
@@ -84,22 +136,35 @@ export function MealPage() {
           )}
           {m.status === 'collecting' && (
             <View className="meal-tools">
-              <Button className="link-button" openType="share">
-                <Icon name="share-2-green" />
-                叫家人一起选
-              </Button>
-              <Link onClick={() => p.go('recommend', m.id)}>AI 帮我搭配</Link>
-              {manager && (
-                <Link
-                  onClick={() => {
-                    setDiners(m.diners)
-                    setSetup(true)
-                  }}
+              {manager && !hasInvite ? (
+                <Button
+                  className="link-button"
+                  disabled={inviting}
+                  onClick={() => void makeInvite()}
                 >
-                  调整安排
-                </Link>
+                  <Icon name="user-plus" />
+                  {inviting ? '正在生成邀请…' : '叫家人一起选'}
+                </Button>
+              ) : (
+                <Button className="link-button" openType="share">
+                  <Icon name="share-2-green" />
+                  {hasInvite ? (justInvited ? '邀请已生成，分享给家人' : '分享给家人') : '分享这餐'}
+                </Button>
               )}
-              <Link onClick={() => p.go('wheel', m.id)}>转盘</Link>
+              <Link onClick={() => p.go('recommend', m.id)}>AI 帮我搭配</Link>
+              {!!chosen && !!s.limits?.review && s.limits.review.limit > 0 && (
+                <Link onClick={() => setReviewOpen(true)}>先看看搭配</Link>
+              )}
+              <Link onClick={openTools}>更多</Link>
+            </View>
+          )}
+          {!!conflicts.length && (
+            <View className="inline-warning">
+              <Text>
+                这些已选菜需要先核对或与当餐禁忌冲突：
+                {conflicts.map((row) => row.dish.name).join('、')}。
+              </Text>
+              <Text>请在家人的选择里取消，或在整理最终菜单时移除。</Text>
             </View>
           )}
         </View>
@@ -112,28 +177,9 @@ export function MealPage() {
       ) : (
         m && (
           <View>
-            <View className="confirmed-menu">
-              <View className="row between">
-                <Text className="section-title">
-                  {m.status === 'completed' ? '当时的菜单' : '菜单已定'}
-                </Text>
-                <Tag>{dishes.length} 道菜</Tag>
-              </View>
-              {dishes.map((d) => (
-                <Button
-                  key={d.id}
-                  className="menu-summary-row"
-                  onClick={() => p.go('detail', d.id, { origin: 'meal', mealId: m.id })}
-                >
-                  <Text>{d.name}</Text>
-                  <Text className="small-muted">约 {d.minutes} 分钟</Text>
-                  <Icon name="chevron-right" />
-                </Button>
-              ))}
-            </View>
             {m.status === 'cooking' && (
-              <View>
-                <Text className="muted spaced-small">
+              <View className="meal-next-step">
+                <Text className="section-title">
                   {missing.length ? `还需补 ${missing.length} 样食材` : '登记的食材已备齐'}
                 </Text>
                 <Primary onClick={() => p.go(missing.length ? 'shopping' : 'cooking', m.id)}>
@@ -155,6 +201,32 @@ export function MealPage() {
                 )}
               </View>
             )}
+            <View className="confirmed-menu">
+              <View className="row between">
+                <Text className="section-title">
+                  {m.status === 'completed' ? '当时的菜单' : '菜单已定'}
+                </Text>
+                <Tag>{dishes.length} 道菜</Tag>
+              </View>
+              {dishes.map((d) => (
+                <Button
+                  key={d.id}
+                  className="menu-summary-row"
+                  onClick={() => p.go('detail', d.id, { origin: 'meal', mealId: m.id })}
+                >
+                  <View className="menu-thumb">
+                    {d.photo ? (
+                      <Image src={photoUrl(d.photo)} mode="aspectFill" />
+                    ) : (
+                      <Icon name="utensils" />
+                    )}
+                  </View>
+                  <Text className="menu-summary-name">{d.name}</Text>
+                  <Text className="small-muted">约 {d.minutes} 分钟</Text>
+                  <Icon name="chevron-right" />
+                </Button>
+              ))}
+            </View>
             {m.status === 'cooking' && (
               <MealReviewCard
                 input={{ mealId: m.id, revision: m.revision }}
@@ -162,7 +234,10 @@ export function MealPage() {
               />
             )}
             {m.status === 'completed' && (
-              <Primary onClick={() => p.go('complete', m.id)}>查看这餐的记录</Primary>
+              <View>
+                <Primary onClick={() => p.go('complete', m.id)}>查看这餐的记录</Primary>
+                <Link onClick={startCreate}>再安排新的一餐</Link>
+              </View>
             )}
             {m.status === 'cancelled' && (
               <Empty
@@ -258,6 +333,27 @@ export function MealPage() {
             }
           }}
         />
+      )}
+      {reviewOpen && m && (
+        <View className="sheet-mask" onClick={() => setReviewOpen(false)}>
+          <View className="sheet review-sheet" onClick={(e) => e.stopPropagation()}>
+            <View className="sheet-body">
+              <View className="sheet-handle" />
+              <View className="row between">
+                <Text className="sheet-title">这一餐的搭配</Text>
+                <Button
+                  className="icon-button close-button"
+                  onClick={() => setReviewOpen(false)}
+                  aria-label="关闭点评"
+                >
+                  <Icon name="x" />
+                </Button>
+              </View>
+              <MealReviewCard input={{ mealId: m.id, revision: m.revision }} />
+              <View className="safe-bottom" />
+            </View>
+          </View>
+        </View>
       )}
     </View>
   )

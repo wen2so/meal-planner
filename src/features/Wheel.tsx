@@ -8,6 +8,7 @@ import { conflict, mealPeople } from '../domain'
 import type { Draw } from '../domain'
 import { recommend } from '../domain/recommend'
 import { newId } from '../services/ids'
+import { mealSlot } from '../services/format'
 import { addDishToMeal, collectingMealFor } from '../services/actions'
 
 function hash(value: string) {
@@ -24,6 +25,7 @@ export function WheelPage() {
     s = useSpace(),
     [source, setSource] = useState('我的想吃'),
     [weighted, setWeighted] = useState(false),
+    [reduceMotion, setReduceMotion] = useState(false),
     [seed, setSeed] = useState(0),
     [rotation, setRotation] = useState(0),
     [spinning, setSpinning] = useState(false),
@@ -84,12 +86,12 @@ export function WheelPage() {
         ctx.translate(center, center)
         ctx.rotate((start + end) / 2)
         ctx.setFillStyle('#526A44')
-        ctx.setFontSize(10)
+        ctx.setFontSize(13)
         ctx.setTextAlign('center')
-        const line1 = d.name.slice(0, 6),
-          line2 = d.name.length > 6 ? d.name.slice(6, 12) + (d.name.length > 12 ? '…' : '') : ''
-        ctx.fillText(line1, size * 0.29, line2 ? -2 : 4)
-        if (line2) ctx.fillText(line2, size * 0.29, 11)
+        const line1 = d.name.slice(0, 5),
+          line2 = d.name.length > 5 ? d.name.slice(5, 10) + (d.name.length > 10 ? '…' : '') : ''
+        ctx.fillText(line1, size * 0.31, line2 ? -3 : 5)
+        if (line2) ctx.fillText(line2, size * 0.31, 13)
         ctx.restore()
         start = end
       })
@@ -120,16 +122,19 @@ export function WheelPage() {
         before = result.weights.slice(0, i).reduce((a, b) => a + b, 0),
         desired = (360 - ((before + result.weights[i] / 2) / sum) * 360) % 360
       setRotation((old) => old + 1080 + ((desired - (old % 360) + 360) % 360))
-      timer.current = setTimeout(() => {
-        setDraw(result)
-        setSpinning(false)
-        lock.current = false
-        try {
-          void Promise.resolve(Taro.vibrateShort({ type: 'light' })).catch(() => {})
-        } catch {
-          /* 部分设备不支持震动 */
-        }
-      }, 1450)
+      timer.current = setTimeout(
+        () => {
+          setDraw(result)
+          setSpinning(false)
+          lock.current = false
+          try {
+            void Promise.resolve(Taro.vibrateShort({ type: 'light' })).catch(() => {})
+          } catch {
+            /* 部分设备不支持震动 */
+          }
+        },
+        reduceMotion ? 250 : 1450
+      )
     } catch {
       setSpinning(false)
       lock.current = false
@@ -137,7 +142,7 @@ export function WheelPage() {
   }
   return (
     <View className="page-content">
-      <Text className="page-title">今晚的主角，由它决定</Text>
+      <Text className="page-title">{(targetMeal?.name || mealSlot()) + '吃什么，由它决定'}</Text>
       <Text className="muted">一点点随机，给选择多一点轻松</Text>
       <View className="segment-row">
         {['我的想吃', '推荐菜', '全部菜品'].map((v) => (
@@ -162,12 +167,21 @@ export function WheelPage() {
             <Switch
               disabled={spinning}
               checked={weighted}
-              color="#345d43"
+              color="#365b43"
               onChange={(e) => {
                 setWeighted(e.detail.value)
                 setDraw(null)
                 setRotation(0)
               }}
+            />
+          </View>
+          <View className="option">
+            <Text>减少转动动画</Text>
+            <Switch
+              disabled={spinning}
+              checked={reduceMotion}
+              color="#365b43"
+              onChange={(e) => setReduceMotion(e.detail.value)}
             />
           </View>
           <View className="row between">
@@ -196,7 +210,11 @@ export function WheelPage() {
                 width: size,
                 height: size,
                 transform: `rotate(${rotation}deg)`,
-                transition: spinning ? 'transform 1.4s cubic-bezier(.12,.72,.12,1)' : 'none',
+                transition: spinning
+                  ? reduceMotion
+                    ? 'transform .2s ease-out'
+                    : 'transform 1.4s cubic-bezier(.12,.72,.12,1)'
+                  : 'none',
               }}
             >
               <Canvas
@@ -226,7 +244,7 @@ export function WheelPage() {
                     try {
                       const added = await addDishToMeal(p, s, draw.dishId)
                       if (!added) return
-                      void notify(added.created ? '已发起一餐' : '已加入今晚菜单')
+                      void notify(added.created ? '已发起一餐' : '已加入这餐')
                     } catch (e) {
                       void notify((e as Error).message)
                     }
@@ -239,7 +257,7 @@ export function WheelPage() {
               ? '转盘选择中…'
               : draw
                 ? targetMeal
-                  ? '加入今晚菜单'
+                  ? '加入这餐菜单'
                   : '发起一餐并加入'
                 : '开始抽一道菜'}
           </Primary>

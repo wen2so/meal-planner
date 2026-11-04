@@ -36,6 +36,8 @@ interface Response<T> {
   review?: MealReview
   task?: AssistantTask
   protocolVersion?: number
+  revision?: number
+  inventoryRevision?: number
 }
 const TOKEN_KEY = 'meiwei-yuni.remote.token'
 const ACTIVE_SPACE_KEY = 'meiwei-yuni.remote.space'
@@ -227,6 +229,26 @@ export class RemoteClient implements PlannerClient {
     const preparedKey = operationKey + ':prepared'
     const prepared: Record<string, { hash: string; payload: Record<string, unknown>; at: number }> =
       Taro.getStorageSync(preparedKey) || {}
+    // 只保留一天内、最近 40 个待重试正文；防止 storage 长期累积。
+    const cutoff = Date.now() - 86400000
+    let pruned = false
+    for (const [key, record] of Object.entries(prepared)) {
+      if (!record || !Number.isFinite(record.at) || record.at < cutoff) {
+        delete prepared[key]
+        pruned = true
+      }
+    }
+    const preparedKeys = Object.keys(prepared)
+    if (preparedKeys.length > 40) {
+      preparedKeys.slice(0, preparedKeys.length - 40).forEach((key) => delete prepared[key])
+      pruned = true
+    }
+    const pendingKeys = Object.keys(pending)
+    if (pendingKeys.length > 40) {
+      pendingKeys.slice(0, pendingKeys.length - 40).forEach((key) => delete pending[key])
+      Taro.setStorageSync(operationKey, pending)
+    }
+    if (pruned) Taro.setStorageSync(preparedKey, prepared)
     const retryKey = payload.requestId
       ? command + ':' + payload.requestId
       : command === 'meal.complete'
@@ -285,6 +307,15 @@ export class RemoteClient implements PlannerClient {
   async switchSpace(id: string) {
     const result = await this.call<Response<unknown>>('/api/space/get', { spaceId: id })
     this.replace(result.space!, true)
+  }
+  /** 轻量版本检查：没有变化时跳过整份空间同步。 */
+  async revision(spaceId: string) {
+    const result = await this.call<Response<unknown>>('/api/space/revision', { spaceId })
+    if (typeof result.revision !== 'number') throw new Error('版本检查失败')
+    return {
+      revision: Number(result.revision),
+      inventoryRevision: Number(result.inventoryRevision || 0),
+    }
   }
   async join(spaceId: string, token: string, name: string) {
     const result = await this.call<Response<unknown>>('/api/execute', {

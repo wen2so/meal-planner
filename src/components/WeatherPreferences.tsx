@@ -1,17 +1,32 @@
 import { useState } from 'react'
 import { View, Text, Button, Picker } from '@tarojs/components'
-import { useCity, cityPreference } from '../services/city'
+import { cityPreference } from '../services/city'
+import { useWeather } from '../services/useWeather'
+import { weatherText } from '../services/weather'
 import { Link, Primary, notify } from './ui'
 import { Icon } from './Icon'
 export function WeatherPreferences() {
-  const state = useCity()
+  const { city: state, weather } = useWeather()
   const [open, setOpen] = useState(false)
   const selection = state.selection
+  const weatherLine = weather
+    ? `${weather.city || selection?.city || '当前位置'} ${Math.round(weather.temperature)}° ${weatherText(weather.code)}`
+    : ''
   return (
     <View className="city-control">
-      <Button className="city-trigger" onClick={() => setOpen(true)} aria-label="调整所在城市">
+      <Button
+        className="city-trigger"
+        onClick={() => setOpen(true)}
+        aria-label="调整所在城市和天气"
+      >
         <Icon name="map-pin" />
-        <Text>{state.loading && !selection?.city ? '定位中…' : selection?.city || '选择城市'}</Text>
+        <Text>
+          {state.loading && !selection?.city
+            ? '定位中…'
+            : weather
+              ? `${selection?.city || weather.city} · ${Math.round(weather.temperature)}°`
+              : selection?.city || '选择城市'}
+        </Text>
         <Icon name="chevron-down" />
       </Button>
       {open && (
@@ -30,6 +45,7 @@ export function WeatherPreferences() {
                 </Button>
               </View>
               <Text className="muted">用于天气搭配，可以手动调整。</Text>
+              {!!weatherLine && <Text className="weather-now">{weatherLine}</Text>}
               <Picker
                 mode="region"
                 level="city"

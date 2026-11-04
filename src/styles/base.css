@@ -1,6 +1,16 @@
 page {
-  background: #f7f5ef;
-  color: #25352a;
+  --bg: #f7f5ef;
+  --surface: #fff;
+  --text: #25352a;
+  --muted: #626c64;
+  --brand: #365b43;
+  --brand-soft: #edf2e9;
+  --line: #e7e8e1;
+  --warn: #8a4c1f;
+  --warn-bg: #fff4e5;
+  --danger: #94532d;
+  background: var(--bg);
+  color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans CJK SC', sans-serif;
   font-size: 16px;
   line-height: 1.55;
@@ -32,7 +42,7 @@ button[disabled] {
 input,
 textarea {
   font: inherit;
-  color: #25352a;
+  color: var(--text);
 }
 .app-shell {
   width: 100%;
@@ -63,15 +73,15 @@ textarea {
 }
 .muted {
   display: block;
-  color: #626c64;
-  font-size: 15px;
+  color: var(--muted);
+  font-size: 14px;
   line-height: 1.65;
 }
 .small-muted,
 .field-help,
 .local-note {
   display: block;
-  color: #626c64;
+  color: var(--muted);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -143,18 +153,17 @@ textarea {
 .card {
   margin: 16px 0;
   padding: 16px;
-  border: 1px solid #e7e8e1;
+  border: 1px solid var(--line);
   border-radius: 16px;
   background: #fff;
 }
 .pale {
-  background: #edf2e9;
+  background: var(--brand-soft);
 }
-.warm-card,
 .inline-warning,
 .basket-warning {
-  background: #fff4e5;
-  color: #8a4c1f;
+  background: var(--warn-bg);
+  color: var(--warn);
   border-radius: 12px;
   padding: 12px;
   margin: 12px 0;
@@ -162,7 +171,7 @@ textarea {
 }
 .warning-text,
 .field-error {
-  color: #8a4c1f;
+  color: var(--warn);
   display: block;
   font-size: 14px;
   margin: 6px 0;
@@ -176,15 +185,15 @@ textarea {
   min-height: 48px;
   padding: 12px 16px;
   border-radius: 14px;
-  background: #365b43;
+  background: var(--brand);
   color: #fff;
   font-size: 16px;
   font-weight: 550;
   margin: 12px 0;
 }
 .primary.secondary {
-  background: #edf2e9;
-  color: #365b43;
+  background: var(--brand-soft);
+  color: var(--brand);
 }
 .link-button {
   display: inline-flex;
@@ -193,12 +202,12 @@ textarea {
   gap: 6px;
   min-height: 44px;
   padding: 8px 4px;
-  color: #365b43;
+  color: var(--brand);
   font-size: 14px;
   text-align: left;
 }
 .danger-link {
-  color: #94532d;
+  color: var(--danger);
 }
 .icon-button {
   display: inline-flex;
@@ -209,7 +218,7 @@ textarea {
   min-height: 44px;
   padding: 8px;
   border-radius: 10px;
-  background: #edf2e9;
+  background: var(--brand-soft);
   font-size: 14px;
   flex-shrink: 0;
 }
@@ -219,17 +228,16 @@ textarea {
   gap: 4px;
   padding: 4px 9px;
   border-radius: 8px;
-  background: #edf2e9;
-  color: #365b43;
+  background: var(--brand-soft);
+  color: var(--brand);
   font-size: 13px;
   white-space: normal;
 }
 .tag.warm {
   background: #fff0df;
-  color: #8a4c1f;
+  color: var(--warn);
 }
-.tag-list,
-.tag-row {
+.tag-list {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -303,7 +311,7 @@ textarea {
 .filter.selected,
 .segment.selected,
 .rating-button.selected {
-  background: #365b43;
+  background: var(--brand);
   color: white;
 }
 .segment-row {
@@ -328,12 +336,12 @@ textarea {
   align-items: center;
   justify-content: center;
   background: #e2ecd9;
-  color: #365b43;
+  color: var(--brand);
   flex-shrink: 0;
 }
 .sync-banner {
-  background: #fff4e5;
-  color: #8a4c1f;
+  background: var(--warn-bg);
+  color: var(--warn);
   padding: 10px 16px;
   font-size: 13px;
 }
@@ -370,7 +378,7 @@ textarea {
   margin: 18px 0;
 }
 .step-no {
-  color: #365b43;
+  color: var(--brand);
   background: #e6ecdf;
   width: 28px;
   height: 28px;
@@ -378,4 +386,28 @@ textarea {
   text-align: center;
   line-height: 28px;
   flex-shrink: 0;
+}
+
+/* 通用补充：占位符、关闭按钮和无样式容器的基础约束。 */
+.input-placeholder {
+  color: #96a095;
+}
+.close-button {
+  background: transparent;
+}
+.basket-mask {
+  z-index: 30;
+}
+.city-control {
+  flex-shrink: 0;
+  max-width: 190px;
+}
+.history-card {
+  margin: 12px 0;
+}
+.review-row {
+  margin: 10px 0;
+}
+.detail-page {
+  padding-bottom: 8px;
 }

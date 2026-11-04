@@ -8,6 +8,7 @@ import { Primary, Link, NavLink, FormSheet, Tag, confirm, notify } from '../comp
 import { Icon } from '../components/Icon'
 import { COMMON_ALLERGENS, COMMON_PREFERENCES, splitTags } from '../services/constants'
 import { memberConstraints } from '../domain/foods'
+import { day } from '../domain'
 
 export default function SpacePage() {
   const p = usePlanner(),
@@ -37,6 +38,10 @@ export default function SpacePage() {
     }
   }
   const canManage = me.role !== 'member'
+  const historyBefore = day(Date.now() - 365 * 86400000)
+  const oldHistory = s.meals.filter(
+    (m) => m.status === 'completed' && m.date < historyBefore
+  ).length
   return (
     <View className="page-content">
       <Text className="page-title">我们的餐桌</Text>
@@ -125,7 +130,7 @@ export default function SpacePage() {
               <Text className="muted">确认菜单时自动生成；也可以在搭配页主动查看。</Text>
             </View>
             <Switch
-              color="#345d43"
+              color="#365b43"
               checked={!!s.aiReviewEnabled}
               onChange={(e) =>
                 p.run(
@@ -167,6 +172,39 @@ export default function SpacePage() {
           <Icon name="user-plus" className="inline-icon" />
           使用邀请码加入
         </Link>
+        {canManage && (
+          <Link
+            onClick={async () => {
+              if (
+                await confirm(
+                  '整理较旧的记录',
+                  '会清理较早的防重记录、库存变动和转盘记录，只保留最近一部分；菜谱、餐次和历史不会删除。'
+                )
+              )
+                await p.run('space.compact', {}, '已整理较旧的记录')
+            }}
+          >
+            <Icon name="archive" className="inline-icon" />
+            整理较旧的记录
+          </Link>
+        )}
+        {canManage && oldHistory > 0 && (
+          <Link
+            className="danger-link"
+            onClick={async () => {
+              if (
+                await confirm(
+                  '清理一年前的用餐记录',
+                  `会删除 ${oldHistory} 条一年前的已完成用餐记录，无法恢复；菜谱、库存和最近一年的历史不受影响。`
+                )
+              )
+                await p.run('meal.pruneHistory', { before: historyBefore }, '已清理较早的用餐记录')
+            }}
+          >
+            <Icon name="history" className="inline-icon" />
+            清理一年前的用餐记录（{oldHistory}）
+          </Link>
+        )}
       </View>
       {me.role === 'owner' && (
         <View className="card">
@@ -388,7 +426,7 @@ export default function SpacePage() {
           submit="确认加入"
           onClose={() => setForm('')}
           onSubmit={async (v) => {
-            const [id, token] = v.code.split('|')
+            const [id, token] = v.code.trim().split('|')
             if (!id || !token) throw new Error('邀请码不完整，请粘贴家人分享的完整内容')
             await p.client.join(id, token, v.name)
             p.refresh()

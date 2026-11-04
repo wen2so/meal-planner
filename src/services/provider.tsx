@@ -4,6 +4,7 @@ import { Planner } from './context'
 import type { RecognitionDraft, Screen } from './context'
 import type { Session } from './session'
 import { RemoteClient } from './remote'
+import { cleanupSavedPhotos } from './photos'
 import { ROUTES, TAB_SCREENS, routeUrl } from './navigation'
 import { notify } from '../components/ui'
 
@@ -31,6 +32,9 @@ export function PlannerProvider({ children }: PropsWithChildren) {
   const scope = session ? session.actorId + ':' + session.activeSpaceId : ''
   const scopeRef = useRef(scope)
   scopeRef.current = scope
+  const sessionRef = useRef(session)
+  sessionRef.current = session
+  const lastFull = useRef(0)
   async function reload() {
     if (!client) {
       setError('餐桌暂时无法打开，请稍后重试')
@@ -41,16 +45,38 @@ export function PlannerProvider({ children }: PropsWithChildren) {
       if (alive.current) {
         setSession(value)
         setError('')
+        lastFull.current = Date.now()
       }
     } catch (e) {
       if (alive.current) setError((e as Error).message)
     }
   }
+  /** 轮询先查版本；只有共享数据变化时才重新拉取整份空间。 */
+  async function poll() {
+    const current = sessionRef.current
+    if (!client || !current) {
+      await reload()
+      return
+    }
+    const space = current.spaces.find((s) => s.id === current.activeSpaceId)
+    if (!space || Date.now() - lastFull.current > 5 * 60000) {
+      await reload()
+      return
+    }
+    try {
+      const latest = await client.revision(space.id)
+      if (latest.revision !== space.revision) await reload()
+    } catch {
+      /* 旧服务或网络抖动：至少每分钟回退到一次完整同步 */
+      if (Date.now() - lastFull.current > 60000) await reload()
+    }
+  }
   useEffect(() => {
     alive.current = true
     void reload()
+    void cleanupSavedPhotos()
     const timer = setInterval(() => {
-      if (visible.current) void reload()
+      if (visible.current) void poll()
     }, 12000)
     return () => {
       alive.current = false
@@ -59,7 +85,7 @@ export function PlannerProvider({ children }: PropsWithChildren) {
   }, [client])
   useDidShow(() => {
     visible.current = true
-    void reload()
+    void poll()
   })
   useDidHide(() => {
     visible.current = false

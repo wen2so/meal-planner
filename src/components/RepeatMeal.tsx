@@ -4,6 +4,7 @@ import { useScopedState } from '../services/useScopedState'
 import { day, conflict } from '../domain'
 import type { Meal } from '../domain'
 import { shortages } from '../domain/recommend'
+import { friendlyDate } from '../services/format'
 import { Icon } from './Icon'
 import { Primary, Link } from './ui'
 
@@ -52,7 +53,9 @@ export function RepeatMeal({ previous }: { previous: Meal }) {
   return (
     <View>
       <Text className="page-title">再吃这一餐</Text>
-      <Text className="muted">沿用 {previous.date} 的配方，按今天的家人和食材重新安排。</Text>
+      <Text className="muted">
+        沿用 {friendlyDate(previous.date)} 的配方，按今天的家人和食材重新安排。
+      </Text>
       <Text className="section-title spaced">今天谁一起吃</Text>
       <View className="filter-row">
         {s.members.map((m) => (

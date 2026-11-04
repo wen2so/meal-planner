@@ -18,6 +18,20 @@ const CITY_CACHE = 'meiwei-yuni.weather.'
 const LOCATION_CACHE = 'meiwei-yuni.weather.at.'
 const pending = new Map<string, Promise<Weather | null>>()
 
+/** WMO 天气代码的简短中文说明，只用于界面提示。 */
+export function weatherText(code: number): string {
+  if (code === 0) return '晴'
+  if (code <= 2) return '多云'
+  if (code === 3) return '阴'
+  if (code <= 48) return '有雾'
+  if (code <= 57) return '细雨'
+  if (code <= 67) return '有雨'
+  if (code <= 77) return '有雪'
+  if (code <= 82) return '阵雨'
+  if (code <= 86) return '阵雪'
+  return '雷雨'
+}
+
 /**
  * 首次通过微信请求定位授权；自动定位遇到已拒绝权限时安静回退，
  * 只有用户主动重新定位，才引导进入设置。
@@ -32,7 +46,7 @@ export async function locate(interactive = false): Promise<GeoLocation> {
       title: '需要位置权限',
       content: '用于获取当前城市和天气。也可以手动选择省份和城市。',
       confirmText: '去设置',
-      confirmColor: '#345d43',
+      confirmColor: '#365b43',
     })
     if (!modal.confirm) throw new Error('未开启定位，可手动选择省市')
     const opened = await Taro.openSetting().catch(() => null)

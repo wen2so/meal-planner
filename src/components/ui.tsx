@@ -16,7 +16,7 @@ export const notify = (title: string) => {
   void Taro.showToast({ title, icon: 'none', duration: 2500 })
 }
 export async function confirm(title: string, content: string) {
-  return (await Taro.showModal({ title, content, confirmColor: '#345d43' })).confirm
+  return (await Taro.showModal({ title, content, confirmColor: '#365b43' })).confirm
 }
 function safeAction(action: () => void | Promise<unknown>) {
   try {
@@ -131,6 +131,7 @@ export function FormSheet({
   headerPosition = 0,
   fullPage = false,
   foldAfter,
+  foldLabel = '更多信息',
   onDiscard,
 }: {
   title: string
@@ -150,6 +151,7 @@ export function FormSheet({
   headerPosition?: number
   fullPage?: boolean
   foldAfter?: number
+  foldLabel?: string
   onDiscard?: () => void
   onClose: () => void
   onSubmit: (values: Record<string, string>) => void | Promise<void>
@@ -320,7 +322,7 @@ export function FormSheet({
                       </Text>
                       <Switch
                         checked={values[f.key] === 'yes'}
-                        color="#345d43"
+                        color="#365b43"
                         onChange={(e) => update(f.key, e.detail.value ? 'yes' : 'no')}
                       />
                     </View>
@@ -404,7 +406,7 @@ export function FormSheet({
           </View>
           {foldAfter !== undefined && (
             <Link onClick={() => setExpanded(!expanded)}>
-              {expanded ? '收起更多信息' : '更多信息：分类、标签与核对'}
+              {expanded ? '收起更多信息' : foldLabel}
             </Link>
           )}
           {render?.(values, setValues)}

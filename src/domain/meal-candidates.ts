@@ -58,7 +58,7 @@ function setSelection(space: Space, meal: Meal, actor: string, ids: string[]) {
     const dish = mealDish(space, meal, id)
     requireThat(dish, '菜品不存在或已归档')
     const why = conflict(dish, people)
-    requireThat(!why, why || '菜品需要核对')
+    requireThat(!why, `${dish.name}：${why}`)
   }
   meal.selections[actor] = ids
   requireThat(selectedIds(meal).length <= 20, '大家合计最多选择 20 道菜')

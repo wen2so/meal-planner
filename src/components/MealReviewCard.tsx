@@ -38,10 +38,10 @@ export function MealReviewCard({
     statusRef = useRef<MealReview['status']>('missing')
   statusRef.current = review.status
   currentKey.current = key
-  const reviewLeft =
-    s.limits?.review && s.limits.review.limit > 0
-      ? Math.max(0, s.limits.review.limit - s.limits.review.used)
-      : null
+  const reviewEnabled = !!s.limits?.review && s.limits.review.limit > 0
+  const reviewLeft = reviewEnabled
+    ? Math.max(0, s.limits!.review!.limit - s.limits!.review!.used)
+    : null
   useEffect(() => {
     mounted.current = true
     let alive = true,
@@ -105,6 +105,7 @@ export function MealReviewCard({
       if (mounted.current && currentKey.current === requestedKey) setBusy(false)
     }
   }
+  if (!reviewEnabled && review.status !== 'done') return null
   return (
     <View className="card meal-review-card">
       <View className="row between">

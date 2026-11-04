@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
 import { View, Text, Button, Input } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
-import { getWeather, getWeatherAt } from '../services/weather'
-import { useCity } from '../services/city'
+import { useWeather } from '../services/useWeather'
+import { weatherText } from '../services/weather'
 import { usePlanner, useSpace } from '../services/context'
 import { useScopedState } from '../services/useScopedState'
 import { useAssistant } from '../services/useAssistant'
@@ -16,7 +16,7 @@ import { mealSlot } from '../services/format'
 import { Icon } from './Icon'
 import { FormSheet, Link, Primary, notify } from './ui'
 
-export function MealAssistant({ meal }: { meal?: Meal }) {
+export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: boolean }) {
   const p = usePlanner(),
     s = useSpace(),
     selection = useMealSelection()
@@ -27,40 +27,24 @@ export function MealAssistant({ meal }: { meal?: Meal }) {
     'plan-diners',
     s.members.map((m) => m.id)
   )
-  const [weather, setWeather] = useState<AssistantInput['weather']>()
-  const [weatherReady, setWeatherReady] = useState(false)
-  const city = useCity()
-  useEffect(() => {
-    if (!city.ready) return
-    let current = true
-    setWeatherReady(false)
-    setWeather(undefined)
-    const selected = city.selection
-    void (
-      selected?.location
-        ? getWeatherAt(selected.location, selected.city || '当前位置')
-        : selected?.city
-          ? getWeather(selected.city, selected.province)
-          : Promise.resolve(null)
-    ).then((w) => {
-      if (current) {
-        setWeather(
-          w
-            ? {
-                city: w.city,
-                temperature: w.temperature,
-                code: w.code,
-                fetchedAt: w.fetchedAt,
-              }
-            : undefined
-        )
-        setWeatherReady(true)
-      }
-    })
-    return () => {
-      current = false
+  const { weather, ready: weatherReady } = useWeather()
+  const autoKey = 'auto-plan:' + p.session.actorId + ':' + s.id + ':' + day(Date.now())
+  const [autoToday] = useState(() => {
+    if (!auto) return false
+    try {
+      return Taro.getStorageSync(autoKey) !== 'yes'
+    } catch {
+      return true
     }
-  }, [city.ready, city.selection])
+  })
+  useEffect(() => {
+    if (!auto || !autoToday || !weatherReady) return
+    try {
+      Taro.setStorageSync(autoKey, 'yes')
+    } catch {
+      /* 存储失败时仍允许本次自动搭配 */
+    }
+  }, [auto, autoToday, weatherReady, autoKey])
   const [stockOnly, setStockOnly] = useScopedState('plan-stock-only', false)
   const [avoids, setAvoids] = useScopedState<string[]>('plan-avoids:' + (meal?.id || 'new'), [])
   const [edits, setEdits] = useState<Record<string, Partial<Dish>>>({})
@@ -74,6 +58,15 @@ export function MealAssistant({ meal }: { meal?: Meal }) {
     swapId?: string
   }>('plan-request:' + (meal?.id || 'new'), {})
   const effectiveDiners = meal?.diners || diners.filter((id) => s.members.some((m) => m.id === id))
+  // 坐标只在本机参与规则和天气查询，不随助手请求发送到自建服务。
+  const weatherInput = weather
+    ? {
+        city: weather.city,
+        temperature: weather.temperature,
+        code: weather.code,
+        fetchedAt: weather.fetchedAt,
+      }
+    : undefined
   const input: AssistantInput = {
     kind: 'meal.plan' as const,
     ...(meal
@@ -85,13 +78,13 @@ export function MealAssistant({ meal }: { meal?: Meal }) {
           mealName: mealSlot(),
         }),
     text: intent,
-    weather,
+    weather: weatherInput,
     maxMinutes: minutes,
     inventoryOnly: stockOnly,
     avoids,
     ...request,
   }
-  const a = useAssistant(input, weatherReady)
+  const a = useAssistant(input, auto ? autoToday && weatherReady : weatherReady)
   const usable = !ruleMode && a.task?.status === 'done' && !a.stale
   const temporaryPeople = mealPeople(s, {
     diners: effectiveDiners,
@@ -105,8 +98,14 @@ export function MealAssistant({ meal }: { meal?: Meal }) {
     light: true,
     excludeRecent: false,
     now: Date.now(),
+    weather,
   }).filter((r) => !conflict(r.dish, temporaryPeople))
+  const assistantLeft =
+    s.limits?.assistant && s.limits.assistant.limit > 0
+      ? Math.max(0, s.limits.assistant.limit - s.limits.assistant.used)
+      : null
   const shown = ruleMode ? undefined : usable ? a.task : a.previous
+  const fallbackAdoptable = !auto || !autoToday
   function loadEdits() {
     const next: Record<string, Partial<Dish>> = {}
     for (const row of shown?.output?.dishes || []) {
@@ -196,7 +195,11 @@ export function MealAssistant({ meal }: { meal?: Meal }) {
         <View className="icon-text">
           <Icon name="sparkles" />
           <Text className="section-title">
-            {usable ? '今天这样吃' : a.error ? '从家中菜谱挑一餐' : '帮你安排这一餐'}
+            {usable
+              ? `${meal?.name || mealSlot()}这样吃`
+              : a.error
+                ? '从家中菜谱挑一餐'
+                : '帮你安排这一餐'}
           </Text>
         </View>
         <Link onClick={() => setSettings(true)}>调整条件</Link>
@@ -208,6 +211,14 @@ export function MealAssistant({ meal }: { meal?: Meal }) {
           .map((m) => m.name)
           .join('、')}
       </Text>
+      {weather && (
+        <Text className="small-muted">
+          {weather.city} {Math.round(weather.temperature)}° {weatherText(weather.code)}，已计入搭配
+        </Text>
+      )}
+      {assistantLeft !== null && (
+        <Text className="field-help">今天还可让 AI 整理 {assistantLeft} 次</Text>
+      )}
       <View className="assistant-input">
         <Input
           value={text}
@@ -227,9 +238,12 @@ export function MealAssistant({ meal }: { meal?: Meal }) {
             setReviewed([])
           }}
         >
-          调整
+          重新搭配
         </Button>
       </View>
+      {auto && !autoToday && !a.loading && (
+        <Link onClick={() => void a.start({ retry: true })}>让 AI 帮忙搭配这一餐</Link>
+      )}
       {a.loading && (
         <View className="assistant-loading">
           <Icon name="sparkles" />
@@ -270,12 +284,14 @@ export function MealAssistant({ meal }: { meal?: Meal }) {
               {usable && (
                 <Link
                   onClick={() => {
-                    setRequest({
+                    const next = {
                       previousTaskId: a.task!.id,
                       swapId: r.id,
                       variant: (request.variant || 0) + 1,
-                    })
+                    }
+                    setRequest(next)
                     setReviewed([])
+                    if (auto && !autoToday) void a.start({ ...next, retry: true })
                   }}
                 >
                   换一道
@@ -329,7 +345,12 @@ export function MealAssistant({ meal }: { meal?: Meal }) {
             </Text>
           </View>
           <Primary
-            disabled={!!a.loading || p.busy || (!!shown && !usable) || (!usable && !a.error)}
+            disabled={
+              !!a.loading ||
+              p.busy ||
+              (!!shown && !usable) ||
+              (!usable && !a.error && !fallbackAdoptable)
+            }
             onClick={() => void adopt()}
           >
             用这份搭配，一起选菜
@@ -339,15 +360,28 @@ export function MealAssistant({ meal }: { meal?: Meal }) {
           )}
           <Link
             onClick={() => {
-              setRequest({ variant: (request.variant || 0) + 1 })
+              const variant = (request.variant || 0) + 1
+              setRequest({ variant })
               setReviewed([])
+              if (auto && !autoToday) void a.start({ retry: true, variant })
             }}
           >
             换一份搭配
           </Link>
         </View>
       )}
-      {!rows.length && !a.loading && <Link onClick={() => p.goTab('menu')}>去菜谱自己选</Link>}
+      {!rows.length && !a.loading ? (
+        s.dishes.length ? (
+          <Link onClick={() => p.goTab('menu')}>去菜谱自己选</Link>
+        ) : (
+          <View className="assistant-empty">
+            <Text className="muted">
+              家里还没有菜谱。先记下一道常做的菜，之后的搭配会更有针对性。
+            </Text>
+            <Primary onClick={() => p.go('capture')}>添加第一道菜</Primary>
+          </View>
+        )
+      ) : null}
       {!!a.task?.output?.checks.length && (
         <Text className="field-help">{a.task.output.checks.slice(0, 2).join('；')}</Text>
       )}

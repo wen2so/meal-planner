@@ -3,12 +3,13 @@ import { View, Text, Button, Image, Input } from '@tarojs/components'
 import { useScopedState } from '../services/useScopedState'
 import { usePlanner, useSpace } from '../services/context'
 import { MealReviewCard } from '../components/MealReviewCard'
-import { Primary, Link, NavLink, Empty, Tag } from '../components/ui'
+import { Primary, Link, NavLink, Empty, Tag, confirm } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { canManageMeal } from '../domain'
 import { requirements, available, ingredientKey } from '../domain/recommend'
 import { photoUrl } from '../services/photos'
 import { dateWithWeek, monthLabel } from '../services/format'
+import { usePageTitle } from '../services/pageTitle'
 export function CompletePage() {
   const p = usePlanner(),
     s = useSpace(),
@@ -20,9 +21,9 @@ export function CompletePage() {
   )
   const [rating, setRating, clearRating] = useScopedState('rating:' + m?.id, '')
   const [skip, setSkip, clearSkip] = useScopedState('skipStock:' + m?.id, false)
-  const [expectedInventory, setExpectedInventory] = useState(s.inventoryRevision || 0)
   const [expanded, setExpanded] = useState(false),
     [error, setError] = useState('')
+  usePageTitle(m?.status === 'completed' ? '用餐记录' : '完成用餐')
   if (!m || !['cooking', 'completed'].includes(m.status))
     return (
       <Empty
@@ -37,9 +38,8 @@ export function CompletePage() {
     actual[ingredientKey(i)] === undefined ? i.qty : Number(actual[ingredientKey(i)])
   const insufficient =
     !done && !skip ? base.filter((i) => currentAmount(i) > (stock.get(ingredientKey(i)) || 0)) : []
-  const inventoryChanged = expectedInventory !== (s.inventoryRevision || 0)
   async function complete() {
-    if (!m || inventoryChanged) return
+    if (!m) return
     const consumed = skip ? [] : base.map((i) => ({ ...i, qty: currentAmount(i) }))
     if (
       consumed.some(
@@ -57,7 +57,7 @@ export function CompletePage() {
         {
           mealId: m.id,
           revision: m.revision,
-          inventoryRevision: expectedInventory,
+          inventoryRevision: s.inventoryRevision || 0,
           consumed,
           feedback: rating,
         },
@@ -76,7 +76,7 @@ export function CompletePage() {
     <View className="page-content">
       <View className="completion-heading">
         <Icon name={done ? 'circle-check' : 'utensils'} />
-        <Text className="page-title">{done ? '这一餐，记下来了' : '开饭前，收个尾'}</Text>
+        <Text className="page-title">{done ? '这一餐，记下来了' : '做完了，记个账'}</Text>
         <Text className="muted">
           {dateWithWeek(m.date)} · {m.name} · {m.servings} 人份
         </Text>
@@ -115,19 +115,6 @@ export function CompletePage() {
         <View className="inline-warning">
           <Text>菜单有变化，请对照新的配方核对保留用量。</Text>
           <Link onClick={clearActual}>按当前配方重填</Link>
-        </View>
-      )}
-      {!done && inventoryChanged && (
-        <View className="inline-warning">
-          <Text>家人更新了库存，已保留你的用量，请核对下面的可用数量。</Text>
-          <Link
-            onClick={() => {
-              setExpanded(true)
-              setExpectedInventory(s.inventoryRevision || 0)
-            }}
-          >
-            查看并核对最新库存
-          </Link>
         </View>
       )}
       {!skip && (
@@ -223,10 +210,7 @@ export function CompletePage() {
           <Link onClick={() => p.goTab('home')}>回到今天</Link>
         </View>
       ) : canManageMeal(s, p.session.actorId, m) ? (
-        <Primary
-          disabled={p.busy || inventoryChanged || !!insufficient.length}
-          onClick={() => void complete()}
-        >
+        <Primary disabled={p.busy || !!insufficient.length} onClick={() => void complete()}>
           {skip ? '确认只记录用餐' : '确认消耗，完成这一餐'}
         </Primary>
       ) : (
@@ -246,7 +230,10 @@ export function HistoryPage() {
       const month = m.date.slice(0, 7)
       ;(all[month] ||= []).push(m)
       return all
-    }, {})
+    }, {}),
+    cancelled = s.meals
+      .filter((m) => m.status === 'cancelled')
+      .sort((a, b) => b.date.localeCompare(a.date))
   return (
     <View className="page-content">
       <Text className="page-title">一起吃过的日子</Text>
@@ -256,7 +243,13 @@ export function HistoryPage() {
           <View key={month}>
             <Text className="history-month">{monthLabel(month)}</Text>
             {items.map((m) => (
-              <View className="card history-card" key={m.id} onClick={() => p.go('complete', m.id)}>
+              <View
+                className="card history-card"
+                key={m.id}
+                onClick={() => p.go('complete', m.id)}
+                aria-role="button"
+                aria-label={`查看 ${dateWithWeek(m.date)} ${m.name} 的记录`}
+              >
                 <View className="row between">
                   <Text className="section-title">
                     {dateWithWeek(m.date)} · {m.name}
@@ -292,6 +285,29 @@ export function HistoryPage() {
           title="第一份用餐回忆，等你记录"
           action={{ label: '发起一餐', onClick: () => p.go('meal') }}
         />
+      )}
+      {cancelled.length > 0 && (
+        <View>
+          <Text className="section-title spaced">已取消的餐次</Text>
+          {cancelled.map((m) => (
+            <View className="card row between" key={m.id}>
+              <Text>
+                {dateWithWeek(m.date)} · {m.name}
+              </Text>
+              {canManageMeal(s, p.session.actorId, m) && (
+                <Link
+                  className="danger-link"
+                  onClick={async () => {
+                    if (await confirm('删除这条记录', '只会删除已取消的餐次，不影响菜谱和库存。'))
+                      await p.run('meal.delete', { mealId: m.id }, '已删除取消记录')
+                  }}
+                >
+                  删除
+                </Link>
+              )}
+            </View>
+          ))}
+        </View>
       )}
     </View>
   )

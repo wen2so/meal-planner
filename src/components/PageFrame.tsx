@@ -92,32 +92,35 @@ function ReadyPageFrame({
       params.origin === 'library'
         ? s.dishes.find((d) => d.id === dishId)
         : mealDish(s, meal, dishId)
-    const invite = ['settings', 'space'].includes(screen)
-      ? s.invites.find(
-          (i) => i.token === parent.shareInvite && i.remaining > 0 && i.expiresAt > Date.now()
-        )
-      : undefined
-    const query = invite
-      ? { spaceId: s.id, invite: invite.token }
-      : screen === 'detail' && dish
-        ? {
-            spaceId: s.id,
-            dishId,
-            ...(meal && params.origin !== 'library'
-              ? { mealId: meal.id, origin: 'meal' }
-              : { origin: 'library' }),
-          }
-        : meal && ['meal', 'cooking'].includes(screen)
-          ? { spaceId: s.id, mealId }
-          : {}
+    const valid = (i: { remaining: number; expiresAt: number }) =>
+      i.remaining > 0 && i.expiresAt > Date.now()
+    const invite =
+      s.invites.find((i) => i.token === parent.shareInvite && valid(i)) || s.invites.find(valid)
+    const query: Record<string, string> = {}
+    if (invite) {
+      query.spaceId = s.id
+      query.invite = invite.token
+    }
+    if (screen === 'detail' && dish) {
+      query.spaceId = s.id
+      query.dishId = dishId
+      if (meal && params.origin !== 'library') {
+        query.mealId = meal.id
+        query.origin = 'meal'
+      } else query.origin = 'library'
+    } else if (meal && ['meal', 'cooking', 'menu', 'recommend'].includes(screen)) {
+      query.spaceId = s.id
+      query.mealId = meal.id
+    }
     return {
-      title: invite
-        ? `邀请你加入「${s.name}」`
-        : dish
+      title:
+        screen === 'detail' && dish
           ? dish.name + ' · ' + APP_NAME
-          : meal
+          : meal && ['meal', 'cooking', 'menu', 'recommend'].includes(screen)
             ? '一起来挑「' + meal.name + '」的菜'
-            : APP_TAGLINE,
+            : invite
+              ? `邀请你加入「${s.name}」`
+              : APP_TAGLINE,
       path:
         '/pages/index/index?' +
         Object.entries(query)
@@ -149,7 +152,7 @@ function ReadyPageFrame({
   return (
     <Planner.Provider value={value}>
       <MealSelectionProvider>
-        <View className="app-shell native-page">
+        <View className={'app-shell native-page screen-' + screen}>
           {boot.error && (
             <View className="sync-banner row between">
               <Text>网络暂时不可用，已保留上次内容</Text>
@@ -158,8 +161,12 @@ function ReadyPageFrame({
           )}
           {accessError ? (
             <Empty
-              title="暂时无法打开分享内容"
-              description={accessError}
+              title={/尚未加入/.test(accessError) ? '需要先加入这张餐桌' : '暂时无法打开分享内容'}
+              description={
+                /尚未加入/.test(accessError)
+                  ? '请让家人发一条带邀请的分享给你；加入后就能一起选菜、看菜单。'
+                  : accessError
+              }
               action={{ label: '返回今天', onClick: () => parent.goTab('home') }}
             />
           ) : !params.spaceId || params.spaceId === s.id ? (

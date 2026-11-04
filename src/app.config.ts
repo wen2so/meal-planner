@@ -17,7 +17,7 @@ export default defineAppConfig({
     'pages/wheel/index',
     'pages/review/index',
   ],
-  window: { navigationStyle: 'default', backgroundColor: '#F8F7F1', backgroundTextStyle: 'dark' },
+  window: { navigationStyle: 'default', backgroundColor: '#f7f5ef', backgroundTextStyle: 'dark' },
   tabBar: {
     color: '#68746b',
     selectedColor: '#365b43',

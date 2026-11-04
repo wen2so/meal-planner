@@ -51,7 +51,7 @@
   min-height: 36px;
 }
 .form-page {
-  background: #f7f5ef;
+  background: var(--bg);
   min-height: 100vh;
 }
 .form-page-inner {
@@ -65,7 +65,7 @@
   position: sticky;
   bottom: 0;
   z-index: 5;
-  background: #f7f5eff5;
+  background: var(--bg) f5;
   padding-top: 8px;
 }
 .form-page .sheet-handle {
@@ -140,7 +140,7 @@
   padding: 12px;
   margin: 10px 0;
   border-radius: 12px;
-  border: 1px solid #e7e8e1;
+  border: 1px solid var(--line);
 }
 .ingredient-name {
   grid-column: 1 / -1;
@@ -173,7 +173,7 @@
   max-width: 100%;
   padding-left: 10px;
   border-radius: 8px;
-  background: #edf2e9;
+  background: var(--brand-soft);
   font-size: 14px;
 }
 .tag-input-chip .icon-button {
@@ -197,11 +197,11 @@
 .tag-review-warning {
   display: block;
   font-size: 13px;
-  color: #626c64;
+  color: var(--muted);
   margin-top: 8px;
 }
 .tag-review-warning {
-  color: #8a4c1f;
+  color: var(--warn);
 }
 .tag-suggest-chip {
   display: inline-flex;
@@ -249,7 +249,7 @@
   min-height: 44px;
   padding: 6px;
   font-size: 13px;
-  color: #365b43;
+  color: var(--brand);
 }
 .bulk-control .ui-icon,
 .date-control .ui-icon {
@@ -302,4 +302,27 @@
   border-radius: 8px;
   font-size: 16px;
   flex-shrink: 0;
+}
+.footer-error {
+  text-align: center;
+  margin: 2px 0 6px;
+}
+.date-clear {
+  min-height: 40px;
+  font-size: 13px;
+}
+.tag-input,
+.tag-suggest,
+.stock-editor {
+  display: block;
+}
+.tag-suggest,
+.stock-editor {
+  margin-top: 12px;
+}
+.ingredient-qty {
+  text-align: center;
+}
+.share-button {
+  margin-top: 4px;
 }

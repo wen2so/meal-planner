@@ -119,6 +119,11 @@ exports.createHandler = function createHandler(store, makeEnv, reviewer, assista
         space: publicSpace(space, actorId, env.now, reviewer?.limit || 0, assistant?.limit || 20),
       }
     }
+    if (action === 'space.revision') {
+      const space = await store.get(spaceId)
+      memberOf(space, actorId)
+      return { revision: space.revision, inventoryRevision: space.inventoryRevision || 0 }
+    }
     if (action === 'assistant.start' || action === 'assistant.get') {
       memberOf(await store.get(spaceId), actorId)
       requireThat(assistant, 'AI 助手暂不可用，可以手动继续', 'AI_NOT_CONFIGURED')

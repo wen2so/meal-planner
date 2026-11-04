@@ -39,14 +39,14 @@ export function WishButton({ dishId, className = '' }: { dishId: string; classNa
     <Button
       className={'wish-button ' + (wished ? 'on ' : '') + className}
       disabled={pending}
-      onClick={() => void toggle()}
+      onClick={(e) => {
+        e.stopPropagation()
+        void toggle()
+      }}
+      aria-label={wished ? '取消想吃' : '想吃'}
     >
       <Icon name={wished ? 'heart-filled' : 'heart'} className="wish-icon" />
       <SrOnly>{wished ? '取消想吃' : '想吃'}</SrOnly>
     </Button>
   )
-}
-
-export function wishCount(wishes: Record<string, string[]>, dishId: string) {
-  return Object.values(wishes).filter((ids) => ids.includes(dishId)).length
 }

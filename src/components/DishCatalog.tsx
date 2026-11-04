@@ -8,6 +8,7 @@ import { usePlanner, useSpace } from '../services/context'
 import { useScopedState } from '../services/useScopedState'
 import { photoUrl } from '../services/photos'
 import { useMealSelection } from './MealBasket'
+import { WishButton } from './WishButton'
 import { Icon } from './Icon'
 import { Empty } from './ui'
 
@@ -204,6 +205,8 @@ export function DishCatalog({
                       onClick={() =>
                         p.go('detail', d.id, { origin: selecting ? 'meal' : 'library' })
                       }
+                      aria-role="button"
+                      aria-label={`查看${d.name}的配方`}
                     >
                       {d.photo ? (
                         <Image src={photoUrl(d.photo)} mode="aspectFill" />
@@ -216,6 +219,8 @@ export function DishCatalog({
                       onClick={() =>
                         p.go('detail', d.id, { origin: selecting ? 'meal' : 'library' })
                       }
+                      aria-role="button"
+                      aria-label={`查看${d.name}的配方`}
                     >
                       <View>
                         <Text className="catalog-name">{d.name}</Text>
@@ -227,7 +232,7 @@ export function DishCatalog({
                         <Text className={why ? 'catalog-conflict' : 'small-muted'}>
                           {why ||
                             (selecting
-                              ? `${Object.values(c.meal?.selections || {}).filter((ids) => ids.includes(d.id)).length} 人想吃`
+                              ? `本餐 ${Object.values(c.meal?.selections || {}).filter((ids) => ids.includes(d.id)).length} 人已选`
                               : d.verified
                                 ? '已核对配方'
                                 : '配方待核对')}
@@ -245,6 +250,7 @@ export function DishCatalog({
                             <Icon name={mine ? 'check-white' : 'plus'} />
                           </Button>
                         )}
+                        {!selecting && <WishButton dishId={d.id} className="inline" />}
                       </View>
                     </View>
                   </View>

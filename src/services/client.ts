@@ -10,6 +10,7 @@ export interface PlannerClient {
   run(action: string, data?: Record<string, unknown>): Outcome | Promise<Outcome>
   create(name: string, nickname: string): Space | Promise<Space>
   switchSpace(id: string): void | Promise<void>
+  revision(spaceId: string): Promise<{ revision: number; inventoryRevision: number }>
   join(spaceId: string, token: string, name: string): void | Promise<void>
   inviteInfo(spaceId: string, token: string): Promise<{ spaceName: string; expiresAt: number }>
   reviewMeal(input: ReviewInput, start?: boolean): Promise<MealReview>
