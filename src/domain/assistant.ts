@@ -57,6 +57,7 @@ export interface AssistantTask {
   createdAt: number
   contextHash: string
   output?: AssistantOutput
+  errorCode?: 'AI_TIMEOUT' | 'AI_UPSTREAM' | 'AI_FORMAT' | 'AI_ERROR'
   message?: string
   remaining?: number
 }

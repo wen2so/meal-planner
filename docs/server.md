@@ -219,6 +219,8 @@ npm run server:cleanup
 
 `POST /api/assistant/start` 和 `/api/assistant/get` 使用既有 Bearer 身份及 `spaceId`，参数放入 `data`。开始任务传 `kind`（meal.plan、recipe.draft、stock.parse、cooking.guide）及描述/餐次条件；查询传 `taskId`。只返回本人任务，结果不会自动写入菜单和库存。`AI_ASSISTANT_MODEL` 默认沿用点评模型或 AI_MODEL，`AI_ASSISTANT_DAILY_LIMIT` 默认 20；任务文件独立保存在 DATA_DIR/assistant，保留七天、每用户每空间最多 60 个已结束任务。缓存命中不计次数。
 
+失败任务记录固定的超时、上游异常、结果格式或其他错误分类；上游返回 HTTP 错误时还保存状态码，便于区分故障。诊断信息不保存异常原文、密钥或模型原始响应；原有任务输入和成功初稿仍按上述保留策略管理。历史任务未记录过的错误原因无法事后恢复。
+
 项目统一使用助手任务接口和 `protocolVersion: 2`；`bootstrap` 返回该版本，客户端版本检查通过后才提交。图片识别不回退旧接口，已移除原 `recognize` 路由、视觉适配器及客户端方法。库存命令可携带 inventoryRevision，正式应用方案、菜单确认与采购依旧走服务端领域校验。助手任务图片及餐次临时配方均参与清理引用检查。发布时先更新 API，再发布小程序。
 
 `meal.applyPlan` 传 `taskId`、`dishIds`，已有餐次同时传 `mealId`、`revision`。任务目标餐次和当前事实必须一致；服务端从任务重建配方，不接受客户端替换其他任务结果。`recipeEdits` 按任务中的新菜 ID 提交修改，仍经过统一配方校验；`reviewedRecipeIds` 表示用户明确核对的配方。只保存本次选中的新菜，配方与本人选择一次写入，其他成员选择保留。已有结果的相同请求允许重放，正文变化则拒绝。

@@ -6,7 +6,7 @@ import { weatherText } from '../services/weather'
 import { usePlanner, useSpace } from '../services/context'
 import { useScopedState } from '../services/useScopedState'
 import { useAssistant } from '../services/useAssistant'
-import { day, mealDish, mealPeople, conflict } from '../domain'
+import { day, mealDish, mealPeople, conflict, normalizeIngredient } from '../domain'
 import { useMealSelection } from './MealBasket'
 import type { Meal, Dish } from '../domain'
 import { intentAvoids } from '../domain/assistant'
@@ -81,7 +81,8 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
   const [edits, setEdits] = useState<Record<string, Partial<Dish>>>({})
   const [minutes, setMinutes] = useScopedState('plan-minutes', 60)
   const [settings, setSettings] = useState(false),
-    [ruleMode, setRuleMode] = useState(false)
+    [ruleMode, setRuleMode] = useState(false),
+    [planError, setPlanError] = useState('')
   const [request, setRequest, clearRequest] = useScopedState<{
     variant?: number
     previousTaskId?: string
@@ -154,9 +155,13 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
     }
     setEdits(next)
   }
-  useDidShow(loadEdits)
+  useDidShow(() => {
+    loadEdits()
+    setPlanError('')
+  })
   useEffect(() => {
     loadEdits()
+    setPlanError('')
   }, [shown?.id])
   const rows = ruleMode
     ? fallback.map((r) => ({ id: r.dish.id, reason: r.reasons[0], recipe: undefined }))
@@ -183,6 +188,24 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
       return
     }
     const generated = editedRows.filter((r) => r.recipe && (!onlyId || r.id === onlyId))
+    const incomplete = generated.find((row) => {
+      if (!row.recipe?.ingredients?.length) return true
+      return row.recipe.ingredients.some((ingredient) => {
+        try {
+          normalizeIngredient(ingredient)
+          return false
+        } catch {
+          return true
+        }
+      })
+    })
+    if (incomplete) {
+      setPlanError(
+        `「${incomplete.recipe?.name || '新菜'}」的食材用量或单位待补充，请先编辑这份配方。`
+      )
+      return
+    }
+    setPlanError('')
     const invalid = dishes.find(
       (dish) => (!onlyId || dish.id === onlyId) && conflict(dish, temporaryPeople, s.dietOptions)
     )
@@ -218,7 +241,8 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
       clearRequest()
       p.setMealTarget(String(id))
       p.go('meal', String(id))
-    } catch {
+    } catch (error) {
+      setPlanError((error as Error).message || '暂时无法采用这份搭配，请检查后重试')
       /* 保留本次建议和核对输入 */
     }
   }
@@ -306,6 +330,7 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
         actionLabel={noQuota ? undefined : '重试'}
         onAction={retryPlan}
       />
+      <ErrorBanner message={planError} />
       {a.notice && <Text className="field-help">{a.notice}</Text>}
       {a.error && <Link onClick={() => setRuleMode(true)}>用规则推荐</Link>}
       {staleResult && (

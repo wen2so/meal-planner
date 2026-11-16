@@ -3,7 +3,13 @@ import { applyInventory } from './inventory.ts'
 import { constraintReason, foodName, memberConstraints, reviewedFoodNames } from './foods.ts'
 import type { FoodConstraint } from './foods.ts'
 import { stableJson } from './commands.ts'
-import { INPUT_LIMITS as L, INPUT_UNITS, rangeInputError, stepInputError } from './validation.ts'
+import {
+  INPUT_LIMITS as L,
+  INPUT_UNITS,
+  normalizeInputUnit,
+  rangeInputError,
+  stepInputError,
+} from './validation.ts'
 import { applyMealCandidate, mealDish, mealPeople } from './meal-candidates.ts'
 import { COMPACT_RETENTION, pruneSpace } from './retention.ts'
 import { defaultDietOptions } from './diet.ts'
@@ -213,19 +219,10 @@ export function createSpace(id: string, name: string, actorId: string, nickname:
   }
 }
 export function normalizeIngredient(v: Ingredient): Ingredient {
-  const aliases: Record<string, string> = {
-    西红柿: '番茄',
-    马铃薯: '土豆',
-    克: 'g',
-    千克: 'kg',
-    毫升: 'ml',
-    升: 'l',
-  }
   let name = text(v.name, '食材名称', L.ingredient),
     qty = amount(v.qty, '食材数量'),
-    unit = text(v.unit, '单位', L.unit).toLowerCase()
+    unit = normalizeInputUnit(text(v.unit, '单位', L.unit))
   name = foodName(name)
-  unit = aliases[unit] || unit
   if (unit === 'kg') {
     qty *= 1000
     unit = 'g'

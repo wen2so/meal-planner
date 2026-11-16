@@ -165,3 +165,27 @@ test('image assistant rejects invalid bytes and missing model configuration befo
   await assert.rejects(model({ kind: 'recipe.draft' }, { photo: 'photo' }), /JPEG、PNG 和 WebP/)
   assert.equal(calls, 0)
 })
+
+test('model failures expose a safe category without the upstream error body', async () => {
+  const require = createRequire(import.meta.url)
+  const { makeAssistantModel } = require('../server/assistant-model.js')
+  const env = {
+    AI_BASE_URL: 'https://model.example/v1',
+    AI_MODEL: 'test-model',
+    AI_API_KEY: 'test-only',
+  }
+  const timeout = makeAssistantModel({}, env, async () => {
+    throw Object.assign(new Error('private provider details'), { name: 'TimeoutError' })
+  })
+  await assert.rejects(
+    timeout({ kind: 'stock.parse' }, { kind: 'stock.parse' }),
+    (error: Error & { code: string }) =>
+      error.code === 'AI_TIMEOUT' && !error.message.includes('private provider details')
+  )
+  const rejected = makeAssistantModel({}, env, async () => ({ ok: false, status: 503 }))
+  await assert.rejects(
+    rejected({ kind: 'stock.parse' }, { kind: 'stock.parse' }),
+    (error: Error & { code: string; upstreamStatus: number }) =>
+      error.code === 'AI_UPSTREAM' && error.upstreamStatus === 503
+  )
+})

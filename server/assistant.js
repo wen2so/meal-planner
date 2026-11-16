@@ -6,6 +6,31 @@ const { assistantContext } = require('./lib/assistant.js')
 const { stableJson } = require('./lib/commands.js')
 const { parseAssistant } = require('./assistant-model.js')
 const hash = (value) => crypto.createHash('sha256').update(stableJson(value)).digest('hex')
+const FAILURE_MESSAGES = {
+  AI_TIMEOUT: '这次整理时间较长，请重试或手动继续',
+  AI_UPSTREAM: '助手暂时不可用，请重试或手动继续',
+  AI_FORMAT: '助手结果格式有误，请重试或手动继续',
+  AI_ERROR: '暂时没能整理好，请重试或手动继续',
+}
+
+/** 只保存固定错误分类与 HTTP 状态，不保存异常文本或模型原始响应。 */
+function failureDetails(error) {
+  const code = ['AI_TIMEOUT', 'AI_UPSTREAM', 'AI_FORMAT'].includes(error?.code)
+    ? error.code
+    : ['AbortError', 'TimeoutError'].includes(error?.name)
+      ? 'AI_TIMEOUT'
+      : error instanceof SyntaxError
+        ? 'AI_FORMAT'
+        : 'AI_ERROR'
+  const status = error?.upstreamStatus
+  return {
+    errorCode: code,
+    ...(code === 'AI_UPSTREAM' && Number.isInteger(status) && status >= 100 && status <= 599
+      ? { upstreamStatus: status }
+      : {}),
+    message: FAILURE_MESSAGES[code],
+  }
+}
 
 /** 任务单独落盘；业务锁只覆盖预约和保存，模型请求在锁外执行。 */
 function createAssistant(store, directory, model, { now = Date.now, dailyLimit = 20 } = {}) {
@@ -49,6 +74,7 @@ function createAssistant(store, directory, model, { now = Date.now, dailyLimit =
       createdAt: r.createdAt,
       contextHash: r.contextHash,
       output: r.output,
+      errorCode: r.errorCode,
       message: interrupted ? '任务已中断，可以重试' : r.message,
     }
   }
@@ -156,7 +182,7 @@ function createAssistant(store, directory, model, { now = Date.now, dailyLimit =
     if (launch) {
       const attempt = record.attempt
       const task = (async () => {
-        let output, message
+        let output, failure
         try {
           output = parseAssistant(
             await model({ ...context, previous: previous?.output, swapId: input.swapId }, input),
@@ -174,15 +200,15 @@ function createAssistant(store, directory, model, { now = Date.now, dailyLimit =
               '替换菜品重复，请换个要求'
             )
           }
-        } catch {
+        } catch (error) {
           output = undefined
-          message = '暂时没能整理好，请重试或手动继续'
+          failure = failureDetails(error)
         }
         await store.withMaintenance(() =>
           store.withLock('assistant:' + spaceId, async () => {
             const current = await read(id)
             if (current?.attempt === attempt)
-              await write({ ...current, status: output ? 'done' : 'failed', output, message })
+              await write({ ...current, status: output ? 'done' : 'failed', output, ...failure })
           })
         )
       })()

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { sampleSpace } from './fixture.ts'
@@ -11,6 +11,7 @@ const { FileStore } = require('../server/store.js')
 const { createAssistant } = require('../server/assistant.js')
 const { parseAssistant } = require('../server/assistant-model.js')
 const { createHandler } = require('../server/handler.js')
+const { execute, recipe } = require('../server/lib/index.js')
 test('applying an assistant plan is atomic, keeps recipe edits and blocks old clients from changing candidates', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'meal-apply-'))
   try {
@@ -210,4 +211,133 @@ test('stock parsing preserves unknown quantities and ignores model-supplied auth
     () => parseAssistant({ recipe: { name: '新菜', steps: ['长'.repeat(501)] } }, recipeContext),
     /配方内容过长/
   )
+})
+
+test('assistant keeps explicit quantities with equivalent Chinese and uppercase units', () => {
+  const s = sampleSpace(),
+    actor = s.members[0].id
+  const context = assistantContext(s, actor, { kind: 'stock.parse' }, Date.now())
+  const raw = {
+    items: [
+      { name: '番茄', qty: 500, unit: '克' },
+      { name: '米', qty: 2, unit: '公斤' },
+      { name: '牛奶', qty: 1, unit: '升' },
+      { name: '水', qty: 250, unit: 'ML' },
+      { name: '青菜', qty: null, unit: '克' },
+      { name: '面粉', qty: 1, unit: '斤' },
+    ],
+  }
+  // 模型适配器和任务服务都会清洗结果，数量在两次清洗后仍要保留。
+  const result = parseAssistant(parseAssistant(raw, context), context)
+  assert.deepEqual(
+    result.items.map((item: { qty?: number; unit: string }) => [item.qty, item.unit]),
+    [
+      [500, 'g'],
+      [2, 'kg'],
+      [1, 'l'],
+      [250, 'ml'],
+      [undefined, 'g'],
+      [undefined, 'g'],
+    ]
+  )
+  assert.ok(result.checks.some((check: string) => check.includes('数量和单位')))
+  let nextId = 0
+  const added = execute(
+    s,
+    actor,
+    'stock.addMany',
+    {
+      requestId: 'assistant-unit-test',
+      items: result.items.slice(0, 4).map((item: object) => ({
+        ...item,
+        place: '冷藏',
+        expiresOn: '',
+      })),
+    },
+    { id: () => 'stock-' + ++nextId, now: Date.now(), random: () => 0 }
+  ).space
+  assert.deepEqual(
+    added.batches.slice(-4).map((item: { qty: number; unit: string }) => [item.qty, item.unit]),
+    [
+      [500, 'g'],
+      [2000, 'g'],
+      [1000, 'ml'],
+      [250, 'ml'],
+    ]
+  )
+})
+
+test('assistant recipes using Chinese units can be adopted without losing their quantities', () => {
+  const s = sampleSpace(),
+    actor = s.members[0].id
+  const context = assistantContext(s, actor, { kind: 'meal.plan', servings: 2 }, Date.now())
+  const result = parseAssistant(
+    {
+      dishes: [
+        {
+          recipe: {
+            name: '番茄炒蛋',
+            category: '家常',
+            minutes: 15,
+            ingredients: [
+              { name: '番茄', qty: 500, unit: '克' },
+              { name: '鸡蛋', qty: 3, unit: '个' },
+            ],
+            steps: ['炒熟'],
+          },
+        },
+      ],
+    },
+    context
+  )
+  const saved = recipe(result.dishes[0].recipe, {}, actor, {
+    id: () => 'new-dish',
+    now: Date.now(),
+    random: () => 0,
+  })
+  assert.deepEqual(
+    saved.ingredients.map((item: { qty: number; unit: string }) => [item.qty, item.unit]),
+    [
+      [500, 'g'],
+      [3, '个'],
+    ]
+  )
+})
+
+test('failed assistant tasks retain only safe diagnostic categories', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'meal-assistant-errors-'))
+  try {
+    const store = new FileStore(path.join(dir, 'spaces')),
+      s = sampleSpace(),
+      actor = s.members[0].id,
+      privateDetail = 'provider-error-body-do-not-persist'
+    await store.create(s)
+    const model = async (context: { text: string }) => {
+      if (context.text === 'timeout')
+        throw Object.assign(new Error(privateDetail), { name: 'TimeoutError' })
+      if (context.text === 'upstream')
+        throw Object.assign(new Error(privateDetail), { code: 'AI_UPSTREAM', upstreamStatus: 503 })
+      throw new SyntaxError(privateDetail)
+    }
+    const directory = path.join(dir, 'jobs')
+    const assistant = createAssistant(store, directory, model)
+    for (const [text, expected] of [
+      ['timeout', 'AI_TIMEOUT'],
+      ['upstream', 'AI_UPSTREAM'],
+      ['format', 'AI_FORMAT'],
+    ]) {
+      const task = await assistant.start(s.id, actor, { kind: 'stock.parse', text })
+      await assistant.waitForIdle()
+      const result = await assistant.get(s.id, actor, task.id)
+      const stored = JSON.parse(await readFile(path.join(directory, task.id + '.json'), 'utf8'))
+      assert.equal(result.status, 'failed')
+      assert.equal(result.errorCode, expected)
+      assert.equal(stored.errorCode, expected)
+      assert.equal(stored.upstreamStatus, expected === 'AI_UPSTREAM' ? 503 : undefined)
+      assert.equal(JSON.stringify(stored).includes(privateDetail), false)
+      assert.equal(JSON.stringify(result).includes(privateDetail), false)
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })

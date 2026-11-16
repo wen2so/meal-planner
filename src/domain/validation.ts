@@ -30,6 +30,23 @@ export const INPUT_UNITS = [
   '片',
   '勺',
 ]
+
+const INPUT_UNIT_ALIASES: Record<string, string> = {
+  克: 'g',
+  公克: 'g',
+  千克: 'kg',
+  公斤: 'kg',
+  毫升: 'ml',
+  升: 'l',
+}
+
+/** 将等价的中文单位统一到表单使用的单位，不推测不明确的单位或数量。 */
+export function normalizeInputUnit(value: unknown): string {
+  const unit = typeof value === 'string' ? value.trim().toLowerCase() : ''
+  return Object.prototype.hasOwnProperty.call(INPUT_UNIT_ALIASES, unit)
+    ? INPUT_UNIT_ALIASES[unit]
+    : unit
+}
 export function stepInputError(value: string): string | undefined {
   if (value.length > INPUT_LIMITS.stepText)
     return `做法总字数不能超过 ${INPUT_LIMITS.stepText} 字，请精简后保存`
