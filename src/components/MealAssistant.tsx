@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react'
-import { View, Text, Button, Input } from '@tarojs/components'
+import { useState, useEffect, useRef } from 'react'
+import { View, Text, Button, Image, Input } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { useWeather } from '../services/useWeather'
 import { weatherText } from '../services/weather'
@@ -13,15 +13,18 @@ import { intentAvoids } from '../domain/assistant'
 import type { AssistantInput } from '../domain/assistant'
 import { recommend, shortages } from '../domain/recommend'
 import { mealSlot } from '../services/format'
+import { photoUrl } from '../services/photos'
 import { Icon } from './Icon'
-import { FormSheet, Link, Primary, notify } from './ui'
+import { FormSheet, Link, Primary, ErrorBanner, notify } from './ui'
+import { defaultDietOptions, reconcileDietSelection } from '../domain/diet'
+import { FoodMotion } from './FoodMotion'
 
 export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: boolean }) {
   const p = usePlanner(),
     s = useSpace(),
     selection = useMealSelection()
-  const [text, setText] = useScopedState('plan-text:' + (meal?.id || 'new'), '')
-  const [intent, setIntent] = useScopedState('plan-intent:' + (meal?.id || 'new'), '')
+  const [text, setText, clearText] = useScopedState('plan-text:' + (meal?.id || 'new'), '')
+  const [intent, setIntent, clearIntent] = useScopedState('plan-intent:' + (meal?.id || 'new'), '')
   const [servings, setServings] = useScopedState('plan-servings', s.members.length)
   const [diners, setDiners] = useScopedState(
     'plan-diners',
@@ -46,13 +49,40 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
     }
   }, [auto, autoToday, weatherReady, autoKey])
   const [stockOnly, setStockOnly] = useScopedState('plan-stock-only', false)
-  const [avoids, setAvoids] = useScopedState<string[]>('plan-avoids:' + (meal?.id || 'new'), [])
+  const [avoids, setAvoids, clearAvoids] = useScopedState<string[]>(
+    'plan-avoids:' + (meal?.id || 'new'),
+    meal?.avoids || []
+  )
+  const [allergies, setAllergies, clearAllergies] = useScopedState<string[]>(
+    'plan-allergies:' + (meal?.id || 'new'),
+    meal?.allergies || []
+  )
+  const previousOptions = useRef({ spaceId: s.id, options: s.dietOptions || defaultDietOptions() })
+  useEffect(() => {
+    const current = s.dietOptions || defaultDietOptions()
+    if (previousOptions.current.spaceId === s.id) {
+      const nextAvoids = reconcileDietSelection(
+        avoids,
+        previousOptions.current.options,
+        current,
+        'avoid'
+      )
+      const nextAllergies = reconcileDietSelection(
+        allergies,
+        previousOptions.current.options,
+        current,
+        'allergen'
+      )
+      if (nextAvoids.join('、') !== avoids.join('、')) setAvoids(nextAvoids)
+      if (nextAllergies.join('、') !== allergies.join('、')) setAllergies(nextAllergies)
+    }
+    previousOptions.current = { spaceId: s.id, options: current }
+  }, [s.id, s.revision])
   const [edits, setEdits] = useState<Record<string, Partial<Dish>>>({})
   const [minutes, setMinutes] = useScopedState('plan-minutes', 60)
   const [settings, setSettings] = useState(false),
-    [reviewed, setReviewed] = useState<string[]>([]),
     [ruleMode, setRuleMode] = useState(false)
-  const [request, setRequest] = useScopedState<{
+  const [request, setRequest, clearRequest] = useScopedState<{
     variant?: number
     previousTaskId?: string
     swapId?: string
@@ -82,13 +112,21 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
     maxMinutes: minutes,
     inventoryOnly: stockOnly,
     avoids,
+    allergies,
     ...request,
   }
-  const a = useAssistant(input, auto ? autoToday && weatherReady : weatherReady)
+  const assistantLeft =
+    s.limits?.assistant && s.limits.assistant.limit > 0
+      ? Math.max(0, s.limits.assistant.limit - s.limits.assistant.used)
+      : null
+  const noQuota = assistantLeft === 0
+  // 额度用尽时不再自动发起；条件变化由 useAssistant 的 key 触发一次请求，避免重复扣额度。
+  const a = useAssistant(input, !noQuota && (auto ? autoToday && weatherReady : weatherReady))
   const usable = !ruleMode && a.task?.status === 'done' && !a.stale
   const temporaryPeople = mealPeople(s, {
     diners: effectiveDiners,
-    avoids: [...(meal?.avoids || []), ...avoids, ...intentAvoids(intent)],
+    avoids: [...avoids, ...intentAvoids(intent)],
+    allergies,
   })
   const fallback = recommend(s, {
     diners: input.diners || meal!.diners,
@@ -97,15 +135,15 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
     inventoryOnly: stockOnly,
     light: true,
     excludeRecent: false,
+    avoids: [...avoids, ...intentAvoids(intent)],
+    allergies,
     now: Date.now(),
     weather,
-  }).filter((r) => !conflict(r.dish, temporaryPeople))
-  const assistantLeft =
-    s.limits?.assistant && s.limits.assistant.limit > 0
-      ? Math.max(0, s.limits.assistant.limit - s.limits.assistant.used)
-      : null
+  }).filter((r) => !conflict(r.dish, temporaryPeople, s.dietOptions))
   const shown = ruleMode ? undefined : usable ? a.task : a.previous
-  const fallbackAdoptable = !auto || !autoToday
+  // 过期结果仍展示，但采用会被服务端上下文校验拦下，因此这里给出明确的重新生成动作。
+  const staleResult = !!shown && !usable && !ruleMode
+  const fallbackAdoptable = ruleMode || noQuota || !auto || !autoToday
   function loadEdits() {
     const next: Record<string, Partial<Dish>> = {}
     for (const row of shown?.output?.dishes || []) {
@@ -119,7 +157,6 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
   useDidShow(loadEdits)
   useEffect(() => {
     loadEdits()
-    setReviewed([])
   }, [shown?.id])
   const rows = ruleMode
     ? fallback.map((r) => ({ id: r.dish.id, reason: r.reasons[0], recipe: undefined }))
@@ -142,21 +179,15 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
   async function adopt(onlyId?: string) {
     if (p.busy || a.loading) return
     if (shown && !usable) {
-      void notify('这份建议需要更新后再采用')
+      void notify('资料已更新，请重新搭配后再采用')
       return
     }
     const generated = editedRows.filter((r) => r.recipe && (!onlyId || r.id === onlyId))
-    const hasConstraints =
-      !!(avoids.length || intentAvoids(intent).length || meal?.avoids?.length) ||
-      s.members.some(
-        (m) =>
-          effectiveDiners.includes(m.id) &&
-          (m.allergies.length ||
-            m.avoids?.length ||
-            m.preferences.some((x) => x.startsWith('不吃')))
-      )
-    if (hasConstraints && generated.some((r) => !reviewed.includes(r.id) && !r.recipe?.verified)) {
-      void notify('请展开新菜，核对食材与过敏原')
+    const invalid = dishes.find(
+      (dish) => (!onlyId || dish.id === onlyId) && conflict(dish, temporaryPeople, s.dietOptions)
+    )
+    if (invalid) {
+      void notify(invalid.name + '：' + conflict(invalid, temporaryPeople, s.dietOptions))
       return
     }
     try {
@@ -171,97 +202,125 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
             ? [...new Set([...(meal ? selection.mine : []), onlyId])]
             : rows.map((r) => r.id),
           avoids: [...avoids, ...intentAvoids(intent)],
+          allergies,
           inventoryOnly: stockOnly,
           recipes: generated.map((r) => ({ ...r.recipe, id: r.id })),
-          reviewedRecipeIds: [
-            ...new Set([
-              ...reviewed,
-              ...generated.filter((r) => r.recipe?.verified).map((r) => r.id),
-            ]),
-          ],
           recipeEdits: edits,
         },
         '已加入我的选择，家人也可以继续选菜'
       )
+      clearText()
+      clearIntent()
+      if (!meal) {
+        clearAvoids()
+        clearAllergies()
+      }
+      clearRequest()
       p.setMealTarget(String(id))
       p.go('meal', String(id))
     } catch {
       /* 保留本次建议和核对输入 */
     }
   }
+  /** 只重试当前条件；改变条件交给 setRequest 触发唯一一次自动请求。 */
+  function retryPlan() {
+    if (noQuota) {
+      setRuleMode(true)
+      void notify('今天的 AI 次数用完了，先从家中菜谱挑一餐')
+      return
+    }
+    setRuleMode(false)
+    void a.refresh()
+  }
   return (
     <View className="assistant-panel">
-      <View className="row between">
-        <View className="icon-text">
-          <Icon name="sparkles" />
+      <View className="assistant-heading">
+        <View className="assistant-sticker">
+          <Icon name="cooking-pot" />
+          <View className="assistant-sticker-dot" />
+        </View>
+        <View className="assistant-heading-copy">
           <Text className="section-title">
             {usable
               ? `${meal?.name || mealSlot()}这样吃`
-              : a.error
-                ? '从家中菜谱挑一餐'
+              : a.error || noQuota
+                ? '从菜谱挑一餐'
                 : '帮你安排这一餐'}
           </Text>
+          <View className="assistant-conditions">
+            <Text>
+              {meal?.servings || servings}人份 · {minutes}分钟内
+            </Text>
+            {assistantLeft !== null && (
+              <Text>{noQuota ? '· AI用完' : `· AI剩${assistantLeft}次`}</Text>
+            )}
+          </View>
         </View>
-        <Link onClick={() => setSettings(true)}>调整条件</Link>
+        <Link className="assistant-settings" onClick={() => setSettings(true)}>
+          调整
+        </Link>
       </View>
-      <Text className="small-muted">
-        {meal?.servings || servings} 人份 · 预计 {minutes} 分钟内 ·{' '}
-        {s.members
-          .filter((m) => effectiveDiners.includes(m.id))
-          .map((m) => m.name)
-          .join('、')}
-      </Text>
-      {weather && (
-        <Text className="small-muted">
-          {weather.city} {Math.round(weather.temperature)}° {weatherText(weather.code)}，已计入搭配
-        </Text>
+      {weather && !auto && (
+        <View className="assistant-meta">
+          <Text>
+            {weather.city} {Math.round(weather.temperature)}° {weatherText(weather.code)}
+          </Text>
+        </View>
       )}
-      {assistantLeft !== null && (
-        <Text className="field-help">今天还可让 AI 整理 {assistantLeft} 次</Text>
-      )}
-      <View className="assistant-input">
-        <Input
-          value={text}
-          placeholder="想清淡一点，或优先用某种食材…"
-          maxlength={4000}
-          onInput={(e) => setText(e.detail.value)}
-          onConfirm={() => {
-            setIntent(text)
-            setRequest({ variant: (request.variant || 0) + 1 })
-          }}
-        />
-        <Button
-          className="icon-button"
-          onClick={() => {
-            setIntent(text)
-            setRequest({ variant: (request.variant || 0) + 1 })
-            setReviewed([])
-          }}
-        >
-          重新搭配
-        </Button>
+      <View className="assistant-input-wrap">
+        <View className="assistant-input">
+          <Input
+            value={text}
+            placeholder="想吃什么？"
+            maxlength={4000}
+            onInput={(e) => setText(e.detail.value)}
+            onConfirm={() => {
+              setIntent(text)
+              setRequest({ variant: (request.variant || 0) + 1 })
+            }}
+          />
+          <Button
+            className="assistant-input-action"
+            disabled={noQuota || a.loading}
+            onClick={() => {
+              setIntent(text)
+              setRequest({ variant: (request.variant || 0) + 1 })
+            }}
+          >
+            <Text>搭配</Text>
+          </Button>
+        </View>
       </View>
-      {auto && !autoToday && !a.loading && (
-        <Link onClick={() => void a.start({ retry: true })}>让 AI 帮忙搭配这一餐</Link>
+      {auto && !autoToday && !a.loading && !noQuota && !staleResult && !usable && !a.error && (
+        <Link onClick={retryPlan}>让 AI 搭配</Link>
       )}
       {a.loading && (
         <View className="assistant-loading">
-          <Icon name="sparkles" />
-          <Text>正在结合家人的口味和食材准备搭配…</Text>
+          <FoodMotion kind="pot" label="正在搭配今晚的小菜单" />
+          <Text>把家人的口味和冰箱里的新鲜，都考虑进去。</Text>
+          <Link onClick={a.cancel}>取消</Link>
         </View>
       )}
-      {a.error && (
-        <View className="assistant-status">
-          <Text>{a.error}</Text>
-          <Link
-            onClick={() => {
-              setRuleMode(false)
-              void a.start({ retry: true })
-            }}
-          >
-            重试
-          </Link>
-          <Link onClick={() => setRuleMode(true)}>用规则推荐</Link>
+      <ErrorBanner
+        message={a.error}
+        actionLabel={noQuota ? undefined : '重试'}
+        onAction={retryPlan}
+      />
+      {a.notice && <Text className="field-help">{a.notice}</Text>}
+      {a.error && <Link onClick={() => setRuleMode(true)}>用规则推荐</Link>}
+      {staleResult && (
+        <View className="stale-notice">
+          <Text className="stale-notice-text">资料已更新，暂不能采用。</Text>
+          <View className="assistant-stale-actions">
+            <Primary
+              className="assistant-stale-retry"
+              disabled={a.loading || noQuota}
+              onClick={retryPlan}
+            >
+              更新搭配
+            </Primary>
+            <Link onClick={() => setRuleMode(true)}>规则推荐</Link>
+          </View>
         </View>
       )}
       {usable && <Text className="muted assistant-summary">{a.task?.output?.summary}</Text>}
@@ -270,48 +329,44 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
         if (!d) return null
         return (
           <View className="assistant-dish" key={r.id}>
-            <View className="row between">
+            <View className="assistant-dish-header">
               <View
+                className="assistant-dish-main"
                 onClick={() => {
                   if (!r.recipe) p.go('detail', r.id)
                 }}
               >
-                <Text className="item-title">{d.name}</Text>
-                <Text className="small-muted">
-                  约 {d.minutes} 分钟{r.recipe ? ' · AI 新菜，待核对' : ''}
-                </Text>
+                <View className="assistant-dish-image">
+                  {d.photo ? (
+                    <Image src={photoUrl(d.photo)} mode="aspectFill" />
+                  ) : (
+                    <Icon name="utensils" />
+                  )}
+                </View>
+                <View className="assistant-dish-copy">
+                  <Text className="item-title">{d.name}</Text>
+                  <Text className="small-muted">
+                    约 {d.minutes} 分钟{r.recipe ? ' · AI 新菜' : ''}
+                  </Text>
+                </View>
               </View>
               {usable && (
                 <Link
+                  disabled={noQuota}
                   onClick={() => {
-                    const next = {
+                    setRequest({
                       previousTaskId: a.task!.id,
                       swapId: r.id,
                       variant: (request.variant || 0) + 1,
-                    }
-                    setRequest(next)
-                    setReviewed([])
-                    if (auto && !autoToday) void a.start({ ...next, retry: true })
+                    })
                   }}
                 >
                   换一道
                 </Link>
               )}
             </View>
-            <Text className="small-muted">{r.reason}</Text>
-            {r.recipe && (
-              <RecipePreview
-                dish={d}
-                checked={reviewed.includes(r.id) || !!r.recipe?.verified}
-                onCheck={() =>
-                  setReviewed(
-                    reviewed.includes(r.id)
-                      ? reviewed.filter((id) => id !== r.id)
-                      : [...reviewed, r.id]
-                  )
-                }
-              />
-            )}
+            {!!r.reason && <Text className="small-muted assistant-dish-reason">{r.reason}</Text>}
+            {r.recipe && <RecipePreview dish={d} />}
             {r.recipe && usable && (
               <Link
                 onClick={() => {
@@ -345,6 +400,7 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
             </Text>
           </View>
           <Primary
+            className="assistant-plan-action"
             disabled={
               !!a.loading ||
               p.busy ||
@@ -355,15 +411,18 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
           >
             用这份搭配，一起选菜
           </Primary>
+          {editedRows.some((r) => r.recipe) && (
+            <Text className="small-muted">
+              AI 新菜只加入这一餐，想长期保留请到菜品详情点「收藏到家中菜谱」。
+            </Text>
+          )}
           {!!meal && !!selection.mine.length && (
             <Text className="small-muted">采用整份搭配会更新我选的菜，家人的选择保留。</Text>
           )}
           <Link
+            disabled={noQuota}
             onClick={() => {
-              const variant = (request.variant || 0) + 1
-              setRequest({ variant })
-              setReviewed([])
-              if (auto && !autoToday) void a.start({ retry: true, variant })
+              setRequest({ variant: (request.variant || 0) + 1 })
             }}
           >
             换一份搭配
@@ -378,7 +437,9 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
             <Text className="muted">
               家里还没有菜谱。先记下一道常做的菜，之后的搭配会更有针对性。
             </Text>
-            <Primary onClick={() => p.go('capture')}>添加第一道菜</Primary>
+            <Primary className="assistant-plan-action" onClick={() => p.go('capture')}>
+              添加第一道菜
+            </Primary>
           </View>
         )
       ) : null}
@@ -389,24 +450,50 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
         <FormSheet
           title="这一餐的条件"
           header={
-            !meal ? (
-              <View className="filter-row">
-                {s.members.map((m) => (
-                  <Button
-                    key={m.id}
-                    className={'filter ' + (diners.includes(m.id) ? 'selected' : '')}
-                    onClick={() => {
-                      const next = diners.includes(m.id)
-                        ? diners.filter((id) => id !== m.id)
-                        : [...diners, m.id]
-                      if (next.length) setDiners(next)
-                    }}
-                  >
-                    {m.name}
-                  </Button>
-                ))}
+            <View>
+              {!meal && (
+                <View className="filter-row">
+                  {s.members.map((m) => (
+                    <Button
+                      key={m.id}
+                      className={'filter ' + (diners.includes(m.id) ? 'selected' : '')}
+                      onClick={() => {
+                        const next = diners.includes(m.id)
+                          ? diners.filter((id) => id !== m.id)
+                          : [...diners, m.id]
+                        if (next.length) setDiners(next)
+                      }}
+                    >
+                      {m.name}
+                    </Button>
+                  ))}
+                </View>
+              )}
+              <View className="inherited-diet-card">
+                <Text className="section-title">已带入家人的选择</Text>
+                <Text className="small-muted">
+                  过敏原：
+                  {[
+                    ...new Set(
+                      s.members
+                        .filter((m) => effectiveDiners.includes(m.id))
+                        .flatMap((m) => m.allergies)
+                    ),
+                  ].join('、') || '没有额外限制'}
+                </Text>
+                <Text className="small-muted">
+                  不吃的食材：
+                  {[
+                    ...new Set(
+                      s.members
+                        .filter((m) => effectiveDiners.includes(m.id))
+                        .flatMap((m) => m.avoids || [])
+                    ),
+                  ].join('、') || '没有额外限制'}
+                </Text>
+                <Text className="small-muted">下面选择的内容只用于这一餐。</Text>
               </View>
-            ) : undefined
+            </View>
           }
           fields={[
             {
@@ -415,6 +502,7 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
               value: String(meal?.servings || servings),
               type: 'digit',
               required: true,
+              help: meal ? '已有餐次的份数请在「这一餐」里调整。' : undefined,
               validate: (v) => (Number(v) >= 1 && Number(v) <= 20 ? undefined : '份数为 1–20'),
             },
             {
@@ -426,10 +514,22 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
             {
               key: 'avoids',
               label: '这次追加不吃的食材',
-              type: 'tags',
-              avoid: true,
+              type: 'choices',
               value: avoids.join('、'),
-              options: ['香菜', '葱', '姜', '蒜', '辣椒'],
+              choices: (s.dietOptions || defaultDietOptions()).filter(
+                (item) => item.kind === 'avoid'
+              ),
+              manageChoices: () => p.go('settings', undefined, { form: 'diet', kind: 'avoid' }),
+            },
+            {
+              key: 'allergies',
+              label: '这次追加过敏原',
+              type: 'choices',
+              value: allergies.join('、'),
+              choices: (s.dietOptions || defaultDietOptions()).filter(
+                (item) => item.kind === 'allergen'
+              ),
+              manageChoices: () => p.go('settings', undefined, { form: 'diet', kind: 'allergen' }),
             },
             {
               key: 'minutes',
@@ -447,24 +547,21 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
             if (!meal) setServings(Number(v.servings))
             setStockOnly(v.stockOnly === 'yes')
             setAvoids(v.avoids.split('、').filter(Boolean))
+            setAllergies(v.allergies.split('、').filter(Boolean))
             setMinutes(Number(v.minutes))
             setRequest({ variant: (request.variant || 0) + 1 })
             setSettings(false)
+            if (noQuota) {
+              setRuleMode(true)
+              void notify('今天的 AI 次数用完了，已按新条件从家中菜谱挑选')
+            } else void notify('已按新条件重新搭配，你填的要求都保留了')
           }}
         />
       )}
     </View>
   )
 }
-function RecipePreview({
-  dish,
-  checked,
-  onCheck,
-}: {
-  dish: Dish
-  checked: boolean
-  onCheck: () => void
-}) {
+function RecipePreview({ dish }: { dish: Dish }) {
   const [expanded, setExpanded] = useState(false)
   return (
     <View>
@@ -483,13 +580,7 @@ function RecipePreview({
               {i + 1}. {step}
             </Text>
           ))}
-          <Text className="small-muted">
-            过敏原：{dish.allergens?.join('、') || '未明确登记，请按实际食材核对'}
-          </Text>
-          <Button className={'review-button ' + (checked ? 'selected' : '')} onClick={onCheck}>
-            <Icon name={checked ? 'circle-check' : 'check'} />
-            <Text>{checked ? '已核对食材、调味与过敏原' : '确认已核对食材、调味与过敏原'}</Text>
-          </Button>
+          <Text className="small-muted">过敏原：{dish.allergens?.join('、') || '暂未标注'}</Text>
         </View>
       )}
     </View>

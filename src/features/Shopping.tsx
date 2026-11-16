@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { View, Text, Button, Input, Picker } from '@tarojs/components'
+import Taro from '@tarojs/taro'
 import { usePlanner, useSpace } from '../services/context'
 import { useScopedState } from '../services/useScopedState'
 import { mealDishes, day } from '../domain'
 import { requirements, shortages, ingredientKey } from '../domain/recommend'
-import { Primary, Link, Empty, notify } from '../components/ui'
+import { Primary, Link, Empty, notify, ErrorBanner } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { STORAGE_PLACES } from '../services/constants'
 import { friendlyDate } from '../services/format'
@@ -26,7 +27,9 @@ export function ShoppingPage() {
   )
   const [nonce, setNonce] = useScopedState('purchase-request:' + m?.id, newId)
   const [error, setError] = useState(''),
-    [showHave, setShowHave] = useState(false)
+    [showHave, setShowHave] = useState(false),
+    [saved, setSaved] = useState(false),
+    [detailKey, setDetailKey] = useState('')
   if (!m)
     return (
       <Empty title="先确定哪一餐" action={{ label: '返回今天', onClick: () => p.goTab('home') }} />
@@ -45,6 +48,7 @@ export function ShoppingPage() {
   function toggle(key: string) {
     setSelected(selected.includes(key) ? selected.filter((k) => k !== key) : [...selected, key])
     setNonce(newId())
+    setSaved(false)
   }
   async function save() {
     const items = picked.map((i) => ({
@@ -53,8 +57,10 @@ export function ShoppingPage() {
       place: details[ingredientKey(i)]?.place || place,
       expiresOn: details[ingredientKey(i)]?.date ?? date,
     }))
-    if (items.some((i) => !Number.isFinite(i.qty) || i.qty <= 0 || i.qty > 100000)) {
-      setError('请核对已勾选食材的实际购买量')
+    const bad = items.findIndex((i) => !Number.isFinite(i.qty) || i.qty <= 0 || i.qty > 100000)
+    if (bad >= 0) {
+      const index = missing.findIndex((i) => ingredientKey(i) === ingredientKey(items[bad]))
+      setError(`第 ${index + 1} 项 ${items[bad].name}：数量需为 1–100000`)
       return
     }
     try {
@@ -66,12 +72,14 @@ export function ShoppingPage() {
       setSelected([])
       setNonce(newId())
       setError('')
+      setSaved(true)
+      setDetailKey('')
     } catch (e) {
       setError((e as Error).message)
     }
   }
   return (
-    <View className="page-content">
+    <View className="page-content has-sticky-actions">
       <Text className="page-title">买齐这一餐</Text>
       <Text className="muted">
         {friendlyDate(m.date)} · {m.name} · {m.servings} 人份
@@ -88,6 +96,7 @@ export function ShoppingPage() {
             onClick={() => {
               setSelected(picked.length === missing.length ? [] : missing.map(ingredientKey))
               setNonce(newId())
+              setSaved(false)
             }}
           >
             {picked.length === missing.length ? '取消全选' : '全选已购'}
@@ -145,6 +154,8 @@ export function ShoppingPage() {
               <Input
                 className="inline-amount"
                 type="digit"
+                cursorSpacing={24}
+                adjustPosition
                 value={amounts[key] ?? String(i.qty)}
                 onInput={(e) => {
                   setAmounts({ ...amounts, [key]: e.detail.value })
@@ -154,6 +165,11 @@ export function ShoppingPage() {
               <Text>{i.unit}</Text>
             </View>
             {selected.includes(key) && (
+              <Link onClick={() => setDetailKey(detailKey === key ? '' : key)}>
+                {detailKey === key ? '收起单独设置' : '单独设置'}
+              </Link>
+            )}
+            {selected.includes(key) && detailKey === key && (
               <View className="purchase-item-details">
                 <Picker
                   mode="selector"
@@ -207,17 +223,8 @@ export function ShoppingPage() {
           </View>
         )
       })}
-      {error && <Text className="field-error">{error}</Text>}
-      {!!missing.length && (
-        <Primary
-          disabled={p.busy || !picked.length || picked.length > 40}
-          onClick={() => void save()}
-        >
-          确认已购并入库（{picked.length} 项）
-        </Primary>
-      )}
+      <ErrorBanner message={error} actionLabel="重试" onAction={() => void save()} />
       {picked.length > 40 && <Text className="field-error">每次最多入库 40 项，请分批保存。</Text>}
-      {!missing.length && <Primary onClick={() => p.go('cooking', m.id)}>开始做饭</Primary>}
       {!!missing.length && (
         <Link onClick={() => p.go('cooking', m.id)}>食材已经有了，不登记采购，先做饭</Link>
       )}
@@ -239,7 +246,37 @@ export function ShoppingPage() {
             ))}
         </View>
       )}
-      <Link onClick={() => p.go('meal', m.id)}>返回这一餐</Link>
+      <Link onClick={() => p.goBackTo('meal')}>返回这一餐</Link>
+      <View className="sticky-actions">
+        {saved && (
+          <Text className="muted">
+            {missing.length ? `已入库，还差 ${missing.length} 样食材` : '食材已备齐，可以开火了'}
+          </Text>
+        )}
+        {saved ? (
+          missing.length ? (
+            <Primary
+              onClick={() => {
+                setSaved(false)
+                void Taro.pageScrollTo({ scrollTop: 0 }).catch(() => {})
+              }}
+            >
+              还差 {missing.length} 样，继续买
+            </Primary>
+          ) : (
+            <Primary onClick={() => p.go('cooking', m.id)}>食材齐了，去做饭</Primary>
+          )
+        ) : missing.length ? (
+          <Primary
+            disabled={p.busy || !picked.length || picked.length > 40}
+            onClick={() => void save()}
+          >
+            确认已购并入库（{picked.length} 项）
+          </Primary>
+        ) : (
+          <Primary onClick={() => p.go('cooking', m.id)}>开始做饭</Primary>
+        )}
+      </View>
     </View>
   )
 }

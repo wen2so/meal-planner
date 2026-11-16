@@ -1,57 +1,93 @@
-import { View, Text } from '@tarojs/components'
+import { Button, Text, View } from '@tarojs/components'
+import Taro from '@tarojs/taro'
 import { usePlanner, useSpace } from '../services/context'
 import { Icon } from '../components/Icon'
-import { NavLink } from '../components/ui'
-import { memberConstraints } from '../domain/foods'
-import { reviewSummary } from '../services/review'
+
 export function ProfilePage() {
-  const p = usePlanner(),
-    s = useSpace(),
-    me = s.members.find((m) => m.id === p.session.actorId)!
-  const review = reviewSummary(s)
+  const p = usePlanner()
+  const space = useSpace()
+  const me = space.members.find((member) => member.id === p.session.actorId)!
+  const rows = [
+    {
+      title: '我们的餐桌',
+      description: space.members.length + ' 位家人，一起选菜',
+      icon: 'people' as const,
+      click: () => p.go('settings'),
+    },
+    {
+      title: '一起吃过的饭',
+      description: '那些好好吃饭的日常',
+      icon: 'history' as const,
+      click: () => p.go('history'),
+    },
+    {
+      title: '口味与过敏原',
+      description: '喜欢什么，避开什么',
+      icon: 'leaf' as const,
+      click: () => p.go('settings', undefined, { form: 'profile' }),
+    },
+    {
+      title: '饮食选项管理',
+      description: '添加、编辑、删除，共用一组选项',
+      icon: 'sliders-horizontal' as const,
+      click: () => p.go('settings', undefined, { form: 'diet' }),
+    },
+    {
+      title: '更多',
+      description: '',
+      icon: 'ellipsis' as const,
+      click: () => {
+        void Taro.showActionSheet({ itemList: ['标签管理', '餐桌与家人'] })
+          .then(({ tapIndex }) => {
+            if (tapIndex === 0) p.go('settings', undefined, { form: 'tags' })
+            else p.go('settings')
+          })
+          .catch(() => {})
+      },
+    },
+  ]
   return (
-    <View className="page-content">
-      <View className="profile-heading">
+    <View className="page-content profile-page">
+      <View className="profile-v3-heading">
         <Text className="avatar">{me.name.slice(0, 1)}</Text>
-        <View>
+        <View className="profile-copy">
           <Text className="page-title">{me.name}</Text>
-          <Text className="muted">一起把每一餐照顾好</Text>
+          <Text className="muted">有人一起吃饭，就很开心。</Text>
+        </View>
+        <View className="profile-mini-peach">
+          <View className="mini-peach-leaf" />
+          <View className="mini-peach-face" />
         </View>
       </View>
-      <View className="card">
+      <View className="profile-taste">
+        <Text className="scene-eyebrow">MY TASTE</Text>
         <View className="row between">
-          <Text className="section-title">我的口味</Text>
-          <NavLink onClick={() => p.go('settings', undefined, { form: 'profile' })}>编辑</NavLink>
+          <Text className="section-title">记住你喜欢的</Text>
+          <Button
+            className="link-button"
+            onClick={() => p.go('settings', undefined, { form: 'profile' })}
+          >
+            去设置
+          </Button>
         </View>
         <Text className="muted">
-          {me.preferences.filter((x) => !x.startsWith('不吃')).join('、') || '还没设置偏好'}
-        </Text>
-        <Text className="small-muted">
-          饮食限制：
-          {memberConstraints(me)
-            .map((c) => c.label)
-            .join('、') || '未登记'}
+          {me.preferences.filter((item) => !item.startsWith('不吃')).join(' · ') ||
+            '告诉小桃你的口味'}
         </Text>
       </View>
-      <View className="card">
-        <View className="row between">
-          <View>
-            <Text className="section-title">{s.name}</Text>
-            <Text className="muted">
-              {s.members.length} 位家人 · {s.dishes.filter((d) => !d.archived).length} 道菜谱
-            </Text>
-          </View>
-          <Icon name="people" />
-        </View>
-        <NavLink onClick={() => p.go('settings')}>餐桌与家人</NavLink>
+      <View className="profile-v3-menu">
+        {rows.map((item) => (
+          <Button className="profile-v3-row" key={item.title} onClick={item.click}>
+            <Icon name={item.icon} />
+            <View className="profile-copy">
+              <Text>{item.title}</Text>
+              {!!item.description && <Text className="small-muted">{item.description}</Text>}
+            </View>
+            <Icon name="chevron-right" />
+          </Button>
+        ))}
       </View>
-      <View className="card">
-        <NavLink onClick={() => p.go('history')}>一起吃过的饭</NavLink>
-        <NavLink onClick={() => p.go('review')}>
-          需要核对的事 {review.total ? `（${review.total}）` : ''}
-        </NavLink>
-      </View>
-      <Text className="small-muted">用餐建议结合已登记的信息，口味和禁忌可随时更新。</Text>
+      <Text className="profile-signature">一日三餐，有人惦记。</Text>
     </View>
   )
 }

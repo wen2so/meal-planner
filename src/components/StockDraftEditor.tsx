@@ -52,7 +52,9 @@ export function StockDraftEditor({
     )
     if (invalid >= 0 || !rows.length || rows.length > 40) {
       setError(
-        invalid >= 0 ? `请核对第 ${invalid + 1} 项的名称和实际数量` : '每次请保存 1–40 项食材'
+        invalid >= 0
+          ? `请核对第 ${invalid + 1} 项「${rows[invalid].name.trim() || '未命名食材'}」的名称和实际数量`
+          : '每次请保存 1–40 项食材'
       )
       return
     }
@@ -119,6 +121,8 @@ export function StockDraftEditor({
             <Input
               className={'form-input quantity-input ' + (!r.qty ? 'quantity-missing' : '')}
               type="digit"
+              cursorSpacing={24}
+              adjustPosition
               placeholder="实际数量"
               value={r.qty}
               onInput={(e) => update(index, { qty: e.detail.value })}

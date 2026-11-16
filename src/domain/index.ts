@@ -6,6 +6,8 @@ import { stableJson } from './commands.ts'
 import { INPUT_LIMITS as L, INPUT_UNITS, rangeInputError, stepInputError } from './validation.ts'
 import { applyMealCandidate, mealDish, mealPeople } from './meal-candidates.ts'
 import { COMPACT_RETENTION, pruneSpace } from './retention.ts'
+import { defaultDietOptions } from './diet.ts'
+import type { DietOption } from './diet.ts'
 export { mealDish, mealDishes, mealPeople } from './meal-candidates.ts'
 export type Role = 'owner' | 'admin' | 'member'
 export interface Member {
@@ -73,6 +75,7 @@ export interface Meal {
   candidates?: Dish[]
   assistantDishIds?: string[]
   avoids?: string[]
+  allergies?: string[]
   completedAt?: number
   feedback?: string
   feedbackExplicit?: boolean
@@ -94,6 +97,8 @@ export interface Space {
   ownerId: string
   members: Member[]
   dishes: Dish[]
+  dietOptions?: DietOption[]
+  tags?: string[]
   wishes: Record<string, string[]>
   meals: Meal[]
   aiReviewEnabled?: boolean
@@ -195,6 +200,8 @@ export function createSpace(id: string, name: string, actorId: string, nickname:
       },
     ],
     dishes: [],
+    dietOptions: defaultDietOptions(),
+    tags: [],
     wishes: {},
     meals: [],
     batches: [],
@@ -319,8 +326,8 @@ export function mealOf(s: Space, id: unknown): Meal {
 export function canManageMeal(s: Space, actorId: string, m: Meal): boolean {
   return m.creatorId === actorId || memberOf(s, actorId).role !== 'member'
 }
-export function conflict(d: Dish, diners: Member[]): string {
-  return constraintReason(d, diners)
+export function conflict(d: Dish, diners: Member[], options?: DietOption[]): string {
+  return constraintReason(d, diners, options ?? defaultDietOptions())
 }
 
 export function execute(
@@ -352,9 +359,20 @@ export function execute(
   }
   const actor = memberOf(s, actorId)
   const onceKey =
-    ['dish.create', 'meal.create', 'meal.applyPlan', 'meal.repeat', 'dish.collect'].includes(
-      action
-    ) && data.requestId
+    [
+      'dish.create',
+      'meal.create',
+      'meal.applyPlan',
+      'meal.repeat',
+      'dish.collect',
+      'dish.delete',
+      'diet.save',
+      'diet.delete',
+      'tag.save',
+      'tag.delete',
+      'meal.delete',
+      'meal.deleteHistory',
+    ].includes(action) && data.requestId
       ? actorId + ':' + action + ':' + text(data.requestId, '操作标识', 100)
       : ''
   const fingerprint = onceKey ? stableJson(data) : ''
@@ -380,6 +398,7 @@ export function execute(
     case 'stock.addMany':
     case 'stock.update':
     case 'stock.adjust':
+    case 'stock.delete':
     case 'purchase.confirm':
     case 'meal.complete':
       result = applyInventory(s, actorId, action, data, env)
@@ -400,7 +419,7 @@ export function execute(
       ids.forEach((id) => {
         const d = s.dishes.find((d) => d.id === id && !d.archived)
         requireThat(d, '候选菜品已变化，请刷新后再转')
-        requireThat(!conflict(d, people), conflict(d, people))
+        requireThat(!conflict(d, people, s.dietOptions), conflict(d, people, s.dietOptions))
       })
       const weights = ids.map((id) =>
           data.weighted
@@ -435,14 +454,13 @@ export function execute(
       requireThat(diners.length > 0 && diners.length <= 20, '请选择 1–20 位就餐成员')
       diners.forEach((id) => memberOf(s, id))
       const ids = strings(data.dishIds || [])
+      const avoids = strings(data.avoids || [])
+      const allergies = strings(data.allergies || [])
       requireThat(ids.length <= 20, '一餐最多选择 20 道菜')
       ids.forEach((id) => {
         const d = s.dishes.find((d) => d.id === id && !d.archived)
         requireThat(d, '菜品不存在或已归档')
-        const why = conflict(
-          d,
-          s.members.filter((m) => diners.includes(m.id))
-        )
+        const why = conflict(d, mealPeople(s, { diners, avoids, allergies }), s.dietOptions)
         requireThat(!why, `${d.name}：${why}`)
       })
       const m: Meal = {
@@ -454,6 +472,8 @@ export function execute(
         creatorId: actorId,
         status: 'collecting',
         selections: { [actorId]: ids },
+        avoids,
+        allergies,
         dishes: [],
         revision: 1,
       }
@@ -471,7 +491,7 @@ export function execute(
         const d = mealDish(s, m, dishId)
         requireThat(d, '菜品不存在或已归档')
         requireThat(!d.archived, '菜品已归档')
-        const why = conflict(d, mealPeople(s, m))
+        const why = conflict(d, mealPeople(s, m), s.dietOptions)
         requireThat(!why, `${d.name}：${why}`)
         requireThat(selectedIds(m).length < 20 || selectedIds(m).includes(d.id), '一餐最多 20 道菜')
         m.selections[actorId] = [...new Set([...ids, d.id])]
@@ -492,6 +512,7 @@ export function execute(
       m.name = text(data.name, '餐次名称', 24)
       m.date = validDate(data.date)
       if (data.avoids !== undefined) m.avoids = strings(data.avoids)
+      if (data.allergies !== undefined) m.allergies = strings(data.allergies)
       m.selections = Object.fromEntries(
         Object.entries(m.selections).filter(([id]) => diners.includes(id))
       )
@@ -508,7 +529,7 @@ export function execute(
       ids.forEach((id) => {
         const d = mealDish(s, m, id)
         requireThat(d, '菜品不存在或已归档')
-        const why = conflict(d, mealPeople(s, m))
+        const why = conflict(d, mealPeople(s, m), s.dietOptions)
         requireThat(!why, `${d.name}：${why}`)
       })
       const merged = [...new Set([...(m.selections[actorId] || []), ...ids])]
@@ -530,7 +551,7 @@ export function execute(
       m.dishes = ids.map((id) => {
         const d = mealDish(s, m, id)
         requireThat(d, '有菜品已被归档，请调整选择')
-        const why = conflict(d, mealPeople(s, m))
+        const why = conflict(d, mealPeople(s, m), s.dietOptions)
         requireThat(!why, `${d.name}：${why}`)
         return copy(d)
       })
@@ -558,8 +579,18 @@ export function execute(
     case 'meal.delete': {
       const m = mealOf(s, data.mealId)
       requireThat(canManageMeal(s, actorId, m), '只有发起人或管理员能删除记录', 'FORBIDDEN')
-      requireThat(m.status === 'cancelled', '只能删除已取消的餐次')
+      requireThat(['cancelled', 'completed'].includes(m.status), '只能删除已结束的餐次')
+      if (data.revision !== undefined)
+        requireThat(data.revision === m.revision, '记录已变化，请刷新后重试', 'CONFLICT')
       s.meals = s.meals.filter((item) => item.id !== m.id)
+      break
+    }
+    case 'meal.deleteHistory': {
+      manager(s, actorId)
+      requireThat(data.revision === s.revision, '记录已变化，请刷新后重试', 'CONFLICT')
+      const removed = s.meals.filter((m) => m.status === 'completed').length
+      s.meals = s.meals.filter((m) => m.status !== 'completed')
+      result = removed
       break
     }
     case 'meal.pruneHistory': {
@@ -574,6 +605,7 @@ export function execute(
       requireThat(s.dishes.length < 500, '当前空间最多维护 500 道菜品')
       const d = recipe(data, {}, actorId, env)
       s.dishes.push(d)
+      s.tags = [...new Set([...(s.tags || []), ...d.tags])]
       result = d.id
       break
     }
@@ -586,7 +618,156 @@ export function execute(
         'CONFLICT'
       )
       s.dishes[i] = recipe(data, s.dishes[i], actorId, env)
+      s.tags = [...new Set([...(s.tags || []), ...s.dishes[i].tags])]
       result = data.id
+      break
+    }
+    case 'dish.delete': {
+      const dish = s.dishes.find((item) => item.id === data.id)
+      requireThat(dish, '菜品不存在或已删除')
+      requireThat(dish.revision === data.revision, '菜品已变化，请刷新后重试', 'CONFLICT')
+      s.dishes = s.dishes.filter((item) => item.id !== dish.id)
+      for (const id of Object.keys(s.wishes))
+        s.wishes[id] = s.wishes[id].filter((item) => item !== dish.id)
+      for (const meal of s.meals.filter((item) => item.status === 'collecting')) {
+        let changed = false
+        for (const id of Object.keys(meal.selections)) {
+          if (meal.selections[id].includes(dish.id)) changed = true
+          meal.selections[id] = meal.selections[id].filter((item) => item !== dish.id)
+        }
+        if (changed) meal.revision++
+      }
+      break
+    }
+    case 'tag.save': {
+      if (data.revision !== undefined)
+        requireThat(data.revision === s.revision, '标签已变化，请刷新后重试', 'CONFLICT')
+      const name = text(data.name, '标签名称', 24)
+      const previous = String(data.previous || '')
+      const tags = [...new Set([...(s.tags || []), ...s.dishes.flatMap((dish) => dish.tags)])]
+      requireThat(!previous || tags.includes(previous), '标签不存在或已删除')
+      requireThat(name === previous || !tags.includes(name), '已经有这个标签了')
+      s.tags = [...new Set([...tags.filter((tag) => tag !== previous), name])]
+      if (previous && previous !== name) {
+        const replace = (dish: Dish) => {
+          if (!dish.tags.includes(previous)) return false
+          dish.tags = [...new Set(dish.tags.map((tag) => (tag === previous ? name : tag)))]
+          dish.revision++
+          return true
+        }
+        s.dishes.forEach(replace)
+        s.meals
+          .filter((meal) => meal.status === 'collecting')
+          .forEach((meal) => {
+            if ((meal.candidates || []).map(replace).some(Boolean)) meal.revision++
+          })
+      }
+      result = name
+      break
+    }
+    case 'tag.delete': {
+      if (data.revision !== undefined)
+        requireThat(data.revision === s.revision, '标签已变化，请刷新后重试', 'CONFLICT')
+      const name = text(data.name, '标签名称', 24)
+      const tags = [...new Set([...(s.tags || []), ...s.dishes.flatMap((dish) => dish.tags)])]
+      requireThat(tags.includes(name), '标签不存在或已删除')
+      s.tags = tags.filter((tag) => tag !== name)
+      const remove = (dish: Dish) => {
+        if (!dish.tags.includes(name)) return false
+        dish.tags = dish.tags.filter((tag) => tag !== name)
+        dish.revision++
+        return true
+      }
+      s.dishes.forEach(remove)
+      s.meals
+        .filter((meal) => meal.status === 'collecting')
+        .forEach((meal) => {
+          if ((meal.candidates || []).map(remove).some(Boolean)) meal.revision++
+        })
+      break
+    }
+    case 'diet.save': {
+      manager(s, actorId)
+      if (data.revision !== undefined)
+        requireThat(data.revision === s.revision, '饮食选项已变化，请刷新后重试', 'CONFLICT')
+      const options = (s.dietOptions ||= defaultDietOptions())
+      requireThat(data.kind === 'allergen' || data.kind === 'avoid', '请选择饮食选项类型')
+      const kind = data.kind
+      const name = text(data.name, '选项名称', 24)
+      const aliases = strings(data.aliases || [], 24, '别名或示例')
+      requireThat(aliases.length <= 20, '最多填写 20 个别名或示例')
+      const existing = data.id ? options.find((option) => option.id === data.id) : undefined
+      if (data.id) requireThat(existing && existing.kind === kind, '选项不存在或已删除')
+      requireThat(
+        !options.some(
+          (option) => option.kind === kind && option.id !== data.id && option.name === name
+        ),
+        '已经有这个选项了'
+      )
+      requireThat(existing || options.length < 150, '饮食选项最多 150 项')
+      if (existing) {
+        const old = existing.name
+        existing.name = name
+        existing.aliases = aliases
+        if (old !== name) {
+          const change = (values: string[] = []) =>
+            values.map((value) => (value === old ? name : value))
+          for (const member of s.members) {
+            if (kind === 'allergen') member.allergies = change(member.allergies)
+            else member.avoids = change(member.avoids)
+            member.constraints = memberConstraints(member)
+          }
+          for (const meal of s.meals.filter((item) => item.status === 'collecting')) {
+            if (kind === 'allergen') meal.allergies = change(meal.allergies)
+            else meal.avoids = change(meal.avoids)
+            if (kind === 'allergen')
+              meal.candidates?.forEach((dish) => {
+                dish.allergens = change(dish.allergens)
+              })
+            meal.revision++
+          }
+          if (kind === 'allergen')
+            s.dishes.forEach((dish) => {
+              dish.allergens = change(dish.allergens)
+              dish.revision++
+            })
+        }
+        result = existing.id
+      } else {
+        const option: DietOption = { id: env.id(), kind, name, aliases }
+        options.push(option)
+        result = option.id
+      }
+      break
+    }
+    case 'diet.delete': {
+      manager(s, actorId)
+      if (data.revision !== undefined)
+        requireThat(data.revision === s.revision, '饮食选项已变化，请刷新后重试', 'CONFLICT')
+      const options = (s.dietOptions ||= defaultDietOptions())
+      const option = options.find((item) => item.id === data.id)
+      requireThat(option, '选项不存在或已删除')
+      s.dietOptions = options.filter((item) => item.id !== option.id)
+      const remove = (values: string[] = []) => values.filter((value) => value !== option.name)
+      for (const member of s.members) {
+        if (option.kind === 'allergen') member.allergies = remove(member.allergies)
+        else member.avoids = remove(member.avoids)
+        member.constraints = memberConstraints(member)
+      }
+      for (const meal of s.meals.filter((item) => item.status === 'collecting')) {
+        if (option.kind === 'allergen') meal.allergies = remove(meal.allergies)
+        else meal.avoids = remove(meal.avoids)
+        if (option.kind === 'allergen')
+          meal.candidates?.forEach((dish) => {
+            dish.allergens = remove(dish.allergens)
+          })
+        meal.revision++
+      }
+      if (option.kind === 'allergen')
+        s.dishes.forEach((dish) => {
+          dish.allergens = remove(dish.allergens)
+          dish.revision++
+        })
       break
     }
     case 'dish.archive': {

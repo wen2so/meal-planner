@@ -1,140 +1,162 @@
-import { View, Text } from '@tarojs/components'
+import { useRef } from 'react'
+import { View, Text, Button, Image } from '@tarojs/components'
 import { usePlanner, useSpace } from '../services/context'
 import { day, mealDish, selectedIds } from '../domain'
 import type { Dish } from '../domain'
-import { MealAssistant } from '../components/MealAssistant'
 import { Icon } from '../components/Icon'
-import { Primary, NavLink, Tag } from '../components/ui'
-import { dayGreeting, friendlyDate } from '../services/format'
+import { Primary, Link } from '../components/ui'
+import { FoodFriends } from '../components/FoodMotion'
 import { WeatherPreferences } from '../components/WeatherPreferences'
-import { shortages } from '../domain/recommend'
+import { photoUrl } from '../services/photos'
+import { newId } from '../services/ids'
+
 export default function HomePage() {
-  const p = usePlanner(),
-    s = useSpace(),
-    today = day(Date.now())
-  const meals = s.meals
-    .filter((m) => ['collecting', 'cooking'].includes(m.status))
-    .sort((a, b) => {
-      const rank = (date: string) => (date === today ? 0 : date > today ? 1 : 2)
-      return (
-        rank(a.date) - rank(b.date) ||
-        (a.date < today ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date))
-      )
-    })
-  const current = meals.find((m) => m.date === today)
-  const currentDishes = current
+  const p = usePlanner()
+  const space = useSpace()
+  const lock = useRef(false)
+  const today = day(Date.now())
+  const meals = space.meals
+    .filter((meal) => ['collecting', 'cooking'].includes(meal.status))
+    .sort((a, b) => a.date.localeCompare(b.date))
+  const current = meals.find((meal) => meal.date === today)
+  const selected = current
     ? current.status === 'collecting'
       ? selectedIds(current)
-          .map((id) => mealDish(s, current, id))
-          .filter((d): d is Dish => !!d)
+          .map((id) => mealDish(space, current, id))
+          .filter((dish): dish is Dish => !!dish)
       : current.dishes
     : []
-  const needShopping =
-    current?.status === 'cooking' &&
-    shortages(s, current.dishes, current.servings, Date.now()).length > 0
-  const expiring = s.batches.filter(
-    (b) =>
-      b.qty > 0 &&
-      b.expiresOn &&
-      b.expiresOn >= today &&
-      b.expiresOn <= day(Date.now() + 3 * 86400000)
+  const expiring = space.batches.filter(
+    (batch) =>
+      batch.qty > 0 &&
+      batch.expiresOn &&
+      batch.expiresOn >= today &&
+      batch.expiresOn <= day(Date.now() + 3 * 86400000)
   )
+  async function openDinner() {
+    if (current) {
+      p.setMealTarget(current.id)
+      p.go('meal', current.id)
+      return
+    }
+    if (lock.current) return
+    lock.current = true
+    try {
+      const id = await p.run('meal.create', {
+        name: '晚餐',
+        date: today,
+        diners: space.members.map((member) => member.id),
+        servings: Math.max(1, space.members.length),
+        dishIds: [],
+        requestId: newId(),
+      })
+      p.setMealTarget(String(id))
+      p.go('meal', String(id))
+    } finally {
+      lock.current = false
+    }
+  }
+  const date = new Date(Date.now() + 8 * 3600000)
+  const dateText =
+    date.getUTCMonth() +
+    1 +
+    ' 月 ' +
+    date.getUTCDate() +
+    ' 日 · 星期' +
+    '日一二三四五六'[date.getUTCDay()]
   return (
     <View className="page-content home-page">
       <View className="row between home-context">
-        <Text className="home-space">{s.name}</Text>
+        <Button className="home-space-button" onClick={() => p.go('settings')}>
+          <Text>{space.name}</Text>
+          <Icon name="chevron-down" />
+        </Button>
         <WeatherPreferences />
       </View>
-      <View className="row between home-heading">
-        <View>
-          <Text className="page-title">{dayGreeting()}，吃点喜欢的</Text>
-        </View>
-        <Text className="small-muted">{friendlyDate(today)}</Text>
+      <View className="home-intro">
+        <Text className="home-date">{dateText}</Text>
+        <Text className="home-slogan">日子慢慢过，</Text>
+        <Text className="home-slogan">饭要好好吃。</Text>
       </View>
-      {current ? (
-        <View className="today-meal">
-          <View className="row between">
-            <Text className="section-title">{current.name}</Text>
-            <Tag>{current.status === 'collecting' ? '一起选菜' : '菜单已定'}</Tag>
+      <View className="dinner-scene">
+        <FoodFriends />
+        <View className="dinner-scene-copy">
+          <Text className="scene-eyebrow">TONIGHT, TOGETHER</Text>
+          <Text className="scene-title">今晚，吃点喜欢的</Text>
+          <View className="scene-people">
+            <View className="scene-avatars">
+              {space.members.slice(0, 3).map((member) => (
+                <Text className="scene-avatar" key={member.id}>
+                  {member.name.slice(0, 1)}
+                </Text>
+              ))}
+            </View>
+            <Text>
+              {current ? current.diners.length : space.members.length} 位家人 ·{' '}
+              {current?.servings || space.members.length} 人份
+            </Text>
           </View>
-          <Text className="muted">
-            {current.servings} 人份 ·{' '}
-            {current.status === 'collecting' ? selectedIds(current).length : current.dishes.length}{' '}
-            道菜
-          </Text>
-          <Text className="home-dishes">
-            {currentDishes.length
-              ? currentDishes
-                  .slice(0, 3)
-                  .map((d) => d.name)
-                  .join('、') + (currentDishes.length > 3 ? ` 等 ${currentDishes.length} 道` : '')
-              : '还没选菜，先挑几道想吃的'}
-          </Text>
-          <Text className="small-muted">
-            {s.members
-              .filter((m) => current.diners.includes(m.id))
-              .map((m) => m.name)
-              .join('、')}
-          </Text>
-          <Primary
-            onClick={() =>
-              p.go(
-                current.status === 'collecting' ? 'meal' : needShopping ? 'shopping' : 'cooking',
-                current.id
-              )
-            }
-          >
-            {current.status === 'collecting'
-              ? '继续一起选菜'
-              : needShopping
-                ? '查看采购清单'
-                : '开始做饭'}
+          <Primary className="home-meal-action" disabled={p.busy} onClick={openDinner}>
+            {current?.status === 'cooking' ? '今晚的菜单' : '一起选菜'}
+            <Icon name="arrow" className="button-icon" />
           </Primary>
         </View>
-      ) : (
-        <MealAssistant auto />
-      )}
-      {expiring.length > 0 && (
-        <View
-          className="home-reminder"
-          onClick={() => p.goTab('inventory')}
-          aria-role="button"
-          aria-label={`查看临期食材，共 ${expiring.length} 批`}
+      </View>
+      <View className="inspiration-line">
+        <Text>还没有灵感？</Text>
+        <Link
+          onClick={() =>
+            current
+              ? p.go('recommend', current.id)
+              : p.go('recommend', undefined, { newMeal: 'yes' })
+          }
         >
-          <Icon name="leaf" />
-          <View>
-            <Text className="item-title">{expiring[0].name}可以优先安排</Text>
-            <Text className="small-muted">有 {expiring.length} 批食材临近保质期</Text>
+          帮我搭配
+        </Link>
+        <Text>·</Text>
+        <Link
+          onClick={() =>
+            current ? p.go('wheel', current.id) : p.go('wheel', undefined, { newMeal: 'yes' })
+          }
+        >
+          转盘决定
+        </Link>
+      </View>
+      {!!selected.length && (
+        <Button className="tonight-preview" onClick={() => p.go('meal', current!.id)}>
+          <View className="preview-thumbs">
+            {selected.slice(0, 3).map((dish) =>
+              dish.photo ? (
+                <Image key={dish.id} src={photoUrl(dish.photo)} mode="aspectFill" />
+              ) : (
+                <View className="preview-thumb-empty" key={dish.id}>
+                  <Icon name="utensils" />
+                </View>
+              )
+            )}
+          </View>
+          <View className="tonight-copy">
+            <Text>已经有 {selected.length} 道小期待</Text>
+            <Text className="small-muted">看看家人都选了什么</Text>
           </View>
           <Icon name="chevron-right" />
-        </View>
+        </Button>
+      )}
+      {!!expiring.length && (
+        <Button className="fresh-whisper" onClick={() => p.goTab('inventory')}>
+          <View className="tiny-pea" />
+          <Text>{expiring[0].name}可以趁新鲜用上</Text>
+          <Icon name="chevron-right" />
+        </Button>
       )}
       {meals
-        .filter((m) => m.id !== current?.id)
-        .map((m) => (
-          <View
-            className="upcoming-meal"
-            key={m.id}
-            onClick={() => p.go('meal', m.id)}
-            aria-role="button"
-            aria-label={`打开${friendlyDate(m.date)}的${m.name}`}
-          >
-            <View>
-              <Text>
-                {friendlyDate(m.date)} · {m.name}
-              </Text>
-              <Text className="small-muted">
-                {m.date < today ? '之前的用餐还未收尾' : `${m.servings} 人份`}
-              </Text>
-            </View>
-            <Icon name="chevron-right" />
-          </View>
+        .filter((meal) => meal.id !== current?.id)
+        .slice(0, 1)
+        .map((meal) => (
+          <Link key={meal.id} onClick={() => p.go('meal', meal.id)}>
+            看看{meal.date}的{meal.name}
+          </Link>
         ))}
-      {current && (
-        <NavLink onClick={() => p.go('recommend', undefined, { newMeal: 'yes', mealId: '' })}>
-          另安排一餐
-        </NavLink>
-      )}
     </View>
   )
 }

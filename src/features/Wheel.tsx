@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { View, Text, Button, Canvas, Switch } from '@tarojs/components'
-import Taro from '@tarojs/taro'
+import Taro, { useRouter } from '@tarojs/taro'
 import { usePlanner, useSpace } from '../services/context'
 import { Primary, Empty, Tag, notify } from '../components/ui'
 import { Icon } from '../components/Icon'
@@ -10,6 +10,7 @@ import { recommend } from '../domain/recommend'
 import { newId } from '../services/ids'
 import { mealSlot } from '../services/format'
 import { addDishToMeal, collectingMealFor } from '../services/actions'
+import { useMotion } from '../services/motion'
 
 function hash(value: string) {
   let h = 2166136261
@@ -32,7 +33,11 @@ export function WheelPage() {
     [draw, setDraw] = useState<Draw | null>(null),
     lock = useRef(false),
     timer = useRef<ReturnType<typeof setTimeout>>()
-  const targetMeal = collectingMealFor(s, p.session.actorId, p.mealId),
+  const { mode } = useMotion()
+  const newMeal = useRouter().params.newMeal === 'yes'
+  const effectiveReduceMotion = reduceMotion || mode === 'reduced'
+  const duration = effectiveReduceMotion ? 250 : mode === 'gentle' ? 2200 : 1450
+  const targetMeal = newMeal ? undefined : collectingMealFor(s, p.session.actorId, p.mealId),
     scoped = s.members.filter((m) => !targetMeal || targetMeal.diners.includes(m.id)),
     people = scoped.length ? scoped : s.members
   const rec = people.length
@@ -49,7 +54,7 @@ export function WheelPage() {
   const pool = s.dishes.filter(
       (d) =>
         !d.archived &&
-        !conflict(d, targetMeal ? mealPeople(s, targetMeal) : people) &&
+        !conflict(d, targetMeal ? mealPeople(s, targetMeal) : people, s.dietOptions) &&
         (source === '全部菜品' ||
           (source === '我的想吃'
             ? (s.wishes[p.session.actorId] || []).includes(d.id)
@@ -122,19 +127,16 @@ export function WheelPage() {
         before = result.weights.slice(0, i).reduce((a, b) => a + b, 0),
         desired = (360 - ((before + result.weights[i] / 2) / sum) * 360) % 360
       setRotation((old) => old + 1080 + ((desired - (old % 360) + 360) % 360))
-      timer.current = setTimeout(
-        () => {
-          setDraw(result)
-          setSpinning(false)
-          lock.current = false
-          try {
-            void Promise.resolve(Taro.vibrateShort({ type: 'light' })).catch(() => {})
-          } catch {
-            /* 部分设备不支持震动 */
-          }
-        },
-        reduceMotion ? 250 : 1450
-      )
+      timer.current = setTimeout(() => {
+        setDraw(result)
+        setSpinning(false)
+        lock.current = false
+        try {
+          void Promise.resolve(Taro.vibrateShort({ type: 'light' })).catch(() => {})
+        } catch {
+          /* 部分设备不支持震动 */
+        }
+      }, duration)
     } catch {
       setSpinning(false)
       lock.current = false
@@ -178,9 +180,9 @@ export function WheelPage() {
           <View className="option">
             <Text>减少转动动画</Text>
             <Switch
-              disabled={spinning}
-              checked={reduceMotion}
-              color="#365b43"
+              disabled={spinning || mode === 'reduced'}
+              checked={effectiveReduceMotion}
+              color="#b05b40"
               onChange={(e) => setReduceMotion(e.detail.value)}
             />
           </View>
@@ -211,9 +213,9 @@ export function WheelPage() {
                 height: size,
                 transform: `rotate(${rotation}deg)`,
                 transition: spinning
-                  ? reduceMotion
+                  ? effectiveReduceMotion
                     ? 'transform .2s ease-out'
-                    : 'transform 1.4s cubic-bezier(.12,.72,.12,1)'
+                    : `transform ${duration - 50}ms cubic-bezier(.12,.72,.12,1)`
                   : 'none',
               }}
             >
@@ -242,7 +244,7 @@ export function WheelPage() {
               draw
                 ? async () => {
                     try {
-                      const added = await addDishToMeal(p, s, draw.dishId)
+                      const added = await addDishToMeal(p, s, draw.dishId, newMeal)
                       if (!added) return
                       void notify(added.created ? '已发起一餐' : '已加入这餐')
                     } catch (e) {

@@ -11,12 +11,17 @@ const options = {
   excludeRecent: false,
   now: 1792483200000,
 }
-test('recommendations enforce every diner allergy and exclude unverified recipes', () => {
+test('recommendations enforce every diner allergy without a manual review gate', () => {
   const s = sampleSpace()
   s.members[1].allergies = ['鱼类']
   const rows = recommend(s, options)
   assert.ok(rows.length > 0)
-  assert.ok(rows.every((r) => r.dish.id !== 'fish' && r.dish.id !== 'greens'))
+  assert.ok(rows.every((r) => r.dish.id !== 'fish'))
+  assert.ok(
+    recommend(s, { ...options, excludeIds: ['fish', 'bowl', 'soup'] }).some(
+      (r) => r.dish.id === 'greens'
+    )
+  )
   assert.ok(rows.every((r) => r.reasons.length))
   s.batches = []
   assert.equal(recommend(s, { ...options, inventoryOnly: true }).length, 0)

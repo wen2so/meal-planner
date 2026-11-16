@@ -9,14 +9,18 @@ import { Icon } from '../components/Icon'
 import { COMMON_ALLERGENS, COMMON_PREFERENCES, splitTags } from '../services/constants'
 import { memberConstraints } from '../domain/foods'
 import { day } from '../domain'
+import { DietLibrary, TagLibrary } from '../components/DietLibrary'
+import { defaultDietOptions } from '../domain/diet'
 
 export default function SpacePage() {
   const p = usePlanner(),
     s = useSpace(),
     me = s.members.find((m) => m.id === p.session.actorId)!
-  const [form, setForm] = useState(useRouter().params.form || ''),
+  const params = useRouter().params
+  const [form, setForm] = useState(params.form || ''),
     [invite, setInvite] = useState(''),
     [inviting, setInviting] = useState(false),
+    [advanced, setAdvanced] = useState(false),
     invitingRef = useRef(false),
     inviteInfo = s.invites.find((i) => i.token === invite),
     inviteHours = inviteInfo
@@ -38,10 +42,20 @@ export default function SpacePage() {
     }
   }
   const canManage = me.role !== 'member'
+  const reviewStatus = s.aiReviewEnabled ? '已开启自动点评' : '自动点评尚未开启，可在搭配页手动查看'
+  const reviewNote = `${reviewStatus}。你的饮食偏好可以自己修改，邀请和自动点评由管理员设置。`
   const historyBefore = day(Date.now() - 365 * 86400000)
   const oldHistory = s.meals.filter(
     (m) => m.status === 'completed' && m.date < historyBefore
   ).length
+  if (form === 'diet' || form === 'tags') {
+    const close = () => (params.form === form ? p.goBack() : setForm(''))
+    return form === 'diet' ? (
+      <DietLibrary onClose={close} initialKind={params.kind === 'avoid' ? 'avoid' : 'allergen'} />
+    ) : (
+      <TagLibrary onClose={close} />
+    )
+  }
   return (
     <View className="page-content">
       <Text className="page-title">我们的餐桌</Text>
@@ -92,180 +106,196 @@ export default function SpacePage() {
                 )}
               </View>
             </View>
+            {m.id === me.id && <NavLink onClick={() => setForm('profile')}>编辑我的偏好</NavLink>}
           </View>
         )
       })}
-      {me.role !== 'owner' ? (
-        <Link
-          className="danger-link"
-          onClick={async () => {
-            if (
-              await confirm(
-                '退出餐桌',
-                `退出「${s.name}」后，需要新的邀请才能再次加入。你在未确认餐次中的选择会一并移除；已记录的历史会保留在这张餐桌中。`
-              )
-            ) {
-              await p.run('member.remove', { id: me.id }, '已退出餐桌')
-              p.goTab('home')
-            }
-          }}
-        >
-          <Icon name="log-out" className="inline-icon" />
-          退出这张餐桌
-        </Link>
-      ) : (
-        <Text className="local-note">创建者需要先把创建者身份转让给其他成员，才能退出餐桌。</Text>
-      )}
-      <View className="card">
-        <Text className="section-title">这一餐的 AI 点评</Text>
-        <Text className="muted">
-          点评会使用本餐菜谱、汇总饮食偏好、库存及近期用餐记录。开启后，确认菜单时自动生成；也可以在搭配页主动查看。
-        </Text>
-        {me.role !== 'member' ? (
-          <View className="switch-row">
-            <View>
-              <Text className="item-title">
-                {s.aiReviewEnabled ? '自动点评已开启' : '自动点评已关闭'}
-              </Text>
-              <Text className="muted">确认菜单时自动生成；也可以在搭配页主动查看。</Text>
-            </View>
-            <Switch
-              color="#365b43"
-              checked={!!s.aiReviewEnabled}
-              onChange={(e) =>
-                p.run(
-                  'space.aiReview',
-                  { enabled: e.detail.value },
-                  e.detail.value ? '已开启自动点评' : '已关闭自动点评'
-                )
-              }
-            />
-          </View>
-        ) : (
-          <Text className="small-muted">
-            {s.aiReviewEnabled ? '已开启自动点评' : '自动点评尚未开启，可在搭配页手动查看'}
-          </Text>
-        )}
-      </View>
-      <View className="card">
-        <Text className="section-title">我的餐桌</Text>
-        {p.session.spaces
-          .filter((x) => x.members.some((m) => m.id === me.id))
-          .map((x) => (
+      <Link onClick={() => setForm('diet')}>饮食选项管理</Link>
+      <Link onClick={() => setForm('tags')}>菜谱标签管理</Link>
+      <Link onClick={() => setAdvanced(!advanced)}>
+        {advanced ? '收起餐桌设置' : '餐桌的小设置'}
+      </Link>
+      {advanced && (
+        <View>
+          {me.role !== 'owner' ? (
             <Link
-              key={x.id}
+              className="danger-link"
               onClick={async () => {
-                await p.client.switchSpace(x.id)
-                p.refresh()
-                void notify('已切换到「' + x.name + '」')
+                if (
+                  await confirm(
+                    '退出餐桌',
+                    `退出「${s.name}」后，需要新的邀请才能再次加入。你在未确认餐次中的选择会一并移除；已记录的历史会保留在这张餐桌中。`
+                  )
+                ) {
+                  await p.run('member.remove', { id: me.id }, '已退出餐桌')
+                  p.goTab('home')
+                }
               }}
             >
-              {x.id === s.id && <Icon name="check" className="inline-icon" />}
-              {x.name}
+              <Icon name="log-out" className="inline-icon" />
+              退出这张餐桌
             </Link>
-          ))}
-        <Link onClick={() => setForm('create')}>
-          <Icon name="plus" className="inline-icon" />
-          创建另一张餐桌
-        </Link>
-        <Link onClick={() => setForm('join')}>
-          <Icon name="user-plus" className="inline-icon" />
-          使用邀请码加入
-        </Link>
-        {canManage && (
-          <Link
-            onClick={async () => {
-              if (
-                await confirm(
-                  '整理较旧的记录',
-                  '会清理较早的防重记录、库存变动和转盘记录，只保留最近一部分；菜谱、餐次和历史不会删除。'
-                )
-              )
-                await p.run('space.compact', {}, '已整理较旧的记录')
-            }}
-          >
-            <Icon name="archive" className="inline-icon" />
-            整理较旧的记录
-          </Link>
-        )}
-        {canManage && oldHistory > 0 && (
-          <Link
-            className="danger-link"
-            onClick={async () => {
-              if (
-                await confirm(
-                  '清理一年前的用餐记录',
-                  `会删除 ${oldHistory} 条一年前的已完成用餐记录，无法恢复；菜谱、库存和最近一年的历史不受影响。`
-                )
-              )
-                await p.run('meal.pruneHistory', { before: historyBefore }, '已清理较早的用餐记录')
-            }}
-          >
-            <Icon name="history" className="inline-icon" />
-            清理一年前的用餐记录（{oldHistory}）
-          </Link>
-        )}
-      </View>
-      {me.role === 'owner' && (
-        <View className="card">
-          <Text className="section-title">成员权限管理</Text>
-          <Text className="field-help">
-            移除成员会清空 TA 在未确认餐次中的选择；如果没有人就餐，该餐次会取消。
-          </Text>
-          {s.members
-            .filter((m) => m.id !== me.id)
-            .map((m) => (
-              <View key={m.id} className="member-admin-row">
-                <View className="row between">
-                  <Text>{m.name}</Text>
-                  <View className="row">
-                    <Link
-                      onClick={() =>
-                        p.run(
-                          'member.update',
-                          {
-                            id: m.id,
-                            role: m.role === 'admin' ? 'member' : 'admin',
-                          },
-                          m.role === 'admin' ? '已取消管理员' : '已设为管理员'
-                        )
-                      }
-                    >
-                      {m.role === 'admin' ? '取消管理员' : '设为管理员'}
-                    </Link>
+          ) : (
+            <Text className="local-note">
+              创建者需要先把创建者身份转让给其他成员，才能退出餐桌。
+            </Text>
+          )}
+          <View className="card">
+            <Text className="section-title">这一餐的 AI 点评</Text>
+            <Text className="muted">
+              点评会使用本餐菜谱、汇总饮食偏好、库存及近期用餐记录。开启后，确认菜单时自动生成；也可以在搭配页主动查看。
+            </Text>
+            {me.role !== 'member' ? (
+              <View className="switch-row">
+                <View>
+                  <Text className="item-title">
+                    {s.aiReviewEnabled ? '自动点评已开启' : '自动点评已关闭'}
+                  </Text>
+                  <Text className="muted">确认菜单时自动生成；也可以在搭配页主动查看。</Text>
+                </View>
+                <Switch
+                  color="#b05b40"
+                  checked={!!s.aiReviewEnabled}
+                  onChange={(e) =>
+                    p.run(
+                      'space.aiReview',
+                      { enabled: e.detail.value },
+                      e.detail.value ? '已开启自动点评' : '已关闭自动点评'
+                    )
+                  }
+                />
+              </View>
+            ) : (
+              <Text className="small-muted">{reviewNote}</Text>
+            )}
+          </View>
+          <View className="card">
+            <Text className="section-title">我的餐桌</Text>
+            {p.session.spaces
+              .filter((x) => x.members.some((m) => m.id === me.id))
+              .map((x) => (
+                <Link
+                  key={x.id}
+                  onClick={async () => {
+                    await p.client.switchSpace(x.id)
+                    p.refresh()
+                    setInvite('')
+                    p.goTab('home')
+                    void notify('已切换到「' + x.name + '」')
+                  }}
+                >
+                  {x.id === s.id && <Icon name="check" className="inline-icon" />}
+                  {x.name}
+                </Link>
+              ))}
+            <Link onClick={() => setForm('create')}>
+              <Icon name="plus" className="inline-icon" />
+              创建另一张餐桌
+            </Link>
+            <Link onClick={() => setForm('join')}>
+              <Icon name="user-plus" className="inline-icon" />
+              使用邀请码加入
+            </Link>
+            {canManage && (
+              <Link
+                onClick={async () => {
+                  if (
+                    await confirm(
+                      '整理较旧的记录',
+                      '会清理较早的防重记录、库存变动和转盘记录，只保留最近一部分；菜谱、餐次和历史不会删除。'
+                    )
+                  )
+                    await p.run('space.compact', {}, '已整理较旧的记录')
+                }}
+              >
+                <Icon name="archive" className="inline-icon" />
+                整理较旧的记录
+              </Link>
+            )}
+            {canManage && oldHistory > 0 && (
+              <Link
+                className="danger-link"
+                onClick={async () => {
+                  if (
+                    await confirm(
+                      '清理一年前的用餐记录',
+                      `会删除 ${oldHistory} 条一年前的已完成用餐记录，无法恢复；菜谱、库存和最近一年的历史不受影响。`
+                    )
+                  )
+                    await p.run(
+                      'meal.pruneHistory',
+                      { before: historyBefore },
+                      '已清理较早的用餐记录'
+                    )
+                }}
+              >
+                <Icon name="history" className="inline-icon" />
+                清理一年前的用餐记录（{oldHistory}）
+              </Link>
+            )}
+          </View>
+          {me.role === 'owner' && (
+            <View className="card">
+              <Text className="section-title">成员权限管理</Text>
+              <Text className="field-help">
+                移除成员会清空 TA 在未确认餐次中的选择；如果没有人就餐，该餐次会取消。
+              </Text>
+              {s.members
+                .filter((m) => m.id !== me.id)
+                .map((m) => (
+                  <View key={m.id} className="member-admin-row">
+                    <View className="row between">
+                      <Text>{m.name}</Text>
+                      <View className="row">
+                        <Link
+                          onClick={() =>
+                            p.run(
+                              'member.update',
+                              {
+                                id: m.id,
+                                role: m.role === 'admin' ? 'member' : 'admin',
+                              },
+                              m.role === 'admin' ? '已取消管理员' : '已设为管理员'
+                            )
+                          }
+                        >
+                          {m.role === 'admin' ? '取消管理员' : '设为管理员'}
+                        </Link>
+                        <Link
+                          className="danger-link"
+                          onClick={async () => {
+                            if (
+                              await confirm(
+                                '移除成员',
+                                `确认将 ${m.name} 移出餐桌？TA 在未确认餐次中的选择会一并移除；如果没有人就餐，该餐次会取消。已记录的用餐历史会保留。`
+                              )
+                            )
+                              await p.run('member.remove', { id: m.id }, '已移除成员')
+                          }}
+                        >
+                          移除
+                        </Link>
+                      </View>
+                    </View>
                     <Link
                       className="danger-link"
                       onClick={async () => {
                         if (
                           await confirm(
-                            '移除成员',
-                            `确认将 ${m.name} 移出餐桌？TA 在未确认餐次中的选择会一并移除；如果没有人就餐，该餐次会取消。已记录的用餐历史会保留。`
+                            '转让创建者',
+                            `确认把创建者转让给 ${m.name}？你会变为管理员，之后不能再直接移除成员。`
                           )
                         )
-                          await p.run('member.remove', { id: m.id }, '已移除成员')
+                          await p.run('space.transfer', { id: m.id }, '已转让创建者')
                       }}
                     >
-                      移除
+                      <Icon name="move-right" className="inline-icon" />
+                      转让创建者
                     </Link>
                   </View>
-                </View>
-                <Link
-                  className="danger-link"
-                  onClick={async () => {
-                    if (
-                      await confirm(
-                        '转让创建者',
-                        `确认把创建者转让给 ${m.name}？你会变为管理员，之后不能再直接移除成员。`
-                      )
-                    )
-                      await p.run('space.transfer', { id: m.id }, '已转让创建者')
-                  }}
-                >
-                  <Icon name="move-right" className="inline-icon" />
-                  转让创建者
-                </Link>
-              </View>
-            ))}
+                ))}
+            </View>
+          )}
         </View>
       )}
       {invite && (
@@ -334,7 +364,7 @@ export default function SpacePage() {
       {form === 'profile' && (
         <FormSheet
           title="我的饮食偏好"
-          description="点常用项，或在输入框里写好再点 +。过敏原与不吃的食材会用于当餐禁忌检查。"
+          description="选择喜欢的口味，以及需要避开的过敏原和食材。"
           fields={[
             { key: 'name', label: '昵称', maxLength: L.nickname, value: me.name, required: true },
             {
@@ -349,25 +379,22 @@ export default function SpacePage() {
             {
               key: 'avoids',
               label: '不吃的食材',
-              type: 'tags',
-              avoid: true,
-              options: ['葱', '姜', '蒜', '香菜', '辣椒'],
-              placeholder: '如香菜、葱、辣椒',
-              value: memberConstraints(me)
-                .filter((item) => item.kind === 'ingredient')
-                .map((item) => item.label)
-                .join('、'),
-              help: '这是硬约束，会阻止相关菜品被推荐和选择。',
+              type: 'choices',
+              choices: (s.dietOptions || defaultDietOptions()).filter(
+                (item) => item.kind === 'avoid'
+              ),
+              manageChoices: () => p.go('settings', undefined, { form: 'diet', kind: 'avoid' }),
+              value: (me.avoids || []).join('、'),
             },
             {
               key: 'allergies',
-              type: 'tags',
-              allergen: true,
-              options: COMMON_ALLERGENS,
-              label: '过敏原与明确禁忌',
+              type: 'choices',
+              choices: (s.dietOptions || defaultDietOptions()).filter(
+                (item) => item.kind === 'allergen'
+              ),
+              manageChoices: () => p.go('settings', undefined, { form: 'diet', kind: 'allergen' }),
+              label: '需要避开的过敏原',
               value: me.allergies.join('、'),
-              placeholder: '花生、鱼类、乳制品',
-              help: '会归入过敏原类别，例如输入三文鱼会记为鱼类。',
             },
           ]}
           submit="保存我的偏好"

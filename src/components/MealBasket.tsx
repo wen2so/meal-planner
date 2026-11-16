@@ -1,11 +1,12 @@
 import { createContext, PropsWithChildren, useContext, useEffect, useRef, useState } from 'react'
-import { View, Text, Button, ScrollView } from '@tarojs/components'
+import { View, Text, Button, Image, ScrollView } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { usePlanner, useSpace } from '../services/context'
 import { canManageMeal, conflict, mealDish, mealPeople } from '../domain'
 import { Icon } from './Icon'
 import { Empty, Link, Primary } from './ui'
 import { friendlyDate } from '../services/format'
+import { photoUrl } from '../services/photos'
 
 function useController() {
   const p = usePlanner(),
@@ -108,22 +109,23 @@ export function MealBasket() {
     setOpen(false)
     setFinalIds(null)
   }, [m?.id, m?.status])
-  if (
-    !m ||
-    m.status !== 'collecting' ||
-    !['menu', 'meal', 'detail', 'recommend'].includes(p.screen)
-  )
+  if (!m || m.status !== 'collecting' || !['meal', 'detail', 'recommend'].includes(p.screen))
     return null
   const manager = canManageMeal(s, p.session.actorId, m),
     stale = finalIds !== null && baseRevision !== m.revision
   const people = mealPeople(s, m)
+  const confirmers = s.members
+    .filter((member) => member.role !== 'member' || member.id === m.creatorId)
+    .map((member) => member.name)
+    .join('、')
   const dishes = c.ids.map((id) => {
     const dish = mealDish(s, m, id)
     return {
       id,
       name: dish?.name || s.dishes.find((d) => d.id === id)?.name || '找不到的菜',
       available: !!dish,
-      why: dish ? conflict(dish, people) : '',
+      photo: dish?.photo,
+      why: dish ? conflict(dish, people, s.dietOptions) : '菜品已移除，请从最终菜单移除',
     }
   })
   const finalConflicts = finalIds
@@ -155,9 +157,16 @@ export function MealBasket() {
           onClick={() => setOpen(true)}
           aria-label={`本餐菜单，共${c.ids.length}道`}
         >
-          <Icon name="shopping-basket" />
-          <Text className="basket-badge">{c.ids.length}</Text>
-          <Text>本餐菜单</Text>
+          <View className="basket-bar-icon">
+            <Icon name="shopping-basket" />
+            <Text className="basket-badge">{c.ids.length}</Text>
+          </View>
+          <View className="basket-bar-copy">
+            <Text className="basket-bar-title">
+              {c.ids.length ? `今晚有 ${c.ids.length} 道小期待` : '选几道喜欢的菜'}
+            </Text>
+          </View>
+          <Text className="basket-bar-action">选好了</Text>
         </Button>
       )}
       {open && (
@@ -200,6 +209,20 @@ export function MealBasket() {
               {dishes.map((d) => (
                 <View className="basket-item" key={d.id}>
                   <View
+                    className="basket-item-thumb"
+                    onClick={() => {
+                      if (!d.available) return
+                      setOpen(false)
+                      p.go('detail', d.id)
+                    }}
+                  >
+                    {d.photo ? (
+                      <Image src={photoUrl(d.photo)} mode="aspectFill" />
+                    ) : (
+                      <Icon name="utensils" />
+                    )}
+                  </View>
+                  <View
                     className="basket-item-copy"
                     onClick={() => {
                       if (!d.available) return
@@ -212,14 +235,19 @@ export function MealBasket() {
                     <Text className="item-title">{d.name}</Text>
                     <Text className={d.why ? 'catalog-conflict' : 'small-muted'}>
                       {d.why ||
-                        Object.entries(m.selections)
-                          .filter(([, ids]) => ids.includes(d.id))
-                          .map(
-                            ([id]) => s.members.find((member) => member.id === id)?.name || '家人'
-                          )
-                          .join('、') ||
-                        '我的选择'}
-                      {!d.available ? ' · 已归档或移除' : ''}
+                        [
+                          ...Object.entries(m.selections)
+                            .filter(([id, ids]) => id !== p.session.actorId && ids.includes(d.id))
+                            .map(
+                              ([id]) => s.members.find((member) => member.id === id)?.name || '家人'
+                            ),
+                          ...(c.mine.includes(d.id)
+                            ? [
+                                (s.members.find((member) => member.id === p.session.actorId)
+                                  ?.name || '我') + '（我）',
+                              ]
+                            : []),
+                        ].join('、') + ' 选择'}
                     </Text>
                   </View>
                   {finalIds ? (
@@ -238,8 +266,11 @@ export function MealBasket() {
                       <Icon name={finalIds.includes(d.id) ? 'check-white' : 'plus'} />
                     </Button>
                   ) : (
-                    c.mine.includes(d.id) && (
-                      <Link onClick={() => void c.toggle(d.id)}>取消我的选择</Link>
+                    c.mine.includes(d.id) &&
+                    c.canChoose && (
+                      <Link disabled={c.pending.includes(d.id)} onClick={() => void c.toggle(d.id)}>
+                        取消选择
+                      </Link>
                     )
                   )}
                 </View>
@@ -249,14 +280,18 @@ export function MealBasket() {
               )}
             </ScrollView>
             <View className="basket-footer">
-              {!finalIds && !!c.mine.length && (
-                <Link className="danger-link" onClick={() => void c.clearMine()}>
+              {!finalIds && !!c.mine.length && c.canChoose && (
+                <Link
+                  className="danger-link"
+                  disabled={!!c.pending.length || p.busy}
+                  onClick={() => void c.clearMine()}
+                >
                   清空我的选择
                 </Link>
               )}
               {finalIds && !!finalConflicts.length && (
                 <Text className="field-error">
-                  {finalConflicts.join('、')} 需要核对或与当餐禁忌冲突，请先移除再确认。
+                  {finalConflicts.join('、')} 需要核对，请先移除再确认。
                 </Text>
               )}
               {finalIds ? (
@@ -278,7 +313,9 @@ export function MealBasket() {
                 </Primary>
               ) : (
                 <View>
-                  <Text className="small-muted">发起人或管理员会整理最终菜单并确认。</Text>
+                  <Text className="small-muted">
+                    {confirmers || '发起人或管理员'}会整理最终菜单并确认。
+                  </Text>
                   <Primary onClick={() => setOpen(false)}>选好了，继续看看</Primary>
                   <Button className="link-button" openType="share">
                     提醒家人来看看

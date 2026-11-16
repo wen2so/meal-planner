@@ -17,11 +17,17 @@ export default defineAppConfig({
     'pages/wheel/index',
     'pages/review/index',
   ],
-  window: { navigationStyle: 'default', backgroundColor: '#f7f5ef', backgroundTextStyle: 'dark' },
+  window: {
+    navigationStyle: 'default',
+    navigationBarBackgroundColor: '#fffaf4',
+    navigationBarTextStyle: 'black',
+    backgroundColor: '#fffaf4',
+    backgroundTextStyle: 'dark',
+  },
   tabBar: {
-    color: '#68746b',
-    selectedColor: '#365b43',
-    backgroundColor: '#ffffff',
+    color: '#b3a393',
+    selectedColor: '#b05b40',
+    backgroundColor: '#fffdf7',
     borderStyle: 'white',
     list: [
       {

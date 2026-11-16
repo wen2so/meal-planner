@@ -7,6 +7,7 @@ import { stableJson } from '../domain/commands'
 import { Link } from './ui'
 import { Icon } from './Icon'
 import { formatDateTime } from '../services/format'
+import { FoodMotion } from './FoodMotion'
 
 /** 只为当前事实展示点评；轮询不生成新任务，返回旧菜单的响应会被忽略。 */
 export function MealReviewCard({
@@ -105,7 +106,13 @@ export function MealReviewCard({
       if (mounted.current && currentKey.current === requestedKey) setBusy(false)
     }
   }
-  if (!reviewEnabled && review.status !== 'done') return null
+  if (!reviewEnabled && review.status !== 'done')
+    return (
+      <View className="card meal-review-card">
+        <Text className="section-title">这一餐的 AI 点评</Text>
+        <Text className="small-muted">这餐暂时还没有可用的点评，不影响继续点菜和做饭。</Text>
+      </View>
+    )
   return (
     <View className="card meal-review-card">
       <View className="row between">
@@ -118,7 +125,9 @@ export function MealReviewCard({
         )}
       </View>
       {previous && review.status !== 'done' && (
-        <Text className="muted">搭配已变化，可以重新点评。</Text>
+        <Text className="muted">
+          搭配或食材已变化，之前的点评不再适用；菜单和用量都还在，点下方「重新点评」即可。
+        </Text>
       )}
       {review.status === 'done' ? (
         <View>
@@ -129,7 +138,7 @@ export function MealReviewCard({
             </Text>
           ))}
           {!!review.hardChecks?.length && (
-            <Text className="warning-text">这餐仍有配方或禁忌需要核对，请先调整菜单。</Text>
+            <Text className="warning-text">这餐有菜品与饮食选择冲突，请先调整菜单。</Text>
           )}
           {expanded && (
             <View className="spaced-small">
@@ -150,14 +159,14 @@ export function MealReviewCard({
             </View>
           )}
         </View>
+      ) : review.status === 'running' ? (
+        <FoodMotion kind="table" label="看看这餐搭得怎么样" />
       ) : (
         <Text className="muted">
-          {review.status === 'running'
-            ? '正在看看这餐的搭配，你可以继续其他操作。'
-            : review.message ||
-              (meal?.status === 'completed'
-                ? '这餐没有保存点评。'
-                : 'AI 会根据本餐菜谱、汇总饮食偏好、库存和近期用餐给出建议。')}
+          {review.message ||
+            (meal?.status === 'completed'
+              ? '这餐没有保存点评。'
+              : 'AI 会根据本餐菜谱、汇总饮食偏好、库存和近期用餐给出建议。')}
         </Text>
       )}
       {review.status !== 'done' && reviewLeft !== null && (

@@ -1,4 +1,5 @@
 import type { Dish, Member } from './index'
+import type { DietOption } from './diet'
 
 /** 食材别名与过敏原类别分开维护；类别命中不改变某一种食材禁忌的范围。 */
 export const FOOD_ALIASES: Record<string, string> = {
@@ -95,7 +96,7 @@ export function inputTags(value: string, kind: 'plain' | 'allergen' | 'avoid' = 
     ),
   ]
 }
-/** 旧资料即时解释，写入时另保存规范标识；未识别文字保留并阻止静默放行。 */
+/** 将个人过敏原和不吃的食材整理为统一的匹配条件。 */
 export function memberConstraints(
   member: Pick<Member, 'allergies' | 'preferences' | 'avoids'>
 ): FoodConstraint[] {
@@ -107,7 +108,7 @@ export function memberConstraints(
       id: 'allergen:' + label,
       label,
       input,
-      status: ALLERGEN_NAMES.includes(label) || knownFoods.has(label) ? 'known' : 'needs_review',
+      status: 'known',
     })
   }
   const avoid = [
@@ -122,39 +123,35 @@ export function memberConstraints(
         id: 'food:' + label,
         label,
         input,
-        status: knownFoods.has(label) || ALLERGEN_NAMES.includes(label) ? 'known' : 'needs_review',
+        status: 'known',
       })
     }
   }
   return rows.filter((row, i) => rows.findIndex((other) => other.id === row.id) === i)
 }
-export function constraintReason(dish: Dish, diners: Member[]): string {
+export function constraintReason(dish: Dish, diners: Member[], options: DietOption[] = []): string {
   const constraints = diners.flatMap(memberConstraints)
   if (!constraints.length) return ''
-  if (!dish.verified) return '配方与过敏原尚未人工核对'
   const ingredients = dish.ingredients.map((i) => foodName(i.name))
   const declared = dish.allergens.map(allergenName)
   for (const item of constraints) {
+    const option = options.find(
+      (entry) =>
+        entry.kind === (item.kind === 'allergen' ? 'allergen' : 'avoid') &&
+        entry.name === item.input
+    )
+    const avoided = [item.label, ...(option?.aliases || []).map(foodName)]
     const hit =
       item.kind === 'allergen'
-        ? declared.includes(item.label) ||
+        ? declared.some((name) => avoided.map(allergenName).includes(name)) ||
           ingredients.some(
-            (name) => name === item.label || ALLERGEN_FOODS[item.label]?.includes(name)
+            (name) => avoided.includes(name) || ALLERGEN_FOODS[item.label]?.includes(name)
           )
-        : ingredients.includes(item.label) ||
+        : ingredients.some((name) => avoided.includes(name)) ||
           (ALLERGEN_NAMES.includes(item.label) &&
             (declared.includes(item.label) ||
               ingredients.some((name) => ALLERGEN_FOODS[item.label].includes(name))))
     if (hit) return '与当餐禁忌冲突：' + item.input
-  }
-  const unknown = constraints.find((item) => item.status === 'needs_review')
-  if (unknown) return '禁忌“' + unknown.input + '”待核对，请在饮食资料中选择明确食材或过敏原'
-  if (constraints.length) {
-    const uncertain = ingredients.find(
-      (name) => needsLabelReview(name) && !ALLERGEN_NAMES.includes(name)
-    )
-    if (uncertain && !dish.allergenReview?.includes(uncertain))
-      return '食材“' + uncertain + '”的过敏原待核对，请重新编辑并核对配方'
   }
   return ''
 }

@@ -35,16 +35,23 @@ export function MealTargetPicker() {
   }
   return (
     <View>
-      <Button className="meal-target" onClick={() => setOpen(true)}>
-        <View>
+      <Button
+        className="meal-target"
+        onClick={() => setOpen(true)}
+        aria-label={
+          meal
+            ? `${friendlyDate(meal.date)}${meal.name}，${meal.servings}人份，已选${selectedIds(meal).length}道菜，选择餐次`
+            : '选择餐次'
+        }
+      >
+        <View className="meal-target-icon">
+          <Icon name="cooking-pot" />
+        </View>
+        <View className="meal-target-copy">
           <Text className="item-title">
-            {meal ? `${friendlyDate(meal.date)} · ${meal.name}` : '先浏览，或为这一餐选菜'}
+            {meal ? `${friendlyDate(meal.date)} · ${meal.name}` : '为哪一餐选菜？'}
           </Text>
-          <Text className="small-muted">
-            {meal
-              ? `${meal.servings} 人份 · ${meal.diners.length} 位家人 · 已选 ${selectedIds(meal).length} 道`
-              : '选好目标后，点菜就能直接加入'}
-          </Text>
+          {meal && <Text className="small-muted">{meal.servings} 人份</Text>}
         </View>
         <Icon name="chevron-down" />
       </Button>

@@ -111,6 +111,22 @@ export function applyInventory(
         at: env.now,
       })
     result = b.id
+  } else if (action === 'stock.delete') {
+    const b = s.batches.find((batch) => batch.id === data.id)
+    requireThat(b, '这批食材不存在或已被删除')
+    requireThat(b.qty === Number(data.expectedQty), '食材余量已变化，请刷新后重试', 'CONFLICT')
+    s.batches = s.batches.filter((batch) => batch.id !== b.id)
+    s.movements.unshift({
+      id: env.id(),
+      batchId: b.id,
+      name: b.name,
+      delta: -b.qty,
+      unit: b.unit,
+      reason: '删除库存记录',
+      actorId,
+      at: env.now,
+    })
+    result = b.id
   } else if (action === 'stock.adjust') {
     const b = s.batches.find((b) => b.id === data.id)
     requireThat(b, '这批食材不存在或已被移除')

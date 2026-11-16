@@ -1,0 +1,24 @@
+(function build(){
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const dir=__dirname,files=['data.js','screens-daily.js','screens-flow.js','screens-manage.js','overlays.js','shell.js','events.js','refine-catalog.js','refine-views.js','refine-events.js','diet-data.js','diet-views.js','motion-views.js','deletion-views.js','v3-events.js'];
+const sources=files.map(file=>fs.readFileSync(path.join(dir,file),'utf8'));
+for(let n=0;n<files.length;n++)new vm.Script(sources[n],{filename:files[n]});
+let script=sources.join('\n');
+for(const name of ['greens','bowl','soup','salad'])script=script.replaceAll('assets/'+name+'.jpg','data:image/jpeg;base64,'+fs.readFileSync(path.join(dir,'assets',name+'.jpg')).toString('base64'));
+const names=new Set(['signal','wifi','battery-full','menu']);
+for(const source of sources)for(const match of source.matchAll(/['"]([a-z][a-z0-9-]*)['"]/g))names.add(match[1]);
+const iconDir=path.resolve(dir,'../../node_modules/lucide-static/icons');
+let count=0;
+const symbols=[...names].filter(name=>fs.existsSync(path.join(iconDir,name+'.svg'))).map(name=>{count++;const svg=fs.readFileSync(path.join(iconDir,name+'.svg'),'utf8'),body=svg.slice(svg.indexOf('>',svg.indexOf('<svg'))+1,svg.lastIndexOf('</svg>'));return '<symbol id="i-'+name+'" viewBox="0 0 24 24">'+body+'</symbol>';}).join('\n');
+const iconMarkup='<svg class="icons-source" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>'+symbols+'</defs></svg>';
+let html=fs.readFileSync(path.join(dir,'index.template.html'),'utf8');
+html=html.replace('<!--STYLE-->','<style>'+['style.css','refine.css','v3.css'].map(file=>fs.readFileSync(path.join(dir,file),'utf8')).join('\n')+'</style>').replace('<!--ICONS-->',iconMarkup).replace('<!--SCRIPTS-->','<script>'+script.replace(/<\/script/gi,'<\\/script')+'</script>');
+html=html.replace('>☰</button>','><svg class="icon" aria-hidden="true"><use href="#i-menu"></use></svg></button>');
+const license=fs.readFileSync(path.resolve(dir,'../../node_modules/lucide-static/LICENSE'),'utf8');
+const end=html.lastIndexOf('</body>');
+html=html.slice(0,end)+'<!-- Lucide icons, ISC license.\n'+license.replace(/-->/g,'')+'\n-->\n'+html.slice(end);
+new vm.Script(html.match(/<script>([\s\S]*?)<\/script>/)[1],{filename:'bundled-prototype.js'});
+fs.writeFileSync(path.join(dir,'index.html'),html);
+const sandbox={window:{},localStorage:{getItem:()=>null}};vm.createContext(sandbox);files.forEach((file,i)=>{if(!/events\.js$/.test(file))vm.runInContext(sources[i],sandbox,{filename:file});});
+console.log(JSON.stringify({pages:sandbox.window.P.pages.length,icons:count,bytes:Buffer.byteLength(html),output:path.join(dir,'index.html')}));
+})();

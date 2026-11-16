@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { View, Text, Input, Button } from '@tarojs/components'
+import Taro from '@tarojs/taro'
 import { usePlanner, useSpace } from '../services/context'
 import { useScopedState } from '../services/useScopedState'
 import { day } from '../domain'
@@ -27,7 +28,7 @@ export function InventoryPage() {
   const [editing, setEditing] = useState<Batch | null>(null),
     [ledger, setLedger] = useState(false),
     [nonce, setNonce] = useState(newId)
-  const all = s.batches.filter((b) => b.qty > 0)
+  const all = s.batches
   const filtered = all.filter(
     (b) =>
       (!query.trim() || b.name.includes(query.trim())) &&
@@ -73,13 +74,9 @@ export function InventoryPage() {
           </Button>
         )}
       </View>
-      <View className="stock-overview">
-        <Text>
-          {new Set(all.filter((b) => !b.expiresOn || b.expiresOn >= today).map(ingredientKey)).size}{' '}
-          种可用食材
-        </Text>
-        <Text>{all.filter((b) => b.expiresOn >= today && b.expiresOn <= soon).length} 批临期</Text>
-        <Text>{all.filter((b) => b.expiresOn && b.expiresOn < today).length} 批过期</Text>
+      <View className="inventory-whisper">
+        <View className="tiny-pea" />
+        <Text>今天，先吃新鲜的。</Text>
       </View>
       <View className="search-box">
         <Icon name="search" />
@@ -97,16 +94,20 @@ export function InventoryPage() {
           </Button>
         ))}
       </View>
-      <View className="filter-row rail secondary">
-        {['全部', ...STORAGE_PLACES].map((value) => (
-          <Button
-            key={value}
-            className={'filter ' + (place === value ? 'selected' : '')}
-            onClick={() => setPlace(value)}
-          >
-            {value === '全部' ? '所有位置' : value}
-          </Button>
-        ))}
+      <View className="row between">
+        <Text className="small-muted">按保质日期排列</Text>
+        <Link
+          onClick={async () => {
+            const positions = ['全部', ...STORAGE_PLACES]
+            const result = await Taro.showActionSheet({
+              itemList: ['所有位置', ...STORAGE_PLACES],
+            }).catch(() => null)
+            if (result) setPlace(positions[result.tapIndex])
+          }}
+        >
+          {place === '全部' ? '所有位置' : place}
+          <Icon name="chevron-down" />
+        </Link>
       </View>
       {groups.map((group) => (
         <View className="stock-group" key={group.key}>
@@ -222,19 +223,26 @@ export function InventoryPage() {
             <Link
               className="danger-link"
               onClick={async () => {
-                if (await confirm('丢弃这批食材', '将实际余量记为 0，并保留变动记录。')) {
-                  await p.run('stock.adjust', {
-                    id: editing.id,
-                    expectedQty: editing.qty,
-                    qty: 0,
-                    reason: 'discard',
-                    requestId: nonce,
-                  })
+                if (
+                  await confirm(
+                    '删除库存记录？',
+                    '从冰箱清单移除这批食材，菜谱和历史用餐记录保留。'
+                  )
+                ) {
+                  await p.run(
+                    'stock.delete',
+                    {
+                      id: editing.id,
+                      expectedQty: editing.qty,
+                      requestId: nonce,
+                    },
+                    '库存记录已删除'
+                  )
                   setEditing(null)
                 }
               }}
             >
-              丢弃这批食材
+              删除库存记录
             </Link>
           )}
           submit="保存盘点"

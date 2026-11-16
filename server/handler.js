@@ -10,12 +10,14 @@ const {
 } = require('./lib/index.js')
 
 const SAMPLE_PHOTOS = ['salad', 'bowl', 'soup', 'greens']
+const { defaultDietOptions } = require('./lib/diet.js')
 const PHOTO_PATH = /^spaces\/([\w-]+)\/([\w-]+)\/[\w.-]+\.(?:jpg|jpeg|png|webp)$/i
 
 function publicSpace(space, actorId, now, reviewLimit, assistantLimit = 20) {
   const s = copy(space),
     me = memberOf(s, actorId),
     today = day(now)
+  s.dietOptions ||= defaultDietOptions()
   if (me.role === 'member') s.invites = []
   // Receipts contain quota and job state; clients only receive today's counters.
   s.limits = {
@@ -167,6 +169,7 @@ exports.createHandler = function createHandler(store, makeEnv, reviewer, assista
               ...require('./lib/assistant.js').intentAvoids(proposal.input.text || ''),
             ]),
           ]
+          data.allergies = [...new Set(proposal.input.allergies || [])]
           data.inventoryOnly = !!proposal.input.inventoryOnly
           const { assistantContext } = require('./lib/assistant.js')
           const { stableJson } = require('./lib/commands.js')

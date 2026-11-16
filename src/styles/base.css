@@ -12,7 +12,7 @@ page {
   background: var(--bg);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans CJK SC', sans-serif;
-  font-size: 16px;
+  font-size: 15px;
   line-height: 1.55;
 }
 view,
@@ -51,30 +51,30 @@ textarea {
   min-height: 100vh;
 }
 .page-content {
-  padding: 16px 16px 32px;
+  padding: 14px 16px 28px;
 }
 .page-title {
   display: block;
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 650;
   line-height: 1.35;
   margin: 0 0 8px;
 }
 .section-title {
   display: block;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 .item-title {
   display: block;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 550;
 }
 .muted {
   display: block;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.65;
 }
 .small-muted,
@@ -82,7 +82,7 @@ textarea {
 .local-note {
   display: block;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.6;
 }
 .field-help,
@@ -104,7 +104,7 @@ textarea {
   min-width: 0;
 }
 .spaced {
-  margin-top: 28px;
+  margin-top: 24px;
 }
 .spaced-small {
   margin-top: 12px;
@@ -114,8 +114,8 @@ textarea {
   text-align: center;
 }
 .ui-icon {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   flex-shrink: 0;
   display: inline-block;
   vertical-align: middle;
@@ -124,12 +124,12 @@ textarea {
 .link-icon,
 .tag-icon,
 .picker-arrow {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
 }
 .button-icon {
-  width: 21px;
-  height: 21px;
+  width: 19px;
+  height: 19px;
 }
 .icon-text {
   display: flex;
@@ -151,10 +151,10 @@ textarea {
   height: env(safe-area-inset-bottom);
 }
 .card {
-  margin: 16px 0;
-  padding: 16px;
+  margin: 12px 0;
+  padding: 14px;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 14px;
   background: #fff;
 }
 .pale {
@@ -180,18 +180,27 @@ textarea {
   display: flex;
   justify-content: center;
   align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 550;
+  margin: 10px 0;
+}
+.primary-face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   gap: 8px;
   width: 100%;
-  min-height: 48px;
-  padding: 12px 16px;
-  border-radius: 14px;
-  background: var(--brand);
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 9px;
   color: #fff;
-  font-size: 16px;
-  font-weight: 550;
-  margin: 12px 0;
+  background: var(--brand);
 }
-.primary.secondary {
+.primary.secondary .primary-face {
   background: var(--brand-soft);
   color: var(--brand);
 }
@@ -203,7 +212,7 @@ textarea {
   min-height: 44px;
   padding: 8px 4px;
   color: var(--brand);
-  font-size: 14px;
+  font-size: 13px;
   text-align: left;
 }
 .danger-link {
@@ -216,10 +225,12 @@ textarea {
   gap: 5px;
   min-width: 44px;
   min-height: 44px;
-  padding: 8px;
-  border-radius: 10px;
+  padding: 2px;
+  border: 4px solid transparent;
+  border-radius: 12px;
   background: var(--brand-soft);
-  font-size: 14px;
+  background-clip: padding-box;
+  font-size: 13px;
   flex-shrink: 0;
 }
 .tag {
@@ -230,7 +241,7 @@ textarea {
   border-radius: 8px;
   background: var(--brand-soft);
   color: var(--brand);
-  font-size: 13px;
+  font-size: 12px;
   white-space: normal;
 }
 .tag.warm {
@@ -244,13 +255,13 @@ textarea {
   margin: 12px 0;
 }
 .empty {
-  padding: 36px 16px;
+  padding: 28px 16px;
   text-align: center;
 }
 .empty-icon {
-  width: 48px;
-  height: 48px;
-  margin-bottom: 14px;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 10px;
   opacity: 0.7;
 }
 .empty .primary {
@@ -260,23 +271,23 @@ textarea {
 .search-box {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   background: #fff;
   border: 1px solid #e4e6de;
-  border-radius: 12px;
+  border-radius: 10px;
   padding: 0 10px;
-  min-height: 48px;
-  margin: 12px 0;
+  min-height: 44px;
+  margin: 8px 0;
 }
 .search-box input {
   flex: 1;
   min-width: 0;
-  height: 46px;
-  font-size: 15px;
+  height: 42px;
+  font-size: 13px;
 }
 .search-icon {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
 }
 .search-clear {
   width: 44px;
@@ -302,17 +313,23 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: 8px 14px;
+  padding: 3px 7px;
+  border: 4px solid transparent;
   border-radius: 12px;
   background: #eceee7;
+  background-clip: padding-box;
   color: #526051;
-  font-size: 14px;
+  font-size: 13px;
 }
 .filter.selected,
 .segment.selected,
 .rating-button.selected {
   background: var(--brand);
   color: white;
+}
+.filter.selected,
+.rating-button.selected {
+  background-clip: padding-box;
 }
 .segment-row {
   display: flex;
@@ -324,14 +341,14 @@ textarea {
 .segment {
   flex: 1;
   min-height: 44px;
-  padding: 10px 8px;
+  padding: 8px;
   border-radius: 9px;
-  font-size: 15px;
+  font-size: 14px;
 }
 .avatar {
   display: inline-flex;
-  width: 44px;
-  height: 44px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   align-items: center;
   justify-content: center;
@@ -350,7 +367,7 @@ textarea {
   width: auto;
   margin: 0 8px;
   min-height: 36px;
-  padding: 4px 10px;
+  padding: 0;
 }
 .startup {
   padding-top: 64px;
@@ -410,4 +427,61 @@ textarea {
 }
 .detail-page {
   padding-bottom: 8px;
+}
+
+/* 失败或过期提示常驻页面，附带明确的下一步动作。 */
+.error-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fdf1ed;
+  border: 1px solid #e9c4b6;
+}
+.error-banner-text {
+  flex: 1;
+  min-width: 170px;
+  color: #8a3b25;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.stale-notice {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fbf6e8;
+  border: 1px solid #e8d7a8;
+}
+.stale-notice-text {
+  display: block;
+  color: #6b5318;
+  font-size: 14px;
+  line-height: 1.5;
+  margin-bottom: 8px;
+}
+/* 采购、做饭、收尾的主操作始终可见，不随长列表滚出屏幕。 */
+.sticky-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: 14px -16px 0;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  background: var(--page-bg, #f7f8f4);
+  border-top: 1px solid rgba(0, 0, 0, 0.07);
+}
+.sticky-actions .primary {
+  width: 100%;
+}
+.page-content.has-sticky-actions {
+  padding-bottom: 0;
+}
+.assistant-progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px 0;
 }

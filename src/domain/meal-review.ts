@@ -62,7 +62,11 @@ export function mealReviewContext(space: Space, actorId: string, input: ReviewIn
   dishes = [...dishes].sort((a, b) => a.id.localeCompare(b.id))
   const constraints = [
     ...people.flatMap(memberConstraints),
-    ...memberConstraints({ allergies: [], preferences: [], avoids: meal?.avoids || [] }),
+    ...memberConstraints({
+      allergies: meal?.allergies || [],
+      preferences: [],
+      avoids: meal?.avoids || [],
+    }),
   ]
   return {
     version: 1,
@@ -93,7 +97,7 @@ export function mealReviewContext(space: Space, actorId: string, input: ReviewIn
     })),
     hardChecks: dishes
       .map((d) => {
-        const reason = conflict(d, meal ? mealPeople(space, meal) : people)
+        const reason = conflict(d, meal ? mealPeople(space, meal) : people, space.dietOptions)
         return { dishId: d.id, reason: reason.includes('待核对') ? '配方或饮食约束待核对' : reason }
       })
       .filter((item) => item.reason),

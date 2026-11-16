@@ -134,6 +134,20 @@ export function PlannerProvider({ children }: PropsWithChildren) {
     if (Taro.getCurrentPages().length > 1) void Taro.navigateBack()
     else goTab('home')
   }
+  /** 返回页面栈里最近的目标页，避免「返回」不断压栈；栈里没有时再正常跳转。 */
+  function goBackTo(screen: Screen) {
+    const target = ROUTES[screen].replace(/^\//, ''),
+      pages = Taro.getCurrentPages()
+    for (let i = pages.length - 2; i >= 0; i--) {
+      const route = String((pages[i] as { route?: string }).route || '').replace(/^\//, '')
+      if (route === target) {
+        void Taro.navigateBack({ delta: pages.length - 1 - i }).catch(() => goTab(screen))
+        return
+      }
+    }
+    if (TAB_SCREENS.includes(screen)) goTab(screen)
+    else go(screen)
+  }
   async function run(action: string, data: Record<string, unknown> = {}, success?: string) {
     if (!client) throw new Error('餐桌暂不可用')
     const resource = action + ':' + String(data.mealId || data.id || 'space')
@@ -170,6 +184,7 @@ export function PlannerProvider({ children }: PropsWithChildren) {
           go,
           goTab,
           goBack,
+          goBackTo,
           setMealTarget,
           reload,
           refresh: () => setSession(client!.snapshot()),

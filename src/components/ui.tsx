@@ -6,6 +6,8 @@ import type { IconName } from './Icon'
 import { TagInput, TAG_UI_LIMIT, TAG_UI_LENGTH } from './TagInput'
 import { inputTags } from '../domain/foods'
 import { useScopedState } from '../services/useScopedState'
+import type { DietOption } from '../domain/diet'
+import { MultiChoice } from './MultiChoice'
 
 let overlayCount = 0
 let lastToast = { title: '', at: 0 }
@@ -16,7 +18,25 @@ export const notify = (title: string) => {
   void Taro.showToast({ title, icon: 'none', duration: 2500 })
 }
 export async function confirm(title: string, content: string) {
-  return (await Taro.showModal({ title, content, confirmColor: '#365b43' })).confirm
+  return (await Taro.showModal({ title, content, confirmColor: '#b05b40' })).confirm
+}
+/** 失败提示常驻页面，并给出明确的下一步动作，不再只靠一闪而过的 toast。 */
+export function ErrorBanner({
+  message,
+  actionLabel,
+  onAction,
+}: {
+  message: string
+  actionLabel?: string
+  onAction?: () => void
+}) {
+  if (!message) return null
+  return (
+    <View className="error-banner">
+      <Text className="error-banner-text">{message}</Text>
+      {actionLabel && onAction && <Link onClick={onAction}>{actionLabel}</Link>}
+    </View>
+  )
 }
 function safeAction(action: () => void | Promise<unknown>) {
   try {
@@ -37,7 +57,7 @@ export function Primary({
       disabled={disabled}
       onClick={() => safeAction(onClick)}
     >
-      {children}
+      <View className="primary-face">{children}</View>
     </Button>
   )
 }
@@ -45,9 +65,14 @@ export function Link({
   children,
   onClick,
   className = '',
-}: PropsWithChildren<{ onClick: () => void; className?: string }>) {
+  disabled = false,
+}: PropsWithChildren<{ onClick: () => void; className?: string; disabled?: boolean }>) {
   return (
-    <Button className={'link-button ' + className} onClick={() => safeAction(onClick)}>
+    <Button
+      className={'link-button ' + className}
+      disabled={disabled}
+      onClick={() => safeAction(onClick)}
+    >
       {children}
     </Button>
   )
@@ -99,12 +124,24 @@ export interface Field {
   key: string
   label: string
   value?: string
-  type?: 'text' | 'number' | 'digit' | 'textarea' | 'boolean' | 'date' | 'select' | 'tags'
+  type?:
+    | 'text'
+    | 'number'
+    | 'digit'
+    | 'textarea'
+    | 'boolean'
+    | 'date'
+    | 'select'
+    | 'tags'
+    | 'choices'
   allergen?: boolean
   avoid?: boolean
   placeholder?: string
   required?: boolean
   options?: string[]
+  choices?: DietOption[]
+  manageChoices?: () => void
+  collapsible?: boolean
   help?: string
   maxLength?: number
   counter?: (value: string) => string
@@ -133,6 +170,7 @@ export function FormSheet({
   foldAfter,
   foldLabel = '更多信息',
   onDiscard,
+  actions,
 }: {
   title: string
   fields: Field[]
@@ -153,6 +191,7 @@ export function FormSheet({
   foldAfter?: number
   foldLabel?: string
   onDiscard?: () => void
+  actions?: ReactNode
   onClose: () => void
   onSubmit: (values: Record<string, string>) => void | Promise<void>
 }) {
@@ -189,6 +228,7 @@ export function FormSheet({
   }, [reviewToken, reviewInvalid])
   const [focusKey, setFocusKey] = useState('')
   const [expanded, setExpanded] = useState(false)
+  const [openFields, setOpenFields] = useState<Record<string, boolean>>({})
   const [saving, setSaving] = useState(false),
     savingRef = useRef(false)
   const changed =
@@ -198,6 +238,7 @@ export function FormSheet({
   const errorCount = Object.values(errors).filter(Boolean).length
   async function attemptClose() {
     if (savingRef.current) return
+    if (changed) void notify('已保留草稿，下次打开还能继续')
     onClose()
   }
   async function save() {
@@ -273,10 +314,13 @@ export function FormSheet({
           <View className="sheet-handle" />
           <View className="row between">
             <Text className="sheet-title">{title}</Text>
-            <Button className="icon-button close-button" onClick={() => void attemptClose()}>
-              <Icon name="x" className="inline-icon" />
-              <SrOnly>关闭</SrOnly>
-            </Button>
+            {actions}
+            {!fullPage && (
+              <Button className="icon-button close-button" onClick={() => void attemptClose()}>
+                <Icon name="x" className="inline-icon" />
+                <SrOnly>关闭</SrOnly>
+              </Button>
+            )}
           </View>
           {description && <Text className="muted">{description}</Text>}
           {headerPosition === 0 && header}
@@ -288,117 +332,145 @@ export function FormSheet({
                 f.options && !f.options.includes(values[f.key] || '')
                   ? [values[f.key], ...f.options].filter(Boolean)
                   : f.options || []
+              const collapsed = !!f.collapsible && !openFields[f.key] && !errors[f.key]
               return (
                 <View
                   className={'field' + (f.type === 'boolean' ? ' switch-field' : '')}
                   key={f.key}
                 >
-                  {f.type !== 'boolean' && (
-                    <Text className="field-label">
-                      {f.label}
-                      {f.required ? ' *' : ''}
-                    </Text>
-                  )}
-                  {f.type === 'tags' ? (
-                    <TagInput
-                      values={inputTags(
-                        values[f.key] || '',
-                        f.allergen ? 'allergen' : f.avoid ? 'avoid' : 'plain'
-                      )}
-                      draft={tagDrafts[f.key] || ''}
-                      onChange={(tags) => update(f.key, tags.join('、'))}
-                      onDraft={(draft) => setTagDrafts((old) => ({ ...old, [f.key]: draft }))}
-                      options={f.options}
-                      allergen={f.allergen}
-                      avoid={f.avoid}
-                      focus={focusKey === f.key}
-                      placeholder={f.placeholder}
-                    />
-                  ) : f.type === 'boolean' ? (
-                    <View className="switch-row">
-                      <Text className="field-label switch-label">
+                  {f.collapsible ? (
+                    <Button
+                      className="form-fold-heading"
+                      onClick={() =>
+                        setOpenFields((current) => ({ ...current, [f.key]: !current[f.key] }))
+                      }
+                    >
+                      <Text>{f.label}</Text>
+                      <Icon name="chevron-down" />
+                    </Button>
+                  ) : (
+                    f.type !== 'boolean' && (
+                      <Text className="field-label">
                         {f.label}
                         {f.required ? ' *' : ''}
                       </Text>
-                      <Switch
-                        checked={values[f.key] === 'yes'}
-                        color="#365b43"
-                        onChange={(e) => update(f.key, e.detail.value ? 'yes' : 'no')}
-                      />
-                    </View>
-                  ) : f.type === 'select' ? (
-                    <Picker
-                      mode="selector"
-                      range={options}
-                      value={Math.max(0, options.indexOf(values[f.key] || ''))}
-                      onChange={(e) => update(f.key, options[Number(e.detail.value)] || '')}
-                    >
-                      <View className="form-input picker-input">
-                        <Text>{values[f.key] || f.placeholder || '请选择'}</Text>
-                        <Icon name="chevron-down" className="picker-arrow" />
-                      </View>
-                    </Picker>
-                  ) : f.type === 'date' ? (
-                    <View className="picker-row">
-                      <Picker
-                        mode="date"
-                        value={values[f.key] || todayString()}
-                        start={f.minToday ? todayString() : undefined}
-                        onChange={(e) => update(f.key, String(e.detail.value))}
-                      >
-                        <View className="form-input picker-input">
-                          <Text>{values[f.key] || '未设置'}</Text>
-                          <Icon name="chevron-down" className="picker-arrow" />
+                    )
+                  )}
+                  {!collapsed && (
+                    <>
+                      {f.type === 'choices' ? (
+                        <MultiChoice
+                          label={f.label}
+                          value={values[f.key] || ''}
+                          options={f.choices || []}
+                          onChange={(value) => update(f.key, value)}
+                          onManage={f.manageChoices}
+                        />
+                      ) : f.type === 'tags' ? (
+                        <TagInput
+                          values={inputTags(
+                            values[f.key] || '',
+                            f.allergen ? 'allergen' : f.avoid ? 'avoid' : 'plain'
+                          )}
+                          draft={tagDrafts[f.key] || ''}
+                          onChange={(tags) => update(f.key, tags.join('、'))}
+                          onDraft={(draft) => setTagDrafts((old) => ({ ...old, [f.key]: draft }))}
+                          options={f.options}
+                          allergen={f.allergen}
+                          avoid={f.avoid}
+                          focus={focusKey === f.key}
+                          placeholder={f.placeholder}
+                        />
+                      ) : f.type === 'boolean' ? (
+                        <View className="switch-row">
+                          <Text className="field-label switch-label">
+                            {f.label}
+                            {f.required ? ' *' : ''}
+                          </Text>
+                          <Switch
+                            checked={values[f.key] === 'yes'}
+                            color="#b05b40"
+                            onChange={(e) => update(f.key, e.detail.value ? 'yes' : 'no')}
+                          />
                         </View>
-                      </Picker>
-                      {!f.required && values[f.key] && (
-                        <Button
-                          className="link-button date-clear"
-                          onClick={() => update(f.key, '')}
+                      ) : f.type === 'select' ? (
+                        <Picker
+                          mode="selector"
+                          range={options}
+                          value={Math.max(0, options.indexOf(values[f.key] || ''))}
+                          onChange={(e) => update(f.key, options[Number(e.detail.value)] || '')}
                         >
-                          清除
-                        </Button>
+                          <View className="form-input picker-input">
+                            <Text>{values[f.key] || f.placeholder || '请选择'}</Text>
+                            <Icon name="chevron-down" className="picker-arrow" />
+                          </View>
+                        </Picker>
+                      ) : f.type === 'date' ? (
+                        <View className="picker-row">
+                          <Picker
+                            mode="date"
+                            value={values[f.key] || todayString()}
+                            start={f.minToday ? todayString() : undefined}
+                            onChange={(e) => update(f.key, String(e.detail.value))}
+                          >
+                            <View className="form-input picker-input">
+                              <Text>{values[f.key] || '未设置'}</Text>
+                              <Icon name="chevron-down" className="picker-arrow" />
+                            </View>
+                          </Picker>
+                          {!f.required && values[f.key] && (
+                            <Button
+                              className="link-button date-clear"
+                              onClick={() => update(f.key, '')}
+                            >
+                              清除
+                            </Button>
+                          )}
+                        </View>
+                      ) : f.type === 'textarea' ? (
+                        <Textarea
+                          className="form-input textarea"
+                          maxlength={-1}
+                          value={values[f.key]}
+                          placeholder={f.placeholder}
+                          placeholderClass="input-placeholder"
+                          cursorSpacing={24}
+                          adjustPosition
+                          focus={focusKey === f.key}
+                          onInput={(e) => update(f.key, e.detail.value)}
+                        />
+                      ) : (
+                        <Input
+                          className="form-input"
+                          type={f.type || 'text'}
+                          maxlength={500}
+                          value={values[f.key]}
+                          placeholder={f.placeholder}
+                          placeholderClass="input-placeholder"
+                          cursorSpacing={24}
+                          adjustPosition
+                          focus={focusKey === f.key}
+                          onBlur={() => setFocusKey('')}
+                          onInput={(e) => update(f.key, e.detail.value)}
+                        />
                       )}
-                    </View>
-                  ) : f.type === 'textarea' ? (
-                    <Textarea
-                      className="form-input textarea"
-                      maxlength={-1}
-                      value={values[f.key]}
-                      placeholder={f.placeholder}
-                      placeholderClass="input-placeholder"
-                      cursorSpacing={24}
-                      adjustPosition
-                      focus={focusKey === f.key}
-                      onInput={(e) => update(f.key, e.detail.value)}
-                    />
-                  ) : (
-                    <Input
-                      className="form-input"
-                      type={f.type || 'text'}
-                      maxlength={500}
-                      value={values[f.key]}
-                      placeholder={f.placeholder}
-                      placeholderClass="input-placeholder"
-                      cursorSpacing={24}
-                      adjustPosition
-                      focus={focusKey === f.key}
-                      onBlur={() => setFocusKey('')}
-                      onInput={(e) => update(f.key, e.detail.value)}
-                    />
+                      {f.help && <Text className="field-help">{f.help}</Text>}
+                      {f.type === 'tags' && f.manageChoices && (
+                        <Link onClick={f.manageChoices}>管理全部标签</Link>
+                      )}
+                      {f.counter ? (
+                        <Text className="field-help">{f.counter(values[f.key] || '')}</Text>
+                      ) : f.maxLength ? (
+                        <Text className="field-help">
+                          {(values[f.key] || '').trim().length}/{f.maxLength}
+                        </Text>
+                      ) : null}
+                      {staleDraft && f.value !== values[f.key] && (
+                        <Text className="field-help">最新内容：{f.value || '未填写'}</Text>
+                      )}
+                      {errors[f.key] && <Text className="field-error">{errors[f.key]}</Text>}
+                    </>
                   )}
-                  {f.help && <Text className="field-help">{f.help}</Text>}
-                  {f.counter ? (
-                    <Text className="field-help">{f.counter(values[f.key] || '')}</Text>
-                  ) : f.maxLength ? (
-                    <Text className="field-help">
-                      {(values[f.key] || '').trim().length}/{f.maxLength}
-                    </Text>
-                  ) : null}
-                  {staleDraft && f.value !== values[f.key] && (
-                    <Text className="field-help">最新内容：{f.value || '未填写'}</Text>
-                  )}
-                  {errors[f.key] && <Text className="field-error">{errors[f.key]}</Text>}
                   {headerPosition === index + 1 && header}
                 </View>
               )

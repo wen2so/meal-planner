@@ -2,11 +2,14 @@ import { PropsWithChildren } from 'react'
 import './app.css'
 import { RecoveryBoundary } from './components/Recovery'
 import { PlannerProvider } from './services/provider'
+import { MotionProvider } from './services/motion'
 
 export default function App({ children }: PropsWithChildren) {
   return (
     <RecoveryBoundary>
-      <PlannerProvider>{children}</PlannerProvider>
+      <MotionProvider>
+        <PlannerProvider>{children}</PlannerProvider>
+      </MotionProvider>
     </RecoveryBoundary>
   )
 }

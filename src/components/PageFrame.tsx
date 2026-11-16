@@ -10,14 +10,18 @@ import { routeUrl } from '../services/navigation'
 import { APP_NAME, APP_TAGLINE } from '../brand'
 import { MealSelectionProvider, MealBasket } from './MealBasket'
 import { mealDish } from '../domain'
+import { FoodMotion } from './FoodMotion'
+import { useMotion } from '../services/motion'
 
 export function PageFrame(props: PropsWithChildren<{ screen: Screen }>) {
   const boot = usePlannerBoot()
+  const { mode } = useMotion()
   const params = useRouter().params
   if (!boot.ready)
     return (
-      <View className="page-content startup">
+      <View className={'page-content startup motion-' + mode}>
         <Text className="page-title">美味予你</Text>
+        {!boot.error && <FoodMotion kind="table" label="正在准备你的小餐桌" />}
         <Text className="muted">{boot.error || '正在打开你的餐桌…'}</Text>
         {boot.error && <Primary onClick={() => void boot.reload()}>重新打开</Primary>}
       </View>
@@ -31,6 +35,7 @@ function ReadyPageFrame({
 }: PropsWithChildren<{ screen: Screen; params: Record<string, string | undefined> }>) {
   const parent = usePlanner(),
     boot = usePlannerBoot()
+  const { mode } = useMotion()
   const [invitation, setInvitation] = useState<{
     spaceId: string
     token: string
@@ -152,7 +157,7 @@ function ReadyPageFrame({
   return (
     <Planner.Provider value={value}>
       <MealSelectionProvider>
-        <View className={'app-shell native-page screen-' + screen}>
+        <View className={'app-shell native-page screen-' + screen + ' motion-' + mode}>
           {boot.error && (
             <View className="sync-banner row between">
               <Text>网络暂时不可用，已保留上次内容</Text>

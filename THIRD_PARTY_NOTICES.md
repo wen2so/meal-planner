@@ -1,5 +1,7 @@
 # 第三方许可
 
+城市名称繁简转换使用 [opencc-js](https://github.com/nk2028/opencc-js) 及其 opencc-data 字典，分别遵循 [MIT](THIRD_PARTY_LICENSES/opencc-js-MIT.txt) 与 [Apache-2.0](THIRD_PARTY_LICENSES/opencc-data-Apache-2.0.txt) 许可。
+
 `src/assets/icons/` 中的界面图标由 [Lucide](https://lucide.dev/) 生成，遵循以下许可。
 
 ISC License

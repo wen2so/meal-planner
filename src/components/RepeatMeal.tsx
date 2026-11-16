@@ -26,7 +26,7 @@ export function RepeatMeal({ previous }: { previous: Meal }) {
   )
   const people = s.members.filter((m) => diners.includes(m.id)),
     dishes = previous.dishes.filter((d) => ids.includes(d.id))
-  const invalid = dishes.some((d) => !!conflict(d, people))
+  const invalid = dishes.some((d) => !!conflict(d, people, s.dietOptions))
   const validAmount = Number(servings) >= 1 && Number(servings) <= 20
   const missing = validAmount ? shortages(s, dishes, Number(servings), Date.now()) : []
   async function repeat() {
@@ -78,13 +78,15 @@ export function RepeatMeal({ previous }: { previous: Meal }) {
         <Input
           className="inline-amount"
           type="digit"
+          cursorSpacing={24}
+          adjustPosition
           value={servings}
           onInput={(e) => setServings(e.detail.value)}
         />
       </View>
       <View className="confirmed-menu">
         {previous.dishes.map((d) => {
-          const why = conflict(d, people),
+          const why = conflict(d, people, s.dietOptions),
             selected = ids.includes(d.id)
           return (
             <View className="basket-item" key={d.id}>

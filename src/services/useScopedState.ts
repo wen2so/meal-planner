@@ -2,7 +2,21 @@ import { useContext, useRef, useState } from 'react'
 import type { SetStateAction, Dispatch } from 'react'
 import Taro from '@tarojs/taro'
 import { Planner } from './context'
+import type { PlannerContext } from './context'
 import { draftKey, restoreDraft } from './draft-data'
+
+/** 草稿归属与页面对象；重新识别时用它把已填内容迁到新任务。 */
+export function scopedObject(context: PlannerContext) {
+  return (
+    context.screen +
+    ':' +
+    (context.screen === 'detail'
+      ? context.dishId
+      : ['meal', 'cooking', 'shopping', 'complete'].includes(context.screen)
+        ? context.mealId
+        : '')
+  )
+}
 
 /** 按用户、餐桌及对象隔离输入，写入失败时继续保留本次界面状态。 */
 export function useScopedState<T>(
@@ -11,15 +25,7 @@ export function useScopedState<T>(
   revision?: number
 ): [T, Dispatch<SetStateAction<T>>, () => void, boolean] {
   const context = useContext(Planner)
-  const object = context
-    ? context.screen +
-      ':' +
-      (context.screen === 'detail'
-        ? context.dishId
-        : ['meal', 'cooking', 'shopping', 'complete'].includes(context.screen)
-          ? context.mealId
-          : '')
-    : 'app'
+  const object = context ? scopedObject(context) : 'app'
   const key = context
     ? draftKey(context.session.actorId, context.session.activeSpaceId, object, field)
     : ''

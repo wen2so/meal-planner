@@ -120,7 +120,7 @@ test('repeating a historical menu checks current people, preserves snapshots and
   legacy.meals[0].dishes[0].ingredients = [{ name: '神秘酱', qty: 1, unit: 'g' }]
   legacy.meals[0].dishes[0].verified = true
   legacy.meals[0].dishes[0].allergenReview = []
-  assert.throws(() => execute(legacy, actor, 'meal.repeat', data, env()), /核对/)
+  assert.equal(execute(legacy, actor, 'meal.repeat', data, env()).space.meals.length, 2)
   const collected = execute(
     legacy,
     actor,
@@ -198,7 +198,7 @@ test('AI recipes stay inside the meal, snapshot at confirmation, and collect ide
   s.dishes.at(-1)!.name = '收藏后改名'
   assert.equal(s.meals[0].dishes[0].name, '新菜')
 })
-test('unreviewed generated recipes cannot bypass dietary restrictions and application is atomic', () => {
+test('generated recipes cannot bypass dietary restrictions and application is atomic', () => {
   const { s, actor } = setup()
   s.members[0].avoids = ['香菜']
   const before = JSON.stringify(s)
@@ -211,12 +211,18 @@ test('unreviewed generated recipes cannot bypass dietary restrictions and applic
         {
           mealId: s.meals[0].id,
           revision: s.meals[0].revision,
-          recipes: [{ ...s.dishes[0], id: 'unreviewed', verified: true }],
+          recipes: [
+            {
+              ...s.dishes[0],
+              id: 'unreviewed',
+              ingredients: [{ name: '香菜', qty: 1, unit: 'g' }],
+            },
+          ],
           dishIds: ['unreviewed'],
         },
         env()
       ),
-    /人工核对/
+    /禁忌冲突/
   )
   assert.equal(JSON.stringify(s), before)
 })

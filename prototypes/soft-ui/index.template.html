@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>美味予你 · 杏桃日常 · 交互原型</title>
+<!--STYLE-->
+</head>
+<body>
+<!--ICONS-->
+<div class="review-shell">
+  <aside class="review-nav" aria-label="原型页面目录">
+    <a class="studio-brand" href="#home"><span class="brand-mark">m<span>·</span></span><span>美味予你<small>杏桃日常 / V03</small></span></a>
+    <div class="nav-intro">柔和活泼，紧凑一点。</div>
+    <nav id="page-nav"></nav>
+    <div class="nav-bottom"><span class="live-dot"></span> 本地交互原型 · 示例数据</div>
+  </aside>
+  <main class="review-main">
+    <header class="review-header">
+      <div class="review-title"><button class="review-icon" data-action="directory" aria-label="打开页面目录">☰</button><span id="review-breadcrumb">日常 / 今天</span><span class="version-pill">V 03</span></div>
+      <div class="review-tools"><button data-action="overview" class="review-button">页面总览</button><button data-action="inspector" class="review-button inspector-trigger">说明与意见</button><button data-action="reset" class="review-button">重置体验</button><button data-action="focus" class="review-button" id="focus-button">专注预览</button></div>
+    </header>
+    <div class="review-stage">
+      <section class="phone-area" aria-label="手机预览">
+        <div class="phone-meta"><span>杏桃 · 奶油白</span><span id="phone-dimension">390 × 适应高度</span></div>
+        <div class="phone" id="phone">
+          <div class="status-bar"><span>9:41</span><span class="status-icons"><svg class="icon"><use href="#i-signal"></use></svg><svg class="icon"><use href="#i-wifi"></use></svg><svg class="icon"><use href="#i-battery-full"></use></svg></span></div>
+          <header class="app-header" id="app-header"></header>
+          <div class="app-scroll" id="app-scroll"><div id="app"></div></div>
+          <div id="app-footer"></div>
+          <nav class="tabbar" id="tabbar" aria-label="应用主导航"></nav>
+          <div class="home-indicator"></div>
+          <div id="modal-root"></div>
+          <div class="toast" id="toast" role="status" aria-live="polite"></div>
+        </div>
+        <div class="phone-caption"><span class="live-dot"></span> 点击按钮体验流程，向下滚动查看完整页面</div>
+      </section>
+      <aside class="inspector" id="inspector" aria-label="页面说明与评审"></aside>
+    </div>
+    <section id="overview" class="overview" hidden></section>
+  </main>
+</div>
+<div id="review-overlay"></div>
+<!--SCRIPTS-->
+</body>
+</html>

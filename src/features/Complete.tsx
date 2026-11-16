@@ -1,15 +1,17 @@
 import { useState } from 'react'
 import { View, Text, Button, Image, Input } from '@tarojs/components'
+import Taro from '@tarojs/taro'
 import { useScopedState } from '../services/useScopedState'
 import { usePlanner, useSpace } from '../services/context'
 import { MealReviewCard } from '../components/MealReviewCard'
-import { Primary, Link, NavLink, Empty, Tag, confirm } from '../components/ui'
+import { Primary, Link, NavLink, Empty, Tag, confirm, notify, ErrorBanner } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { canManageMeal } from '../domain'
 import { requirements, available, ingredientKey } from '../domain/recommend'
 import { photoUrl } from '../services/photos'
 import { dateWithWeek, monthLabel } from '../services/format'
 import { usePageTitle } from '../services/pageTitle'
+import { FoodMotion } from '../components/FoodMotion'
 export function CompletePage() {
   const p = usePlanner(),
     s = useSpace(),
@@ -34,6 +36,15 @@ export function CompletePage() {
   const done = m.status === 'completed',
     base = done ? m.consumed || [] : requirements(m.dishes, m.servings),
     stock = available(s, Date.now())
+  const closers = s.members
+    .filter((member) => member.role !== 'member' || member.id === m.creatorId)
+    .map((member) => member.name)
+  const closerNames = closers.join('、') || '发起人或管理员'
+  function remind() {
+    if (!m) return
+    const message = `${dateWithWeek(m.date)} 的「${m.name}」做完啦，记得核对用量、完成这餐记录～`
+    void Taro.setClipboardData({ data: message }).then(() => notify('提醒语已复制，粘贴给家人即可'))
+  }
   const currentAmount = (i: (typeof base)[number]) =>
     actual[ingredientKey(i)] === undefined ? i.qty : Number(actual[ingredientKey(i)])
   const insufficient =
@@ -73,9 +84,9 @@ export function CompletePage() {
     }
   }
   return (
-    <View className="page-content">
+    <View className="page-content has-sticky-actions">
       <View className="completion-heading">
-        <Icon name={done ? 'circle-check' : 'utensils'} />
+        {done ? <FoodMotion kind="success" /> : <Icon name="utensils" />}
         <Text className="page-title">{done ? '这一餐，记下来了' : '做完了，记个账'}</Text>
         <Text className="muted">
           {dateWithWeek(m.date)} · {m.name} · {m.servings} 人份
@@ -152,6 +163,8 @@ export function CompletePage() {
                     <Input
                       className="inline-amount"
                       type="digit"
+                      cursorSpacing={24}
+                      adjustPosition
                       value={
                         actual[ingredientKey(i)] === undefined
                           ? String(i.qty)
@@ -197,26 +210,46 @@ export function CompletePage() {
         </View>
       )}
       {done && <MealReviewCard input={{ mealId: m.id, revision: m.revision }} />}
-      {error && <Text className="field-error">{error}</Text>}
-      {done ? (
-        <View>
-          <Primary
-            onClick={() =>
-              p.go('recommend', undefined, { fromMealId: m.id, newMeal: 'yes', mealId: '' })
+      {done && canManageMeal(s, p.session.actorId, m) && (
+        <Link
+          className="danger-link"
+          onClick={async () => {
+            if (
+              await confirm('删除这条历史菜单？', '只删除用餐记录，当前库存不会退回或再次扣减。')
+            ) {
+              await p.run('meal.delete', { mealId: m.id, revision: m.revision }, '用餐记录已删除')
+              p.go('history')
             }
-          >
-            再安排这一餐
-          </Primary>
-          <Link onClick={() => p.goTab('home')}>回到今天</Link>
-        </View>
-      ) : canManageMeal(s, p.session.actorId, m) ? (
-        <Primary disabled={p.busy || !!insufficient.length} onClick={() => void complete()}>
-          {skip ? '确认只记录用餐' : '确认消耗，完成这一餐'}
-        </Primary>
-      ) : (
-        <Text className="muted">请发起人或管理员完成这餐记录。</Text>
+          }}
+        >
+          删除这条记录
+        </Link>
       )}
-      <Link onClick={() => p.go('meal', m.id)}>返回这餐菜单</Link>
+      <ErrorBanner message={error} actionLabel="重试" onAction={() => void complete()} />
+      <View className="sticky-actions">
+        {done ? (
+          <View>
+            <Primary
+              onClick={() =>
+                p.go('recommend', undefined, { fromMealId: m.id, newMeal: 'yes', mealId: '' })
+              }
+            >
+              再安排这一餐
+            </Primary>
+            <Link onClick={() => p.goTab('home')}>回到今天</Link>
+          </View>
+        ) : canManageMeal(s, p.session.actorId, m) ? (
+          <Primary disabled={p.busy || !!insufficient.length} onClick={() => void complete()}>
+            {skip ? '确认只记录用餐' : '确认消耗，完成这一餐'}
+          </Primary>
+        ) : (
+          <View>
+            <Text className="muted">请 {closerNames} 核对用量并完成这餐记录。</Text>
+            <Primary onClick={remind}>提醒 TA 收尾</Primary>
+          </View>
+        )}
+        <Link onClick={() => p.goBackTo('meal')}>返回这餐菜单</Link>
+      </View>
     </View>
   )
 }
@@ -236,7 +269,27 @@ export function HistoryPage() {
       .sort((a, b) => b.date.localeCompare(a.date))
   return (
     <View className="page-content">
-      <Text className="page-title">一起吃过的日子</Text>
+      <View className="row between">
+        <Text className="page-title">一起吃过的饭</Text>
+        {!!meals.length &&
+          s.members.find((member) => member.id === p.session.actorId)?.role !== 'member' && (
+            <Button
+              className="icon-button"
+              aria-label="删除全部历史菜单"
+              onClick={async () => {
+                if (
+                  await confirm(
+                    '删除全部历史菜单？',
+                    '只删除用餐记录，菜谱、当前餐次和库存保持原样。'
+                  )
+                )
+                  await p.run('meal.deleteHistory', { revision: s.revision }, '历史菜单已删除')
+              }}
+            >
+              <Icon name="trash-2" />
+            </Button>
+          )}
+      </View>
       <Text className="muted">菜名和配方保留当时的版本，回忆不会被后来的编辑覆盖。</Text>
       {meals.length ? (
         Object.entries(groups).map(([month, items]) => (
@@ -255,6 +308,28 @@ export function HistoryPage() {
                     {dateWithWeek(m.date)} · {m.name}
                   </Text>
                   <Tag>{m.servings} 人份</Tag>
+                  {canManageMeal(s, p.session.actorId, m) && (
+                    <Button
+                      className="icon-button danger-icon"
+                      aria-label={'删除' + m.date + m.name}
+                      onClick={async (event) => {
+                        event.stopPropagation()
+                        if (
+                          await confirm(
+                            '删除这条历史菜单？',
+                            '仅删除这次用餐记录，当前库存不会退回或再次扣减。'
+                          )
+                        )
+                          await p.run(
+                            'meal.delete',
+                            { mealId: m.id, revision: m.revision },
+                            '用餐记录已删除'
+                          )
+                      }}
+                    >
+                      <Icon name="trash-2" />
+                    </Button>
+                  )}
                 </View>
                 <View className="history-photos">
                   {m.dishes.slice(0, 3).map((d) => (

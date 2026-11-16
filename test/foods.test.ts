@@ -36,21 +36,20 @@ test('allergy aliases, food aliases and explicit combinations share the same con
   assert.equal(conflict(dish, [member]), '')
   member.preferences = ['不吃牛']
   dish.ingredients = [{ name: '牛油果', qty: 1, unit: '个' }]
-  assert.match(conflict(dish, [member]), /待核对/)
-  assert.doesNotMatch(conflict(dish, [member]), /冲突/)
+  assert.equal(conflict(dish, [member]), '')
 })
 
-test('unknown constraints and unknown ingredient relations require review; ordinary labels do not', () => {
+test('custom choices and unreviewed recipes do not require a manual review', () => {
   const space = sampleSpace(),
     member = space.members[0],
     dish = space.dishes[0]
   member.preferences = []
   member.allergies = ['未知过敏原']
-  assert.equal(memberConstraints(member)[0].status, 'needs_review')
-  assert.match(conflict(dish, [member]), /待核对/)
+  assert.equal(memberConstraints(member)[0].status, 'known')
+  assert.equal(conflict(dish, [member]), '')
   member.allergies = ['花生']
   dish.ingredients = [{ name: '复合调料', qty: 1, unit: 'g' }]
-  assert.match(conflict(dish, [member]), /待核对/)
+  assert.equal(conflict(dish, [member]), '')
   dish.allergenReview = ['复合调料']
   assert.equal(conflict(dish, [member]), '')
   dish.ingredients = [{ name: '番茄', qty: 1, unit: 'g' }]
@@ -58,11 +57,13 @@ test('unknown constraints and unknown ingredient relations require review; ordin
   dish.allergens = []
   assert.equal(conflict(dish, [member]), '')
   dish.verified = false
-  assert.match(conflict(dish, [member]), /尚未人工核对/)
+  assert.equal(conflict(dish, [member]), '')
   dish.verified = true
   dish.ingredients = [{ name: '食用油', qty: 10, unit: 'g' }]
   dish.allergenReview = []
-  assert.match(conflict(dish, [member]), /待核对/)
+  assert.equal(conflict(dish, [member]), '')
+  dish.allergens = ['花生']
+  assert.match(conflict(dish, [member]), /冲突/)
 })
 
 test('recommendation, draw, selection and confirmation enforce compound dislikes', () => {

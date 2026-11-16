@@ -207,6 +207,7 @@ export class RemoteClient implements PlannerClient {
         'purchase.confirm',
         'stock.update',
         'stock.adjust',
+        'stock.delete',
         'meal.complete',
         'stock.addMany',
       ].includes(command) &&
@@ -218,9 +219,20 @@ export class RemoteClient implements PlannerClient {
     const pending: Record<string, string> = Taro.getStorageSync(operationKey) || {}
     const fingerprint = stableJson({ command, data })
     const once =
-      ['dish.create', 'meal.create', 'meal.applyPlan', 'meal.repeat', 'dish.collect'].includes(
-        command
-      ) && !payload.requestId
+      [
+        'dish.create',
+        'meal.create',
+        'meal.applyPlan',
+        'meal.repeat',
+        'dish.collect',
+        'dish.delete',
+        'diet.save',
+        'diet.delete',
+        'tag.save',
+        'tag.delete',
+        'meal.delete',
+        'meal.deleteHistory',
+      ].includes(command) && !payload.requestId
     if (once) {
       payload.requestId = pending[fingerprint] || newId()
       pending[fingerprint] = String(payload.requestId)

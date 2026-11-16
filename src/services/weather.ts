@@ -1,6 +1,6 @@
 import Taro from '@tarojs/taro'
 import type { Weather } from '../domain/recommend'
-import { validLocation } from './city-data'
+import { simplifiedCityText, validLocation } from './city-data'
 import type { GeoLocation } from './city-data'
 
 export const cities: Record<string, [number, number]> = {
@@ -79,7 +79,7 @@ async function requestWeather(
     if (response.statusCode !== 200 || !Number.isFinite(response.data.current?.temperature_2m))
       return null
     return {
-      city,
+      city: simplifiedCityText(city),
       latitude,
       longitude,
       temperature: response.data.current.temperature_2m,
@@ -93,7 +93,9 @@ async function requestWeather(
 function cached(key: string): Weather | null {
   try {
     const value = Taro.getStorageSync(key) as Weather
-    return value && Date.now() - value.fetchedAt < 2 * 3600000 ? value : null
+    return value && Date.now() - value.fetchedAt < 2 * 3600000
+      ? { ...value, city: simplifiedCityText(value.city || '') }
+      : null
   } catch {
     return null
   }

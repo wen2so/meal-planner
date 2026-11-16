@@ -61,11 +61,22 @@ export function recommend(
     weather?: Weather
     excludeIds?: string[]
     existingDishIds?: string[]
+    avoids?: string[]
+    allergies?: string[]
   }
 ): Recommendation[] {
   requireThat(options.diners.length > 0, '先选择就餐成员')
   const diners = options.diners.map((id) => memberOf(s, id)),
     stock = available(s, options.now)
+  if (options.avoids?.length || options.allergies?.length)
+    diners.push({
+      id: 'meal-only',
+      name: '本餐',
+      role: 'member',
+      preferences: [],
+      allergies: options.allergies || [],
+      avoids: options.avoids || [],
+    })
   const recent = s.meals
     .filter((m) => m.status === 'completed' && (m.completedAt || 0) > options.now - 3 * 86400000)
     .flatMap((m) => m.dishes.map((d) => d.id))
@@ -73,7 +84,7 @@ export function recommend(
     .filter(
       (d) =>
         !d.archived &&
-        !conflict(d, diners) &&
+        !conflict(d, diners, s.dietOptions) &&
         d.minutes <= options.maxMinutes &&
         !(options.excludeIds || []).includes(d.id) &&
         !(options.existingDishIds || []).includes(d.id) &&
@@ -144,14 +155,13 @@ export function recommend(
     .sort((a, b) => b.score - a.score || a.dish.id.localeCompare(b.dish.id))
   const chosen: Recommendation[] = []
   const existing = s.dishes.filter((d) => (options.existingDishIds || []).includes(d.id))
-  const fits = (item: Recommendation) =>
-    !options.inventoryOnly ||
-    !shortages(
-      s,
-      [...existing, ...chosen.map((r) => r.dish), item.dish],
-      options.servings,
-      options.now
-    ).length
+  const fits = (item: Recommendation) => {
+    const dishes = [...existing, ...chosen.map((r) => r.dish), item.dish]
+    return (
+      dishes.reduce((total, dish) => total + dish.minutes, 0) <= options.maxMinutes &&
+      (!options.inventoryOnly || !shortages(s, dishes, options.servings, options.now).length)
+    )
+  }
   for (const category of ['主菜', '配菜', '汤羹'] as const) {
     const item = candidates.find(
       (r) =>

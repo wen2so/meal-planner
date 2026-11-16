@@ -65,7 +65,7 @@ test('manual compaction is manager-only, keeps the latest records and drops orph
   }
 })
 
-test('only managers can delete cancelled meals; confirmed meals stay as history', () => {
+test('only managers can delete finished meals; active meals cannot be deleted', () => {
   let space = sampleSpace()
   space = execute(
     space,
@@ -76,7 +76,7 @@ test('only managers can delete cancelled meals; confirmed meals stay as history'
   ).space
   assert.throws(
     () => execute(space, 'sample-me', 'meal.delete', { mealId: 'id' }, env),
-    /只能删除已取消/
+    /只能删除已结束/
   )
   space = execute(space, 'sample-me', 'meal.cancel', { mealId: 'id' }, env).space
   assert.throws(

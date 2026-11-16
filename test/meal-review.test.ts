@@ -71,6 +71,7 @@ test('review context scales ingredients, keeps hard checks and omits identity fi
   assert.ok(!JSON.stringify(context).includes(actor))
   assert.ok(!JSON.stringify(context).includes('openid'))
   s.members[0].allergies = ['未知过敏原']
+  s.dishes[1].allergens = ['未知过敏原']
   assert.ok(mealReviewContext(s, actor, input, env.now).hardChecks.length)
   assert.throws(() => mealReviewContext(s, 'outsider', input, env.now), /尚未加入/)
 })

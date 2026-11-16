@@ -8,6 +8,7 @@ import { requirements } from '../domain/recommend'
 import { canManageMeal } from '../domain'
 import { Primary, Link, Empty, Tag } from '../components/ui'
 import { Icon } from '../components/Icon'
+import { FoodMotion } from '../components/FoodMotion'
 export function CookingPage() {
   const p = usePlanner(),
     s = useSpace(),
@@ -47,7 +48,7 @@ export function CookingPage() {
     ),
     total = m.dishes.reduce((sum, d) => sum + d.steps.length, 0)
   return (
-    <View className="page-content cooking-page">
+    <View className="page-content cooking-page has-sticky-actions">
       <View className="row between">
         <Text className="page-title">开始做饭</Text>
         <Tag>
@@ -62,7 +63,10 @@ export function CookingPage() {
           <Button
             className={'filter ' + (dish.id === d.id ? 'selected' : '')}
             key={dish.id}
-            onClick={() => setDishId(dish.id)}
+            onClick={() => {
+              setDishId(dish.id)
+              void Taro.pageScrollTo({ scrollTop: 0 }).catch(() => {})
+            }}
           >
             {dish.name}
           </Button>
@@ -109,7 +113,7 @@ export function CookingPage() {
                 次
               </Text>
             )}
-            {a.loading && <Text className="muted">正在整理准备顺序…</Text>}
+            {a.loading && <FoodMotion kind="mix" label="小桃来搭把手" />}
             {a.error && <Text className="small-muted">{a.error}</Text>}
             <Text className="muted">{a.task?.output?.summary}</Text>
             {a.task?.output?.guide?.map((g, i) => (
@@ -120,11 +124,15 @@ export function CookingPage() {
           </View>
         )}
       </View>
-      <Primary onClick={() => p.go('complete', m.id)}>
-        {canFinish ? '做完了，核对消耗' : '查看本餐用量'}
-      </Primary>
-      {!canFinish && <Text className="small-muted">核对消耗和完成记录由发起人或管理员确认。</Text>}
-      <Link onClick={() => p.go('meal', m.id)}>返回这餐菜单</Link>
+      <View className="sticky-actions">
+        <Primary onClick={() => p.go('complete', m.id)}>
+          {canFinish ? '做完了，核对消耗' : '查看本餐用量'}
+        </Primary>
+        {!canFinish && (
+          <Text className="small-muted">核对消耗和完成记录由发起人或管理员确认。</Text>
+        )}
+        <Link onClick={() => p.goBackTo('meal')}>返回这餐菜单</Link>
+      </View>
     </View>
   )
 }

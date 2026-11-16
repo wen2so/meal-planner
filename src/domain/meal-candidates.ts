@@ -31,16 +31,16 @@ export function mealDishes(space: Space, meal: Meal): Dish[] {
         .filter((d): d is Dish => !!d)
     : meal.dishes
 }
-export function mealPeople(space: Space, meal: Pick<Meal, 'diners' | 'avoids'>) {
+export function mealPeople(space: Space, meal: Pick<Meal, 'diners' | 'avoids' | 'allergies'>) {
   const people = space.members.filter((m) => meal.diners.includes(m.id))
-  if (meal.avoids?.length)
+  if (meal.avoids?.length || meal.allergies?.length)
     people.push({
       id: 'meal-only',
       name: '本餐',
       role: 'member',
       preferences: [],
-      allergies: [],
-      avoids: meal.avoids,
+      allergies: meal.allergies || [],
+      avoids: meal.avoids || [],
     })
   return people
 }
@@ -57,7 +57,7 @@ function setSelection(space: Space, meal: Meal, actor: string, ids: string[]) {
   for (const id of ids) {
     const dish = mealDish(space, meal, id)
     requireThat(dish, '菜品不存在或已归档')
-    const why = conflict(dish, people)
+    const why = conflict(dish, people, space.dietOptions)
     requireThat(!why, `${dish.name}：${why}`)
   }
   meal.selections[actor] = ids
@@ -86,6 +86,7 @@ export function applyMealCandidate(
     saved.source = dish.source
     saved.collectedFrom = source
     space.dishes.push(saved)
+    space.tags = [...new Set([...(space.tags || []), ...saved.tags])]
     return saved.id
   }
   if (action === 'meal.recipe.update') {
@@ -99,6 +100,7 @@ export function applyMealCandidate(
     const old = meal.candidates?.find((dish) => dish.id === data.id)
     requireThat(old, '本餐临时配方不存在')
     const updated = recipe(data, old, actor, env)
+    space.tags = [...new Set([...(space.tags || []), ...updated.tags])]
     updated.source = old.source
     meal.candidates = meal.candidates!.map((dish) => (dish.id === old.id ? updated : dish))
     meal.revision++
@@ -158,13 +160,15 @@ export function applyMealCandidate(
     Array.isArray(data.recipes || []) && ((data.recipes as unknown[]) || []).length <= 20,
     '请核对本餐新菜'
   )
-  meal.avoids = [...new Set([...(meal.avoids || []), ...strings(data.avoids || [])])]
+  if (data.avoids !== undefined) meal.avoids = strings(data.avoids)
+  if (data.allergies !== undefined) meal.allergies = strings(data.allergies)
   const mapping = new Map<string, string>()
   const reviewed = strings(data.reviewedRecipeIds || [])
   for (const raw of (data.recipes || []) as Record<string, unknown>[]) {
     const key = text(raw.id, '新菜标识', 100)
     requireThat(!mapping.has(key), '新菜标识重复')
     const dish = recipe({ ...raw, verified: reviewed.includes(key) }, {}, actor, env)
+    space.tags = [...new Set([...(space.tags || []), ...dish.tags])]
     dish.source = 'ai'
     mapping.set(key, dish.id)
     meal.candidates ||= []

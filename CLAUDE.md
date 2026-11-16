@@ -89,7 +89,9 @@
 ### 业务规则
 
 - 邀请 24 小时有效、使用一次、可撤销。
-- 菜品编辑检查 `revision`；归档保留配方和用餐历史。
+- 菜品编辑和删除检查 `revision`；删除同步移除当前选菜和想吃标记，已确认及历史配方快照保留。
+- 饮食选项库统一维护过敏原、不吃的食材及别名；菜谱和个人/本餐偏好从库中选择，按已登记信息匹配，不引入人工核对门槛。
+- 标签、饮食选项、库存批次和已完成历史支持删除；历史删除不得调整库存，涉及共享数据的写入继续检查权限、版本和防重。
 - 点菜按成员独立保存；确认菜单检查最新 revision 并再次校验禁忌；确认和取消不扣库存。
 - AI 新菜先留在本餐 `candidates`，确认保存快照，收藏才创建家中菜谱；本餐临时禁忌与成员禁忌共用服务端判断。
 - 采购、盘点、批量入库及完成用餐检查 `inventoryRevision`；冲突保留输入，结果未知时保留原请求正文以便重试。
@@ -103,7 +105,9 @@
 - 界面图标统一使用 Lucide，禁止再用 `♥ / ✓ / ＋ / ›` 等文字符号或 emoji 当按钮图标。
 - 新图标：在 `scripts/generate-icons.cjs` 的清单中加入 Lucide 名称和颜色 → `npm run icons` → 在组件中使用 `IconName`。提交生成的 PNG 与 `src/assets/icons.ts`。
 - 微信小程序对 SVG / Data URI 支持不稳定，Taro 配置使用 `imageUrlLoaderOption.limit: -1` 强制输出 PNG 文件；不要改成内联。
-- 共享 UI 原语在 `src/components/ui.tsx`：`Primary`、`Link`、`NavLink`、`Tag`、`Empty`、`FormSheet`。优先复用，保持一致。
+- 共享 UI 原语在 `src/components/ui.tsx`：`Primary`、`Link`（支持 `disabled`）、`NavLink`、`Tag`、`Empty`、`FormSheet`、`ErrorBanner`（失败常驻页面并带重试动作）。优先复用，保持一致。
+- 采购、做饭、完成页的主操作放进 `.sticky-actions` 吸底栏，页面根加 `has-sticky-actions`；写操作失败用 `ErrorBanner` 给出可点动作，不要只弹 toast。
+- 主链路的「返回这一餐」用 `p.goBackTo('meal')` 回退到页面栈中最近的餐次页，不要用 `p.go('meal')` 反复压栈。
 - 不要在 `<Text>` 中嵌套 `<Icon>`、`<View>`、`<Tag>` 或 `<Button>`（微信 WXML 不支持）；用 `View` / `icon-text` 包一层。
 
 ### 风格

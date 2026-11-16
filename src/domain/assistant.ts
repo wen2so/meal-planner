@@ -1,7 +1,17 @@
-import { day, memberOf, mealOf, mealDishes, servingsValue, strings, requireThat } from './index.ts'
+import {
+  day,
+  memberOf,
+  mealOf,
+  mealDishes,
+  servingsValue,
+  strings,
+  requireThat,
+  conflict,
+} from './index.ts'
 import type { Dish, Space } from './index.ts'
 import { memberConstraints, inputTags } from './foods.ts'
 import { recommend, requirements } from './recommend.ts'
+import { defaultDietOptions } from './diet.ts'
 
 export type AssistantKind = 'meal.plan' | 'recipe.draft' | 'stock.parse' | 'cooking.guide'
 export interface AssistantInput {
@@ -18,6 +28,7 @@ export interface AssistantInput {
   maxMinutes?: number
   inventoryOnly?: boolean
   avoids?: string[]
+  allergies?: string[]
   weather?: { city: string; temperature: number; code: number; fetchedAt: number }
   previousTaskId?: string
   swapId?: string
@@ -68,10 +79,23 @@ export function assistantContext(space: Space, actor: string, input: AssistantIn
   const people = diners.map((id) => memberOf(space, id))
   const temporaryAvoids = [
     ...new Set([
-      ...(meal?.avoids || []),
-      ...strings(input.avoids || []),
+      ...strings(input.avoids === undefined ? meal?.avoids || [] : input.avoids),
       ...intentAvoids(input.text || ''),
     ]),
+  ]
+  const temporaryAllergies = strings(
+    input.allergies === undefined ? meal?.allergies || [] : input.allergies
+  )
+  const constrainedPeople = [
+    ...people,
+    {
+      id: 'meal-only',
+      name: '本餐',
+      role: 'member' as const,
+      preferences: [],
+      allergies: temporaryAllergies,
+      avoids: temporaryAvoids,
+    },
   ]
   requireThat(people.length > 0, '请先选择就餐成员')
   const servings = servingsValue(meal?.servings ?? input.servings ?? people.length)
@@ -82,13 +106,17 @@ export function assistantContext(space: Space, actor: string, input: AssistantIn
     inventoryOnly: false,
     light: true,
     excludeRecent: false,
+    avoids: temporaryAvoids,
+    allergies: temporaryAllergies,
     now,
   })
   const top = new Set(ranked.map((r) => r.dish.id))
   const candidates = [
     ...ranked.map((r) => r.dish),
     ...space.dishes.filter((d) => !d.archived && !top.has(d.id)),
-  ].slice(0, 40)
+  ]
+    .filter((d) => !conflict(d, constrainedPeople, space.dietOptions))
+    .slice(0, 40)
   const describe = (d: Dish) => ({
     id: d.id,
     name: d.name,
@@ -110,8 +138,21 @@ export function assistantContext(space: Space, actor: string, input: AssistantIn
     preferences: [...new Set(people.flatMap((m) => m.preferences))],
     constraints: [
       ...people.flatMap(memberConstraints),
-      ...memberConstraints({ allergies: [], preferences: [], avoids: temporaryAvoids }),
-    ].map((c) => ({ kind: c.kind, label: c.label, status: c.status })),
+      ...memberConstraints({
+        allergies: temporaryAllergies,
+        preferences: [],
+        avoids: temporaryAvoids,
+      }),
+    ].map((c) => ({ kind: c.kind, label: c.label, input: c.input, status: c.status })),
+    dietMappings: (space.dietOptions ?? defaultDietOptions())
+      .filter((option) =>
+        constrainedPeople.some((person) =>
+          (option.kind === 'allergen' ? person.allergies : person.avoids || []).includes(
+            option.name
+          )
+        )
+      )
+      .map(({ kind, name, aliases }) => ({ kind, name, aliases })),
     candidates: input.kind === 'meal.plan' ? candidates.map(describe) : [],
     currentDishes: meal ? mealDishes(space, meal).map(describe) : [],
     recipe: input.dishId
@@ -143,6 +184,7 @@ export function assistantContext(space: Space, actor: string, input: AssistantIn
     maxMinutes: input.maxMinutes || 60,
     inventoryOnly: !!input.inventoryOnly,
     temporaryAvoids,
+    temporaryAllergies,
     weather:
       input.weather &&
       Number.isFinite(input.weather.temperature) &&

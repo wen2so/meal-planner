@@ -1,5 +1,6 @@
 const { requireThat, recipe } = require('./lib/index.js')
 const { INPUT_UNITS } = require('./lib/validation.js')
+const { constraintReason } = require('./lib/foods.js')
 const VERSION = 'assistant-2'
 const clean = (value, max = 500) => (typeof value === 'string' ? value.trim().slice(0, max) : '')
 
@@ -50,7 +51,7 @@ function parseAssistant(raw, context) {
     }
   }
   const out = {
-    summary: clean(v.summary, 160) || '已整理好，请核对后使用',
+    summary: clean(v.summary, 160) || '小桃整理好啦',
     checks: (Array.isArray(v.checks) ? v.checks : []).slice(0, 6).map((s) => clean(s, 160)),
   }
   if (context.kind === 'meal.plan') {
@@ -68,6 +69,20 @@ function parseAssistant(raw, context) {
       seen.add(id)
       return { id, reason: clean(d.reason, 100), ...(existing ? {} : { recipe: draft(d.recipe) }) }
     })
+    const constraints = context.constraints || []
+    const diner = {
+      preferences: [],
+      allergies: constraints
+        .filter((item) => item.kind === 'allergen')
+        .map((item) => item.input || item.label),
+      avoids: constraints
+        .filter((item) => item.kind === 'ingredient')
+        .map((item) => item.input || item.label),
+    }
+    out.dishes = out.dishes.filter(
+      (item) => !item.recipe || !constraintReason(item.recipe, [diner], context.dietMappings || [])
+    )
+    requireThat(out.dishes.length > 0, '没有找到符合饮食选择的搭配，请调整条件', 'AI_FORMAT')
   } else if (context.kind === 'recipe.draft') out.recipe = draft(v.recipe)
   else if (context.kind === 'stock.parse') {
     requireThat(

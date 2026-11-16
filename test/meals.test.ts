@@ -84,9 +84,11 @@ test('batch selection adds several dishes for the current diner and rejects conf
     /不存在/
   )
   s.members[1].allergies = ['鱼类']
+  s = execute(s, 'sample-me', 'meal.chooseMany', { mealId: 'meal', dishIds: ['greens'] }, env).space
+  assert.ok(s.meals[0].selections['sample-me'].includes('greens'))
   assert.throws(
-    () => execute(s, 'sample-me', 'meal.chooseMany', { mealId: 'meal', dishIds: ['greens'] }, env),
-    /尚未人工核对/
+    () => execute(s, 'sample-me', 'meal.chooseMany', { mealId: 'meal', dishIds: ['fish'] }, env),
+    /禁忌冲突/
   )
 })
 test('hard allergy constraints apply to recommendation candidates and meal selection', () => {
@@ -116,17 +118,14 @@ test('hard allergy constraints apply to recommendation candidates and meal selec
     { name: '晚餐', date: '2026-10-20', diners: s.members.map((m) => m.id), servings: 3 },
     env
   ).space
-  assert.throws(
-    () =>
-      execute(
-        s,
-        'sample-yuan',
-        'meal.choose',
-        { mealId: 'meal', dishId: 'greens', selected: true },
-        env
-      ),
-    /尚未人工核对/
-  )
+  s = execute(
+    s,
+    'sample-yuan',
+    'meal.choose',
+    { mealId: 'meal', dishId: 'greens', selected: true },
+    env
+  ).space
+  assert.deepEqual(s.meals[0].selections['sample-yuan'], ['greens'])
   assert.throws(
     () =>
       execute(

@@ -14,11 +14,11 @@ const output = path.join(root, 'src/assets/icons')
 const lucideDir = path.join(path.dirname(require.resolve('lucide-static/package.json')), 'icons')
 
 const COLORS = {
-  green: '#345D43',
+  green: '#A46D50',
   white: '#FFFFFF',
-  orange: '#A85F2E',
-  muted: '#5B6E50',
-  nav: '#8B948D',
+  orange: '#B05B40',
+  muted: '#907862',
+  nav: '#B3A393',
 }
 
 // 名称: [Lucide 图标名, 颜色, 输出像素, 是否填充]

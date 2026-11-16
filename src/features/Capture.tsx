@@ -1,14 +1,16 @@
 import { View, Text, Textarea, Image } from '@tarojs/components'
-import { useRouter } from '@tarojs/taro'
+import Taro, { useRouter } from '@tarojs/taro'
 import { usePlanner, useSpace } from '../services/context'
-import { useScopedState } from '../services/useScopedState'
+import { useScopedState, scopedObject } from '../services/useScopedState'
+import { draftKey } from '../services/draft-data'
 import { useAssistant } from '../services/useAssistant'
 import { usePageTitle } from '../services/pageTitle'
 import { photoUrl, pickPhoto } from '../services/photos'
 import { newId } from '../services/ids'
-import { Primary, Link, notify } from '../components/ui'
+import { Primary, Link, ErrorBanner, notify } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { StockDraftEditor } from '../components/StockDraftEditor'
+import { FoodMotion } from '../components/FoodMotion'
 export function CapturePage() {
   const p = usePlanner(),
     s = useSpace()
@@ -19,7 +21,32 @@ export function CapturePage() {
   const [photo, setPhoto] = useScopedState('capture-photo:' + mode, '')
   const [nonce, setNonce] = useScopedState('capture-inbound-id:' + mode, newId)
   const a = useAssistant({ kind: mode === 'stock' ? 'stock.parse' : 'recipe.draft', text, photo })
-  const output = a.task?.status === 'done' && !a.stale ? a.task.output : undefined
+  // 家人改动会让上下文过期，但已完成的初稿不必消失：食材/菜谱入库不走方案校验，可以继续核对。
+  const shownTask = a.task?.status === 'done' ? a.task : a.previous
+  const output = shownTask?.status === 'done' ? shownTask.output : undefined
+  const assistantLeft =
+    s.limits?.assistant && s.limits.assistant.limit > 0
+      ? Math.max(0, s.limits.assistant.limit - s.limits.assistant.used)
+      : null
+  function rowsKey(taskId: string) {
+    return draftKey(p.session.actorId, s.id, scopedObject(p), 'stock-rows:' + taskId)
+  }
+  /** 重新识别会生成新任务 ID；把上一份逐项核对的数量迁过去，避免重填。 */
+  async function rerun() {
+    const oldId = shownTask?.id
+    const next = await a.refresh()
+    if (oldId && next?.id && next.id !== oldId) {
+      const from = rowsKey(oldId),
+        to = rowsKey(next.id)
+      try {
+        const saved = Taro.getStorageSync(from)
+        if (saved) Taro.setStorageSync(to, saved)
+        Taro.removeStorageSync(from)
+      } catch {
+        /* 本机空间不足时仍保留旧草稿，不打断核对 */
+      }
+    }
+  }
   function finishStock() {
     setText('')
     setPhoto('')
@@ -65,30 +92,55 @@ export function CapturePage() {
             </Link>
             {photo && <Link onClick={() => setPhoto('')}>移除</Link>}
           </View>
-          {s.limits?.assistant && s.limits.assistant.limit > 0 && (
+          {assistantLeft !== null && (
             <Text className="field-help">
-              今天还可让 AI 整理 {Math.max(0, s.limits.assistant.limit - s.limits.assistant.used)}{' '}
-              次
+              {assistantLeft > 0
+                ? `今天还可让 AI 整理 ${assistantLeft} 次`
+                : '今天的整理次数用完了，可以手动录入'}
             </Text>
           )}
           <Primary
-            disabled={!!a.loading || (!text.trim() && !photo) || text.length > 4000}
-            onClick={() => void a.start({ retry: true })}
+            disabled={
+              !!a.loading || assistantLeft === 0 || (!text.trim() && !photo) || text.length > 4000
+            }
+            onClick={() => void (output ? rerun() : a.start({ retry: true }))}
           >
-            {a.loading ? '正在整理…' : '让 AI 整理初稿'}
+            {a.loading
+              ? `正在整理…${a.elapsed ? ` ${a.elapsed} 秒` : ''}`
+              : output
+                ? '按最新情况重新整理'
+                : '让 AI 整理初稿'}
           </Primary>
+          {a.loading && (
+            <View className="loading-illustration">
+              <FoodMotion
+                kind={mode === 'stock' ? 'basket' : 'scan'}
+                label={mode === 'stock' ? '正在整理食材清单' : '正在整理这份菜谱'}
+              />
+              <Link onClick={a.cancel}>先等一下</Link>
+            </View>
+          )}
           {text.length > 4000 && (
             <Text className="field-error">请精简到 4000 字以内，原输入已保留。</Text>
           )}
-          {a.error && <Text className="field-error">{a.error}</Text>}
+          <ErrorBanner message={a.error} actionLabel="重试" onAction={() => void a.refresh()} />
+          {a.notice && <Text className="field-help">{a.notice}</Text>}
           {output && (
             <View className="capture-result">
               <Text className="section-title">{output.summary}</Text>
-              <Text className="small-muted">请核对后保存，当前仍是初稿。</Text>
+              <Text className="small-muted">初稿已经整理好，可以继续编辑。</Text>
+              {a.stale && (
+                <View className="stale-notice">
+                  <Text className="stale-notice-text">
+                    家人刚更新了餐桌资料，这份初稿基于较早信息。已填的数量会保留，可以继续核对，也可以重新整理；想按新结果重填，先「丢弃这份初稿」再整理。
+                  </Text>
+                  <Link onClick={() => a.clear()}>丢弃这份初稿</Link>
+                </View>
+              )}
               {mode === 'stock' && output.items && (
                 <StockDraftEditor
-                  key={a.task!.id}
-                  scope={a.task!.id}
+                  key={shownTask!.id}
+                  scope={shownTask!.id}
                   initial={output.items}
                   onSubmit={async (items) => {
                     await p.run('stock.addMany', { items, requestId: nonce }, '食材已入库')
@@ -113,7 +165,7 @@ export function CapturePage() {
                       p.go('edit')
                     }}
                   >
-                    核对并编辑菜谱
+                    编辑这份菜谱
                   </Primary>
                 </View>
               )}
@@ -125,17 +177,16 @@ export function CapturePage() {
         </>
       )}
       {mode === 'recipe' ? (
-        !output && (
-          <Link
-            onClick={() => {
-              p.setDraft(null)
-              p.go('edit')
-            }}
-          >
-            <Icon name="pencil" />
-            手动写菜谱
-          </Link>
-        )
+        <Link
+          onClick={() => {
+            p.setDraft(null)
+            a.clear()
+            p.go('edit')
+          }}
+        >
+          <Icon name="pencil" />
+          手动写菜谱
+        </Link>
       ) : manual ? (
         <View>
           <Text className="section-title spaced">手动添加</Text>
@@ -150,12 +201,10 @@ export function CapturePage() {
           <Link onClick={() => setManual(false)}>改用照片或文字整理</Link>
         </View>
       ) : (
-        !output && (
-          <Link onClick={() => setManual(true)}>
-            <Icon name="pencil" />
-            手动添加食材
-          </Link>
-        )
+        <Link onClick={() => setManual(true)}>
+          <Icon name="pencil" />
+          手动添加食材
+        </Link>
       )}
     </View>
   )

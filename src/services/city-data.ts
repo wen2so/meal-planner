@@ -1,3 +1,11 @@
+import { Converter } from 'opencc-js/t2cn'
+
+const convertToSimplified = Converter({ from: 't', to: 'cn' })
+export const simplifiedCityText = (text: string) => convertToSimplified(text)
+const directRegions = ['北京市', '上海市', '天津市', '重庆市', '香港特别行政区', '澳门特别行政区']
+const isDistrict = (name: string) =>
+  !directRegions.includes(name) && /(?:区|县|旗|乡|镇|街道)$/.test(name)
+
 export interface GeoLocation {
   latitude: number
   longitude: number
@@ -52,15 +60,15 @@ interface ReverseCity {
 /** 优先使用地级市，避免把区县名称当成省市选择器的城市；直辖市保持同名省市。 */
 export function reverseCity(value: ReverseCity): CityRegion | null {
   if (value.lookupSource && /^ip/i.test(value.lookupSource)) return null
-  const province = String(value.principalSubdivision || '').trim()
-  const municipal = ['北京市', '上海市', '天津市', '重庆市'].includes(province)
-  const city = municipal
-    ? province
-    : String(
-        value.localityInfo?.administrative?.find((v) => v.adminLevel === 6)?.name ||
-          value.city ||
-          ''
-      ).trim()
+  const province = simplifiedCityText(String(value.principalSubdivision || '').trim())
+  const municipal = directRegions.includes(province)
+  const candidates = (value.localityInfo?.administrative || [])
+    .filter((item) => item.adminLevel === 5 || item.adminLevel === 6)
+    .sort((a, b) => (a.adminLevel || 0) - (b.adminLevel || 0))
+    .map((item) => simplifiedCityText(String(item.name || '').trim()))
+  const prefecture = candidates.find((name) => name && name !== province && !isDistrict(name))
+  const reportedCity = simplifiedCityText(String(value.city || '').trim())
+  const city = municipal ? province : prefecture || (!isDistrict(reportedCity) ? reportedCity : '')
   return province && city ? { province, city } : null
 }
 
@@ -86,7 +94,19 @@ export class CityController {
     now?: () => number
   }) {
     this.actions = actions
-    this.state = { selection: actions.read(), loading: false, ready: false, error: '' }
+    const saved = actions.read()
+    this.state = {
+      selection: saved
+        ? {
+            ...saved,
+            province: simplifiedCityText(saved.province),
+            city: simplifiedCityText(saved.city),
+          }
+        : null,
+      loading: false,
+      ready: false,
+      error: '',
+    }
   }
   snapshot = () => this.state
   subscribe = (listener: (state: CityState) => void) => {
@@ -103,10 +123,11 @@ export class CityController {
     if (this.pending) return this.pending
     const expired =
       this.state.selection?.source === 'location' &&
-      this.now() - this.state.selection.updatedAt >= 2 * 3600000
-    if (this.attempted && !expired) return Promise.resolve(this.state)
+      (isDistrict(this.state.selection.city) ||
+        this.now() - this.state.selection.updatedAt >= 2 * 3600000)
+    if (this.attempted && (!expired || this.state.error)) return Promise.resolve(this.state)
     const saved = this.state.selection
-    if (saved?.source === 'manual' || (saved?.city && this.now() - saved.updatedAt < 2 * 3600000)) {
+    if (saved?.source === 'manual' || (saved?.city && !expired)) {
       this.attempted = true
       this.update({ ready: true })
       return Promise.resolve(this.state)
@@ -122,8 +143,8 @@ export class CityController {
     this.pending = null
     this.attempted = true
     const selection: CityPreference = {
-      province: region.province.trim(),
-      city: region.city.trim(),
+      province: simplifiedCityText(region.province.trim()),
+      city: simplifiedCityText(region.city.trim()),
       source: 'manual',
       updatedAt: this.now(),
     }
@@ -143,8 +164,8 @@ export class CityController {
         const region = await this.actions.reverse(location).catch(() => null)
         if (seq !== this.sequence) return this.state
         const selection: CityPreference = {
-          province: region?.province || '',
-          city: region?.city || '',
+          province: simplifiedCityText(region?.province || ''),
+          city: simplifiedCityText(region?.city || ''),
           source: 'location',
           location,
           updatedAt: this.now(),

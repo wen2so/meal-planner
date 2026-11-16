@@ -38,6 +38,7 @@ export interface PlannerContext {
   refresh: () => void
   reload: () => Promise<void>
   goBack: () => void
+  goBackTo: (screen: Screen) => void
   setMealTarget: (id: string) => void
   pending: Record<string, boolean>
   setShareInvite: (token: string) => void

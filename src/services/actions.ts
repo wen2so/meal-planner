@@ -3,6 +3,7 @@ import type { PlannerContext } from './context'
 import type { Space } from '../domain'
 import { day } from '../domain'
 import { mealSlot } from './format'
+import { newId } from './ids'
 
 export function collectingMealFor(s: Space, actorId: string, preferredId = '') {
   const preferred = s.meals.find(
@@ -15,11 +16,13 @@ export function collectingMealFor(s: Space, actorId: string, preferredId = '') {
   )
 }
 
-export async function addDishToMeal(p: PlannerContext, s: Space, dishId: string) {
-  const choices = s.meals.filter(
-    (meal) => meal.status === 'collecting' && meal.diners.includes(p.session.actorId)
-  )
-  let target = collectingMealFor(s, p.session.actorId, p.mealId)
+export async function addDishToMeal(p: PlannerContext, s: Space, dishId: string, forceNew = false) {
+  const choices = forceNew
+    ? []
+    : s.meals.filter(
+        (meal) => meal.status === 'collecting' && meal.diners.includes(p.session.actorId)
+      )
+  let target = forceNew ? undefined : collectingMealFor(s, p.session.actorId, p.mealId)
   if (choices.length > 1 && !choices.some((meal) => meal.id === p.mealId)) {
     const picked = await Taro.showActionSheet({
       itemList: choices.map((meal) => meal.date + ' · ' + meal.name),
@@ -38,6 +41,7 @@ export async function addDishToMeal(p: PlannerContext, s: Space, dishId: string)
     diners: s.members.map((m) => m.id),
     servings: s.members.length,
     dishIds: [dishId],
+    requestId: newId(),
   })
   p.setMealTarget(String(id))
   return { mealId: String(id), created: true }
