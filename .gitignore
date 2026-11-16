@@ -13,3 +13,4 @@ coverage/
 .DS_Store
 .swc/
 config/*.local.json
+.workbuddy/
