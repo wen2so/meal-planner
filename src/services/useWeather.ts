@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { Weather } from '../domain/recommend'
 import { useCity } from './city'
 import { getWeather, getWeatherAt } from './weather'
@@ -8,6 +8,8 @@ export function useWeather() {
   const city = useCity()
   const [weather, setWeather] = useState<Weather>()
   const [ready, setReady] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const reload = useCallback(() => setAttempt((value) => value + 1), [])
   useEffect(() => {
     if (!city.ready) return
     let live = true
@@ -28,6 +30,6 @@ export function useWeather() {
     return () => {
       live = false
     }
-  }, [city.ready, city.selection])
-  return { city, weather, ready }
+  }, [city.ready, city.selection, attempt])
+  return { city, weather, ready, reload }
 }

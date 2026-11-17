@@ -171,7 +171,10 @@ export class CityController {
           updatedAt: this.now(),
         }
         this.actions.write(selection)
-        this.update({ selection, error: region ? '' : '城市获取失败，可手动选择省市' })
+        this.update({
+          selection,
+          error: region ? '' : '暂时无法识别城市，天气按当前位置显示；也可以手动选择省市',
+        })
       } catch (error) {
         if (seq === this.sequence)
           this.update({ error: (error as Error).message || '定位失败，可手动选择省市' })

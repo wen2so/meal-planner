@@ -1,7 +1,7 @@
 import Taro, { useDidShow } from '@tarojs/taro'
 import { useEffect, useState } from 'react'
 import { CityController, reverseCity, validCityPreference } from './city-data'
-import { locate } from './weather'
+import { locate, skipDirectWeather } from './weather'
 
 const KEY = 'meiwei-yuni.city-preference'
 export const cityPreference = new CityController({
@@ -26,8 +26,13 @@ export const cityPreference = new CityController({
     const result = await Taro.request({
       url: `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=zh`,
       timeout: 6000,
-    })
-    return result.statusCode === 200 ? reverseCity(result.data) : null
+    }).catch(() => null)
+    if (!result || result.statusCode !== 200) {
+      // 真机不允许直接请求境外域名，天气也改走自建服务。
+      skipDirectWeather()
+      return null
+    }
+    return reverseCity(result.data)
   },
 })
 

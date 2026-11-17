@@ -10,6 +10,7 @@ const { makeMealReviewModel } = require('./meal-review-model.js')
 const { createMealReviewer } = require('./meal-review.js')
 const { makeAssistantModel } = require('./assistant-model.js')
 const { createAssistant } = require('./assistant.js')
+const { createWeather } = require('./weather.js')
 
 const BODY_LIMIT = 12 * 1024 * 1024
 const MIME = {
@@ -125,6 +126,7 @@ function createServer(options = {}) {
       makeAssistantModel(storage, env, options.fetcher || fetch),
       { dailyLimit: env.AI_ASSISTANT_DAILY_LIMIT }
     ),
+    weather = createWeather(options.fetcher || fetch),
     handler = createHandler(
       store,
       () => ({
@@ -156,6 +158,16 @@ function createServer(options = {}) {
           apiVersion: 2,
           features: ['assistant.tasks', 'assistant.images', 'inventory.batch'],
         })
+        return
+      }
+      if (req.method === 'GET' && pathname === '/weather') {
+        const current = await weather.lookup({
+          latitude: url.searchParams.get('latitude'),
+          longitude: url.searchParams.get('longitude'),
+          city: url.searchParams.get('city'),
+          province: url.searchParams.get('province'),
+        })
+        json(res, 200, { ok: true, weather: current })
         return
       }
       if (req.method === 'GET' && pathname.startsWith('/uploads/')) {
@@ -240,7 +252,7 @@ function createServer(options = {}) {
       })
     }
   })
-  return { server, store, storage, reviewer, assistant }
+  return { server, store, storage, reviewer, assistant, weather }
 }
 
 if (require.main === module) {

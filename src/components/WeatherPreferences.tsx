@@ -6,9 +6,10 @@ import { weatherText } from '../services/weather'
 import { Link, Primary, notify } from './ui'
 import { Icon } from './Icon'
 export function WeatherPreferences() {
-  const { city: state, weather } = useWeather()
+  const { city: state, weather, ready: weatherReady, reload } = useWeather()
   const [open, setOpen] = useState(false)
   const selection = state.selection
+  const cityLabel = selection?.city || (selection?.location ? '当前位置' : '')
   const weatherLine = weather
     ? `${weather.city || selection?.city || '当前位置'} ${Math.round(weather.temperature)}° ${weatherText(weather.code)}`
     : ''
@@ -21,11 +22,11 @@ export function WeatherPreferences() {
       >
         <Icon name="map-pin" />
         <Text>
-          {state.loading && !selection?.city
+          {state.loading && !cityLabel
             ? '定位中…'
             : weather
-              ? `${selection?.city || weather.city} · ${Math.round(weather.temperature)}°`
-              : selection?.city || '选择城市'}
+              ? `${cityLabel || weather.city} · ${Math.round(weather.temperature)}°`
+              : cityLabel || '选择城市'}
         </Text>
         <Icon name="chevron-down" />
       </Button>
@@ -93,6 +94,15 @@ export function WeatherPreferences() {
                   {state.loading ? '定位中…' : '重新定位'}
                 </Link>
               </View>
+              {weatherReady &&
+                !weather &&
+                !state.loading &&
+                !!(selection?.location || selection?.city) && (
+                  <View className="row between">
+                    <Text className="field-help">天气暂时没能获取</Text>
+                    <Link onClick={reload}>重试</Link>
+                  </View>
+                )}
               {!!state.error && <Text className="field-help">{state.error}</Text>}
             </View>
             <View className="sheet-footer">
