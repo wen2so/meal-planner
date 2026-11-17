@@ -118,14 +118,15 @@ export function assistantContext(space: Space, actor: string, input: AssistantIn
   ]
     .filter((d) => !conflict(d, constrainedPeople, space.dietOptions))
     .slice(0, 40)
-  const describe = (d: Dish) => ({
+  // 整餐搭配只需引用已有菜 ID；省略完整步骤可明显缩小模型输入并加快返回。
+  const describe = (d: Dish, withSteps = true) => ({
     id: d.id,
     name: d.name,
     category: d.category,
     minutes: d.minutes,
     servings: d.servings,
     ingredients: d.ingredients,
-    steps: d.steps,
+    ...(withSteps ? { steps: d.steps } : {}),
     allergens: d.allergens,
     verified: d.verified,
     wishCount: people.filter((m) => space.wishes[m.id]?.includes(d.id)).length,
@@ -154,10 +155,12 @@ export function assistantContext(space: Space, actor: string, input: AssistantIn
         )
       )
       .map(({ kind, name, aliases }) => ({ kind, name, aliases })),
-    candidates: input.kind === 'meal.plan' ? candidates.map(describe) : [],
-    currentDishes: meal ? mealDishes(space, meal).map(describe) : [],
+    candidates: input.kind === 'meal.plan' ? candidates.map((d) => describe(d, false)) : [],
+    currentDishes: meal
+      ? mealDishes(space, meal).map((d) => describe(d, input.kind === 'cooking.guide'))
+      : [],
     recipe: input.dishId
-      ? space.dishes.filter((d) => d.id === input.dishId && !d.archived).map(describe)[0]
+      ? space.dishes.filter((d) => d.id === input.dishId && !d.archived).map((d) => describe(d))[0]
       : undefined,
     stock: space.batches
       .filter((b) => b.qty > 0)

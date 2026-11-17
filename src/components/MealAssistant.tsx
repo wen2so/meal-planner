@@ -321,7 +321,15 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
       {a.loading && (
         <View className="assistant-loading">
           <FoodMotion kind="pot" label="正在搭配今晚的小菜单" />
-          <Text>把家人的口味和冰箱里的新鲜，都考虑进去。</Text>
+          <Text>
+            把家人的口味和冰箱里的新鲜，都考虑进去。
+            {a.elapsed > 0 ? ` 已等 ${a.elapsed} 秒` : ''}
+          </Text>
+          {a.elapsed >= 30 && (
+            <Text className="small-muted">
+              小桃这会儿想得久一点，可以再等等，或取消后先用规则推荐。
+            </Text>
+          )}
           <Link onClick={a.cancel}>取消</Link>
         </View>
       )}

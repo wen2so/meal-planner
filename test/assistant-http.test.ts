@@ -189,3 +189,46 @@ test('model failures expose a safe category without the upstream error body', as
       error.code === 'AI_UPSTREAM' && error.upstreamStatus === 503
   )
 })
+
+test('model requests use the configured timeout and retry a transient upstream failure once', async () => {
+  const require = createRequire(import.meta.url)
+  const { makeAssistantModel } = require('../server/assistant-model.js')
+  const env = {
+    AI_BASE_URL: 'https://model.example/v1',
+    AI_MODEL: 'test-model',
+    AI_API_KEY: 'test-only',
+  }
+  const timeoutOf = (value: string) =>
+    makeAssistantModel({}, { ...env, AI_TIMEOUT_MS: value }, async () => ({ ok: true })).timeoutMs
+  assert.equal(timeoutOf('90000'), 90000)
+  assert.equal(timeoutOf('180000'), 180000)
+  assert.equal(timeoutOf('1000'), 90000)
+  assert.equal(timeoutOf('999999'), 300000)
+  let calls = 0
+  const content = {
+    summary: '整理好了',
+    checks: [],
+    items: [{ name: '番茄', qty: 1, unit: 'g' }],
+  }
+  const model = makeAssistantModel({}, env, async () => {
+    calls++
+    if (calls === 1) return { ok: false, status: 503 }
+    return {
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: JSON.stringify(content) } }] }),
+    }
+  })
+  const result = await model({ kind: 'stock.parse' }, { kind: 'stock.parse' })
+  assert.equal(calls, 2)
+  assert.equal(result.items[0].name, '番茄')
+  let timeouts = 0
+  const slow = makeAssistantModel({}, env, async () => {
+    timeouts++
+    throw Object.assign(new Error('slow provider'), { name: 'TimeoutError' })
+  })
+  await assert.rejects(
+    slow({ kind: 'stock.parse' }, { kind: 'stock.parse' }),
+    (error: Error & { code: string }) => error.code === 'AI_TIMEOUT'
+  )
+  assert.equal(timeouts, 1)
+})

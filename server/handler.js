@@ -93,7 +93,7 @@ exports.createHandler = function createHandler(store, makeEnv, reviewer, assista
         actorId,
         protocolVersion: 2,
         spaces: spaces.map(summary),
-        space: publicSpace(space, actorId, env.now, reviewer?.limit || 0, assistant?.limit || 20),
+        space: publicSpace(space, actorId, env.now, reviewer?.limit || 0, assistant?.limit ?? 20),
       }
     }
     if (action === 'space.create') {
@@ -101,7 +101,7 @@ exports.createHandler = function createHandler(store, makeEnv, reviewer, assista
       const space = createSpace(env.id(), data.name, actorId, data.nickname || '微信用户')
       await store.create(space)
       return {
-        space: publicSpace(space, actorId, env.now, reviewer?.limit || 0, assistant?.limit || 20),
+        space: publicSpace(space, actorId, env.now, reviewer?.limit || 0, assistant?.limit ?? 20),
       }
     }
     const spaceId = assertSpaceId(event.spaceId)
@@ -118,7 +118,7 @@ exports.createHandler = function createHandler(store, makeEnv, reviewer, assista
       const space = await store.get(spaceId)
       memberOf(space, actorId)
       return {
-        space: publicSpace(space, actorId, env.now, reviewer?.limit || 0, assistant?.limit || 20),
+        space: publicSpace(space, actorId, env.now, reviewer?.limit || 0, assistant?.limit ?? 20),
       }
     }
     if (action === 'space.revision') {
@@ -217,7 +217,7 @@ exports.createHandler = function createHandler(store, makeEnv, reviewer, assista
               actorId,
               env.now,
               reviewer?.limit || 0,
-              assistant?.limit || 20
+              assistant?.limit ?? 20
             ),
             result: out.result,
           }

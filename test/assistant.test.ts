@@ -136,6 +136,103 @@ test('assistant jobs cache, isolate users, enforce quotas, recover interrupted w
     await rm(dir, { recursive: true, force: true })
   }
 })
+test('assistant daily limit can be turned off for personal use', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'meal-assistant-unlimited-'))
+  try {
+    const store = new FileStore(path.join(dir, 'spaces')),
+      s = sampleSpace(),
+      actor = s.members[0].id
+    await store.create(s)
+    let calls = 0
+    const model = async () => {
+      calls++
+      return { summary: '这一餐', checks: [], dishes: [{ id: s.dishes[1].id, reason: '家常菜' }] }
+    }
+    const assistant = createAssistant(store, path.join(dir, 'jobs'), model, { dailyLimit: 0 })
+    assert.equal(assistant.limit, 0)
+    for (let i = 0; i < 5; i++) {
+      const task = await assistant.start(s.id, actor, { kind: 'meal.plan', text: '清淡' + i })
+      await assistant.waitForIdle()
+      assert.equal((await assistant.get(s.id, actor, task.id)).status, 'done')
+    }
+    assert.equal(calls, 5)
+    // 不限次数时不写额度回执，客户端上也就不显示剩余次数。
+    assert.equal(
+      Object.keys((await store.get(s.id)).receipts).some((key) => key.startsWith('assistant-use:')),
+      false
+    )
+    const handle = createHandler(
+      store,
+      () => ({ now: Date.now(), id: () => 'limit', random: () => 0 }),
+      undefined,
+      assistant
+    )
+    const boot = await handle({ action: 'bootstrap', spaceId: s.id }, actor)
+    assert.deepEqual(boot.space.limits.assistant, { used: 0, limit: 0 })
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('assistant quota parses non-positive and oversized limits safely', () => {
+  const dir = path.join(tmpdir(), 'meal-assistant-limit-parse'),
+    model = Object.assign(async () => ({ summary: 'x', checks: [] }), { version: 'test-1' })
+  assert.equal(createAssistant({}, dir, model, { dailyLimit: '0' }).limit, 0)
+  assert.equal(createAssistant({}, dir, model, { dailyLimit: -3 }).limit, 20)
+  assert.equal(createAssistant({}, dir, model, { dailyLimit: 0.5 }).limit, 1)
+  assert.equal(createAssistant({}, dir, model, { dailyLimit: 'abc' }).limit, 20)
+  assert.equal(createAssistant({}, dir, model, { dailyLimit: 1500 }).limit, 1000)
+  assert.equal(createAssistant({}, dir, model).limit, 20)
+})
+
+test('assistant reports a task as interrupted only after the timeout window', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'meal-assistant-interrupted-'))
+  try {
+    const store = new FileStore(path.join(dir, 'spaces')),
+      s = sampleSpace(),
+      actor = s.members[0].id
+    let at = Date.now(),
+      finish: (value: unknown) => void = () => {}
+    await store.create(s)
+    const model = Object.assign(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+      { version: 'test-1', timeoutMs: 5000 }
+    )
+    const assistant = createAssistant(store, path.join(dir, 'jobs'), model, {
+      now: () => at,
+      dailyLimit: 0,
+    })
+    const task = await assistant.start(s.id, actor, { kind: 'meal.plan', servings: 1 })
+    at += 119999
+    assert.equal((await assistant.get(s.id, actor, task.id)).status, 'running')
+    at += 2
+    const interrupted = await assistant.get(s.id, actor, task.id)
+    assert.equal(interrupted.status, 'failed')
+    assert.match(interrupted.message || '', /中断/)
+    finish({ summary: '这一餐', checks: [], dishes: [{ id: s.dishes[1].id, reason: '家常菜' }] })
+    await assistant.waitForIdle()
+    assert.equal((await assistant.get(s.id, actor, task.id)).status, 'done')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('meal plan context omits candidate steps to keep model requests small', () => {
+  const s = sampleSpace(),
+    actor = s.members[0].id
+  const context = assistantContext(s, actor, { kind: 'meal.plan', servings: 2 }, Date.now())
+  assert.ok(context.candidates.length > 0)
+  assert.ok(
+    context.candidates.every(
+      (dish: { ingredients?: unknown[]; steps?: unknown[] }) =>
+        !!dish.ingredients?.length && dish.steps === undefined
+    )
+  )
+})
+
 test('single swap preserves untouched dishes and does not mutate the space or inventory', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'meal-swap-'))
   try {

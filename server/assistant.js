@@ -7,9 +7,9 @@ const { stableJson } = require('./lib/commands.js')
 const { parseAssistant } = require('./assistant-model.js')
 const hash = (value) => crypto.createHash('sha256').update(stableJson(value)).digest('hex')
 const FAILURE_MESSAGES = {
-  AI_TIMEOUT: '这次整理时间较长，请重试或手动继续',
-  AI_UPSTREAM: '助手暂时不可用，请重试或手动继续',
-  AI_FORMAT: '助手结果格式有误，请重试或手动继续',
+  AI_TIMEOUT: '这次等得有点久，可以重试或手动继续',
+  AI_UPSTREAM: 'AI 助手暂时没响应，稍后重试或手动继续',
+  AI_FORMAT: '这次整理的内容不完整，重试通常就好',
   AI_ERROR: '暂时没能整理好，请重试或手动继续',
 }
 
@@ -32,10 +32,24 @@ function failureDetails(error) {
   }
 }
 
+/**
+ * 每日额度取值：正整数按 1–1000 取整，0 表示不限次数（自己使用时可关闭），
+ * 未配置或非法值沿用默认 20 次。
+ */
+function dailyQuota(value) {
+  if (value === undefined || value === null || value === '') return 20
+  const n = Number(value)
+  if (!Number.isFinite(n) || n < 0) return 20
+  if (n === 0) return 0
+  return Math.min(1000, Math.max(1, Math.floor(n)))
+}
+
 /** 任务单独落盘；业务锁只覆盖预约和保存，模型请求在锁外执行。 */
 function createAssistant(store, directory, model, { now = Date.now, dailyLimit = 20 } = {}) {
   const pending = new Map(),
-    limit = Math.max(1, Math.min(100, Number(dailyLimit) || 20))
+    limit = dailyQuota(dailyLimit),
+    // 模型最长等待时间之外留出重试与落盘余量，超时后仍显示为可重试的中断任务。
+    interruptedAfter = Math.max(120000, (Number(model.timeoutMs) || 90000) * 2 + 30000)
   const file = (id) => {
     requireThat(/^[a-f0-9]{64}$/.test(String(id)), '助手任务标识不正确')
     return path.join(directory, id + '.json')
@@ -66,7 +80,7 @@ function createAssistant(store, directory, model, { now = Date.now, dailyLimit =
     return records
   }
   function publicTask(r) {
-    const interrupted = r.status === 'running' && now() - r.createdAt > 90000
+    const interrupted = r.status === 'running' && now() - r.createdAt > interruptedAfter
     return {
       id: r.id,
       kind: r.input.kind,
@@ -133,7 +147,7 @@ function createAssistant(store, directory, model, { now = Date.now, dailyLimit =
         if (
           old &&
           (old.status === 'done' ||
-            (old.status === 'running' && now() - old.createdAt < 90000) ||
+            (old.status === 'running' && now() - old.createdAt < interruptedAfter) ||
             !raw.retry)
         ) {
           record = old
@@ -144,13 +158,16 @@ function createAssistant(store, directory, model, { now = Date.now, dailyLimit =
         await store.withLock(spaceId, async () => {
           const current = await store.read(spaceId),
             usage = 'assistant-use:' + actor + ':' + day(now())
-          requireThat(
-            Number(current.receipts[usage] || 0) < limit,
-            '今天的助手次数已用完，可以手动继续',
-            'QUOTA'
-          )
-          current.receipts[usage] = Number(current.receipts[usage] || 0) + 1
-          current.revision++
+          // limit 为 0 时不限次数，也不写额度回执，避免自己使用时留下无用计数。
+          if (limit) {
+            requireThat(
+              Number(current.receipts[usage] || 0) < limit,
+              '今天的助手次数已用完，可以手动继续',
+              'QUOTA'
+            )
+            current.receipts[usage] = Number(current.receipts[usage] || 0) + 1
+            current.revision++
+          }
           record = {
             id,
             spaceId,
@@ -162,7 +179,7 @@ function createAssistant(store, directory, model, { now = Date.now, dailyLimit =
             status: 'running',
           }
           await write(record)
-          await store.write(spaceId, current)
+          if (limit) await store.write(spaceId, current)
           launch = true
         })
         const records = (await all())
@@ -171,7 +188,7 @@ function createAssistant(store, directory, model, { now = Date.now, dailyLimit =
               r.actor === actor &&
               r.spaceId === spaceId &&
               r.id !== id &&
-              (r.status !== 'running' || now() - r.createdAt > 90000)
+              (r.status !== 'running' || now() - r.createdAt > interruptedAfter)
           )
           .sort((a, b) => b.createdAt - a.createdAt)
         for (let i = 0; i < records.length; i++)
