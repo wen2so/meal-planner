@@ -76,7 +76,7 @@ npm run configure:wechat
 npm run build:weapp
 ```
 
-6. 在微信公众平台后台把 `https://api.example.com` 加入 request、uploadFile、downloadFile 合法域名。天气仍使用 `https://api.open-meteo.com` 和 `https://geocoding-api.open-meteo.com`，也需要加入 request 合法域名。本地开发者工具已关闭域名校验。
+6. 在微信公众平台后台把 `https://api.example.com` 加入 request、uploadFile、downloadFile 合法域名。天气在真机上直连 `https://api.open-meteo.com` 失败时会请求自建服务的 `GET /weather`，因此服务器需要能出网访问 `https://api.open-meteo.com` 和 `https://geocoding-api.open-meteo.com`（443 出站；安全组或内网只放行固定域名时，要单独把这两项加入白名单，否则中转同样失败）；`https://api.bigdatacloud.net` 通常无法加入合法域名，此时真机城市名显示「当前位置」，天气仍可用。本地开发者工具已关闭域名校验。
 
 7. 用微信开发者工具导入仓库根目录，真机预览并测试登录、共享空间和图片。
 
@@ -145,6 +145,7 @@ OSS_PREFIX=meiwei-yuni/
 - `POST /api/meal/review/get`：同样的目标参数，只查询当前上下文的点评，返回 `review.status`（missing/running/done/failed）及完成结果；轮询不扣额度。结果身份始终来自会话与空间成员校验。
 - `POST /api/upload`：`{ spaceId, data(base64), ext }`，保存图片并返回文件 ID 与 URL。
 - `GET /uploads/spaces/...`：local 模式的图片读取；OSS 模式直接返回 OSS 签名 URL 或自定义域名 URL。
+- `GET /weather?latitude=…&longitude=…`（或 `?city=…&province=…`，`city` 必填，`province` 用于同名城市按省份挑选）：天气中转，返回 `{ ok: true, weather: { temperature, code, latitude, longitude } }`；参数无效 400、城市查不到 404、查询过频 422、上游不可用 500。单次上游请求 6 秒超时，同一坐标缓存十分钟，上游每分钟最多 120 次；不写入存储、不与身份关联。
 - `GET /health`：返回 `apiVersion: 2` 和 `features`，包含 `assistant.tasks`、`assistant.images`、`inventory.batch`。发布小程序前运行 `npm run server:verify` 确认目标 API 已同步。
 
 所有业务请求使用 `Authorization: Bearer <token>`。令牌由 `SESSION_SECRET` 做 HMAC-SHA256 签名，默认 30 天有效；过期后客户端会用新的 `Taro.login()` code 自动重新登录。
@@ -208,6 +209,24 @@ npm run server:cleanup
 - 完成采购与做饭，重复点击不会重复入库或重复扣减；库存不足时整次扣减失败。
 - 检查真机状态栏、胶囊、底部安全区、相机 / 相册授权、键盘遮挡和分享卡片。
 
+### 天气中转自检与真机验收
+
+部署后在目标域名上跑下面两条命令，确认服务端已包含 `/weather` 且能出网；接口不需要登录令牌，`server/nginx.example.conf` 的 `location /` 已转发全部路径，`/weather` 不需要额外的 `location`。第一条按坐标查询，应返回 `{"ok":true,"weather":{"temperature":17.3,"code":3,"latitude":30.27,"longitude":120.15}}`（数值随天气变化）；第二条按省市走地理编码，返回同样结构。curl 不会自动编码中文，城市参数要写成 `--data-urlencode` 或已编码的 URL，直接粘贴中文会因编码不符查不到城市而返回 404。
+
+```sh
+curl -s 'https://api.example.com/weather?latitude=30.27&longitude=120.15'
+curl -s -G 'https://api.example.com/weather' \
+  --data-urlencode 'city=杭州' --data-urlencode 'province=浙江省'
+```
+
+400 表示既没有有效坐标也没有城市名，或坐标超出经纬度范围；404 表示城市名没查到；422 表示上游查询过频（每进程每分钟 120 次）；500 表示服务器请求不到 Open-Meteo 或上游报错，先按部署第 6 步核对出网与白名单。
+
+真机验收：先 `npm run build:weapp` 重新构建，用微信开发者工具预览或上传体验版；手机上确认首页出现温度、城市入口显示「当前位置」、城市抽屉里不再出现「城市获取失败」（真机拦下逆解析时仍会提示按当前位置显示天气，属预期）、手动选择省份和城市后温度仍能更新；首次获取天气时断网（或清除小程序缓存后断网重开）应显示「天气暂时没能获取」和「重试」，恢复网络后点「重试」能取回天气。
+
+## 回滚
+
+天气中转是新增的独立路由：服务端回退到上一发布包即可，客户端回退到上一版本，两者互不阻塞。老客户端直连失败时只是没有天气、不报错；新客户端连到不含 `/weather` 的旧服务端时，同样只表现为没有温度。
+
 ## 常见问题
 
 - **提示「服务连接失败」**：检查 `TARO_APP_API_BASE` 是否是 HTTPS、有没有尾随斜杠、服务器是否运行、Nginx 是否转发到 `PORT`，以及域名是否加入微信合法域名。
@@ -227,7 +246,7 @@ npm run server:cleanup
 
 `meal.applyPlan` 传 `taskId`、`dishIds`，已有餐次同时传 `mealId`、`revision`。任务目标餐次和当前事实必须一致；服务端从任务重建配方，不接受客户端替换其他任务结果。`recipeEdits` 按任务中的新菜 ID 提交修改，仍经过统一配方校验；`reviewedRecipeIds` 表示用户明确核对的配方。只保存本次选中的新菜，配方与本人选择一次写入，其他成员选择保留。已有结果的相同请求允许重放，正文变化则拒绝。
 
-任务输入中的 `avoids` 和明确的自然语言食材排除应用到本餐；长期成员资料保持原值。`inventoryOnly` 在应用时按整餐汇总再次检查。管理员或发起人通过 `meal.update` 调整本餐要求，确认菜单继续复核所有限制。可选天气只传城市与天气摘要，位置不进入服务端。
+任务输入中的 `avoids` 和明确的自然语言食材排除应用到本餐；长期成员资料保持原值。`inventoryOnly` 在应用时按整餐汇总再次检查。管理员或发起人通过 `meal.update` 调整本餐要求，确认菜单继续复核所有限制。助手任务只传城市与天气摘要，坐标不进入助手请求；天气中转接口只按本次坐标或所选城市查询，不写入空间数据。
 
 `meal.selection.set` 携带餐次版本，只替换调用者的选择；`meal.confirm` 携带明确的最终 `dishIds`，必须来自大家已选集合；`dish.collect` 依据本餐配方另建家中菜谱并防重复收藏。`stock.addMany` 接收 1–40 行及 `inventoryRevision`，任一行无效时整次失败。采购、盘点和完成用餐共用库存版本，客户端在冲突后保留输入供核对。
 

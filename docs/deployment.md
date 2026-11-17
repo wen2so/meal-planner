@@ -97,9 +97,9 @@ git check-ignore project.config.json
 - 正文与辅助文字在系统字体放大后仍可读；主要按钮和心形、勾选、选菜按钮容易点中。
 - 检查胶囊位置、底部安全区、弹窗表单和手机键盘遮挡。
 
-城市逆解析使用 `https://api.bigdatacloud.net`，天气请求使用 `https://api.open-meteo.com` 和 `https://geocoding-api.open-meteo.com`。本地开发已在 `project.config.json` 中关闭合法域名校验（`setting.urlCheck` 为 `false`），无需在微信后台配置。真机预览或正式发布时，才需要在微信公众平台后台的「开发设置 → 服务器域名」中把这三个域名加入 request 合法域名。天气不可用时仍按季节、偏好和库存推荐。
+城市逆解析由客户端直连 `https://api.bigdatacloud.net`；天气优先直连 `https://api.open-meteo.com` 和 `https://geocoding-api.open-meteo.com`，直连失败时自动改由自建服务 `GET /weather` 中转（该域名已在 request 合法域名中）。本地开发已在 `project.config.json` 中关闭合法域名校验（`setting.urlCheck` 为 `false`），无需在微信后台配置。真机预览或正式发布时，只需把自建 API 域名加入 request 合法域名；`api.bigdatacloud.net` 通常无法加入，此时真机城市名显示「当前位置」，天气仍可用（需先部署含 `GET /weather` 的服务端并允许其出网，自检步骤见 [部署文档](server.md#天气中转自检与真机验收)）。天气不可用时仍按季节、偏好和库存推荐。
 
-首页默认调用 `wx.getLocation`，首次由微信询问授权；已拒绝时自动流程安静回退，手动调整使用微信原生省市列表。BigDataCloud 客户端逆解析只接收用户设备本次取得的坐标，按其 [使用要求](https://www.bigdatacloud.com/docs/article/why-is-reverse-geocoding-api-free) 不从服务器代理、不发送历史坐标；Open-Meteo 根据坐标获取天气。坐标仅存本机，AI 仅接收城市和天气摘要。`app.json` 已声明 `requiredPrivateInfos: ["getLocation"]` 和位置用途；正式发布前，微信公众平台《用户隐私保护指引》需声明定位、城市解析与天气服务的外部处理用途。未配置合法域名或定位失败时，保留手动省市选择与无天气推荐。
+首页默认调用 `wx.getLocation`，首次由微信询问授权；已拒绝时自动流程安静回退，手动调整使用微信原生省市列表。BigDataCloud 客户端逆解析只接收用户设备本次取得的坐标，按其 [使用要求](https://www.bigdatacloud.com/docs/article/why-is-reverse-geocoding-api-free) 不从服务器代理、不发送历史坐标；Open-Meteo 根据坐标获取天气，直连不可用时经自建服务按本次坐标或所选城市查询，服务端只做本次查询与十分钟缓存，不落盘、不与身份关联。坐标仅存本机，不写入共享空间，AI 仅接收城市和天气摘要。`app.json` 已声明 `requiredPrivateInfos: ["getLocation"]` 和位置用途；正式发布前，微信公众平台《用户隐私保护指引》需声明定位、城市解析与天气服务的外部处理用途。未配置合法域名或定位失败时，保留手动省市选择与无天气推荐。
 
 ## 微信界面自动化
 
