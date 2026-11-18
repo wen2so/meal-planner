@@ -19,22 +19,22 @@
 
 ## 常用命令
 
-| 命令                                      | 用途                                                   |
-| ----------------------------------------- | ------------------------------------------------------ |
-| `npm ci`                                  | 安装锁定依赖                                           |
-| `npm run dev:weapp`                       | 微信小程序持续编译                                     |
-| `npm run build:weapp`                     | 构建一次小程序                                         |
-| `npm run typecheck`                       | TypeScript 类型检查                                    |
-| `npm test`                                | 业务与服务端测试；`pretest` 会先编译共享业务代码       |
-| `npm run check`                           | `typecheck` + 测试 + `build:weapp`                     |
-| `npm run format` / `npm run format:check` | Prettier 写入 / 检查                                   |
-| `npm run icons`                           | 从 Lucide 重新生成 `src/assets/icons/` 与 `icons.ts`   |
-| `npm run build:server`                    | 将 `src/domain` 编译到 `server/lib`                    |
-| `npm run server:install`                  | 安装服务端依赖（阿里云 OSS 驱动需要）                  |
-| `npm run server:start`                    | 启动自建 Node 服务                                     |
-| `npm run server:cleanup` / `:dry`         | 清理未被引用的 OSS/本地图片                            |
-| `npm run configure:wechat`                | 写入本地 AppID / API 地址（仅本地文件）                |
-| `npm run test:ux`                         | 在独立微信项目和本地假数据上验证核心交互，先构建小程序 |
+| 命令                                      | 用途                                                      |
+| ----------------------------------------- | --------------------------------------------------------- |
+| `npm ci`                                  | 安装锁定依赖                                              |
+| `npm run dev:weapp`                       | 微信小程序持续编译                                        |
+| `npm run build:weapp`                     | 构建一次小程序                                            |
+| `npm run typecheck`                       | TypeScript 类型检查                                       |
+| `npm test`                                | 业务与服务端测试；`pretest` 会先编译共享业务代码          |
+| `npm run check`                           | `typecheck` + 测试 + `build:weapp`                        |
+| `npm run format` / `npm run format:check` | Prettier 写入 / 检查                                      |
+| `npm run icons`                           | 从 Lucide 重新生成 `src/assets/icons/` 与 `icons.ts`      |
+| `npm run build:server`                    | 将 `src/domain` 编译到 `server/lib`                       |
+| `npm run server:install`                  | 安装服务端依赖（阿里云 OSS 驱动需要）                     |
+| `npm run server:start`                    | 本机调试用，启动 Node 服务（线上部署见 `docs/server.md`） |
+| `npm run server:cleanup` / `:dry`         | 清理未被引用的 OSS/本地图片                               |
+| `npm run configure:wechat`                | 写入本地 AppID / API 地址（仅本地文件）                   |
+| `npm run test:ux`                         | 在独立微信项目和本地假数据上验证核心交互，先构建小程序    |
 
 提交前至少运行 `npm run check` 和 `npm run format:check`。服务端相关改动还要运行 `npm test`。
 
@@ -125,7 +125,9 @@
 - **新增服务端接口**：在 `server/handler.js` 增加 action，在 `server/index.js` 增加路由，在 `src/services/remote.ts` 增加客户端方法，并同步 `PlannerClient`；补充 `test/api.test.ts`。
 - **新增页面**：扩展 `Screen` 与 `services/navigation.ts`，在 `app.config.ts` 注册 `src/pages/` 入口和页面配置，使用 `PageFrame` 包装功能组件；补路由回归。
 - **新增图标**：更新生成器清单并运行 `npm run icons`，不要直接改 `icons.ts`。
-- **服务器部署 / 配置**：按 `docs/server.md`；本地配置脚本只改被忽略的 `project.config.json` 与 `config/environment.local.json`。
+- **服务器部署 / 配置**：线上只有一种部署方式——阿里云服务器上的 1Panel（面板地址只记在本地，不写入仓库）。在面板「系统 → 文件」用上传对话框把发布包放到 `/opt/meiwei-yuni/incoming/`，在面板「终端」解压到 `preflight/`、`sha256sum -c manifest.sha256`、Docker 隔离冒烟、备份 `app`/`data`、复制文件并写 `release.json`，然后重启 `meiwei-yuni-api` 容器，最后验证 `/health` 与 `/weather`。完整步骤见 `docs/server.md`。本地配置脚本只改被忽略的 `project.config.json` 与 `config/environment.local.json`。
+- **部署经验**：发布包用 1Panel 文件上传传输，不要在网页终端里粘贴 base64 分块（慢、易断、需要人工逐段核对）。服务器 `/root/.bash_history` 记录了上一次发布的完整命令，操作前先查看。面板终端输出可用浏览器 DOM（`.xterm-rows`）读取。compose 把 `./app` 挂载进容器，替换文件后必须重启容器才会加载新代码。
+- **改界面文案**：先对照 `docs/copywriting.md`（说人话原则与 AI 腔黑名单），只改用户可见中文，保持事实与功能含义不变。
 
 ## Git 约定
 
@@ -138,7 +140,8 @@
 ## 参考
 
 - `docs/architecture.md`：业务规则与服务端架构。
-- `docs/server.md`：自建服务器部署、需要用户提供的配置、真实环境验收。
+- `docs/server.md`：线上部署（唯一方式）、需要用户提供的配置、真实环境验收。
+- `docs/copywriting.md`：界面文案「说人话」原则与 AI 腔黑名单。
 - `docs/deployment.md`：本机微信开发、配置与交互验收。
 - `docs/validation.md`：最近一次本地验证记录。
 - `docs/assets.md`、`THIRD_PARTY_NOTICES.md`：素材与 Lucide 许可。

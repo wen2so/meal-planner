@@ -33,7 +33,7 @@ npm run dev:weapp
 ## 运行依赖
 
 - 微信小程序 AppID。
-- 已部署的 `server/` 服务，提供 HTTPS API；部署步骤见 [自建服务模式](docs/server.md)。
+- 部署在阿里云服务器上的 `server/` 服务（1Panel 面板 + Docker），提供 HTTPS API；部署步骤见 [自建服务模式](docs/server.md)。
 - 服务端环境变量中的微信 AppSecret、`SESSION_SECRET`，以及可选的视觉模型配置。
 - 微信后台合法域名：API 域名、阿里云 OSS 域名（如果使用 OSS 存图）和 Open-Meteo 天气域名。
 

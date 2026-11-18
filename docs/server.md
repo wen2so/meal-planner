@@ -4,6 +4,8 @@
 
 服务端只使用 Node.js 内置模块，不依赖数据库或特定云厂商。默认把空间 JSON 和图片保存在服务器目录；也可以把 `STORAGE_DIR` 指向你已有云存储的挂载目录。若要多实例部署，需要把 `server/store.js` 换成共享数据库并加分布式锁。
 
+线上只有一种部署方式：服务端运行在阿里云服务器上，通过 1Panel 面板（面板地址只记在本地，不写入仓库）的文件管理上传发布包、在面板终端完成校验与替换、以 Docker 运行与重启。本文的「线上部署（唯一方式）」是唯一的部署步骤，不再保留本地直跑 Node 或其他云产品的部署方案。
+
 ## 需要你准备的配置
 
 | 配置                                      | 是否必需 | 用途                                                                                        |
@@ -29,45 +31,103 @@ AppID 不是密钥，可以写入本地配置；`WECHAT_APP_SECRET`、`SESSION_S
 
 2026-10-23 已部署新版助手 API，正式域名的版本检查、图片上传、OSS 回读及 `qwen3.8-flash` 真实图片整理均通过。部署标识、回滚备份和验证边界见 [验证记录](validation.md#2026-10-23新版-api-部署与真实图片验收)。
 
-2026-11-13 已更新餐桌服务至 `20261113-v03-3bf815c3e9e5`，发布内容来自本地工作区，22 个代码文件逐项校验一致；部署前备份保存在服务器 `/opt/meiwei-yuni/backups/20261113-v03-3bf815c3e9e5.tar.gz`。容器健康，公网健康检查通过，标签删除接口已能识别新操作。详见 [验证记录](validation.md#2026-11-13线上服务更新与定位修正)。
+2026-11-13 已更新餐桌服务至 `20261113-v03-3bf815c3e9e5`，发布内容来自本地工作区，22 个代码文件逐项校验一致；部署前备份当时保存在服务器 `/opt/meiwei-yuni/backups/20261113-v03-3bf815c3e9e5.tar.gz`（该备份已于 2026-11-18 按要求删除）。容器健康，公网健康检查通过，标签删除接口已能识别新操作。详见 [验证记录](validation.md#2026-11-13线上服务更新与定位修正)。
 
-## 部署步骤
+2026-11-18 已把服务更新到 `20261118-v04-d5a361913299`（25 个文件，发布包 sha256 `6c34efb8ece792855d1b2f0e2c8ce8e8a0107f0fd85a3f9369795dc726dbb0d3`）：新增天气中转 `GET /weather`，并带上前几天的助手用量单位修复与助手等待 / 失败率改进。本次发布前线上仍是 11-13 的旧包，`GET /weather` 因此返回 400（`METHOD_NOT_ALLOWED`），旧版助手 45 秒超时也在容易失败的环境里。部署后容器健康，公网 `/weather` 与 `/health` 返回 200，容器内整餐搭配探针 42 秒返回 4 道菜、0 个无效用量。详见 [验证记录](validation.md#2026-11-18线上服务更新与服务端对齐)。
+
+## 线上部署（唯一方式）
+
+线上服务器是阿里云 ECS（Ubuntu 22.04），由 1Panel 面板管理：面板地址只记在本地，用「系统 → 文件」上传发布包、用「终端」执行命令、用「容器」查看和重启服务。所有发布都在这个浏览器界面里完成，不在本机或其他机器上长期运行服务端。
+
+### 服务器目录与容器
+
+- `/opt/meiwei-yuni/app`：当前服务端代码，挂载进容器 `/app`；
+- `/opt/meiwei-yuni/data`：空间 JSON、图片与助手任务，挂载进容器 `/app/data`；
+- `/opt/meiwei-yuni/.env`：环境变量，compose 通过 `env_file` 读取；
+- `/opt/meiwei-yuni/docker-compose.yml`：服务 `api`（容器名 `meiwei-yuni-api`），镜像 `node:22-alpine`，只监听 `127.0.0.1:8787`，由 1Panel 的 OpenResty 终止 TLS 并反向代理；
+- `/opt/meiwei-yuni/incoming/`：上传的发布包；
+- `/opt/meiwei-yuni/preflight/`：解压后的发布包，发布前做隔离校验；
+- `/opt/meiwei-yuni/backups/`：每次发布前的备份（`app`、`data`、compose 与 `.env` 的 tar.gz）。
+
+发布包与仓库 `server/` 对应：顶层 `assistant.js`、`assistant-model.js`、`auth.js`、`cleanup.js`、`handler.js`、`index.js`、`meal-review.js`、`meal-review-model.js`、`storage.js`、`store.js`、`weather.js`，加 `lib/`（由 `npm run build:server` 生成）和 `manifest.sha256`。服务端依赖未变化时继续使用服务器上已有的 `node_modules`，不需要重新安装。
+
+### 发布步骤
+
+1. 本机准备发布包（Node.js 24）：
+
+```sh
+npm run build:server
+# 把 server/*.js 与 server/lib/*.js 打成一个 tar.gz，并在包内生成 manifest.sha256：
+# sha256sum *.js lib/*.js > manifest.sha256
+```
+
+2. 在 1Panel「系统 → 文件」进入 `/opt/meiwei-yuni/incoming/`，点「上传/下载 → 上传」，在对话框里选中发布包并「确认」。用浏览器自动化（Chrome DevTools MCP）时，对对话框里的「上传文件」按钮调用 `upload_file` 直接设置本地文件即可，不要用终端粘贴 base64。
+
+3. 在 1Panel「终端」里校验并解压（`<release>` 例如 `v04-d5a361913299`）：
+
+```sh
+sha256sum /opt/meiwei-yuni/incoming/<发布包>.tar.gz
+mkdir -m 700 /opt/meiwei-yuni/preflight/<release>
+tar -xzf /opt/meiwei-yuni/incoming/<发布包>.tar.gz -C /opt/meiwei-yuni/preflight/<release>
+cd /opt/meiwei-yuni/preflight/<release> && sha256sum -c manifest.sha256
+```
+
+4. 在 Docker 里做隔离冒烟，不联网、不碰线上数据（`NODE_PATH` 指向现有依赖，因为只读挂载点内不能再挂 `node_modules`）：
+
+```sh
+docker run --rm --network none \
+  -v /opt/meiwei-yuni/preflight/<release>:/release:ro \
+  -v /opt/meiwei-yuni/app/node_modules:/modules:ro \
+  -e NODE_PATH=/modules -w /release node:22-alpine \
+  node -e 'require("./lib/index.js"); require("./handler.js"); require("./assistant-model.js"); require("./weather.js"); console.log("isolated preflight ok")'
+```
+
+5. 备份当前版本并确认压缩包完整：
+
+```sh
+tar -czf /opt/meiwei-yuni/backups/<release>-pre.tar.gz -C /opt/meiwei-yuni app data docker-compose.yml .env
+gzip -t /opt/meiwei-yuni/backups/<release>-pre.tar.gz
+```
+
+6. 替换代码并在 `app/` 里再次校验清单：
+
+```sh
+cp -p /opt/meiwei-yuni/preflight/<release>/*.js /opt/meiwei-yuni/app/
+cp -p /opt/meiwei-yuni/preflight/<release>/lib/*.js /opt/meiwei-yuni/app/lib/
+cp -p /opt/meiwei-yuni/preflight/<release>/manifest.sha256 /opt/meiwei-yuni/app/manifest.sha256
+cd /opt/meiwei-yuni/app && sha256sum -c manifest.sha256
+```
+
+7. 写入发布记录并重启容器（compose 把 `./app` 挂载进容器，替换文件后必须重启才会加载新代码）：
+
+```sh
+printf '%s\n' '{"releaseId":"<release>","source":"local-working-tree","archiveSha256":"<发布包 sha256>","files":<文件数>}' > /opt/meiwei-yuni/app/release.json
+docker restart meiwei-yuni-api
+```
+
+也可以在面板「容器」里对 `meiwei-yuni-api` 点「重启」。
+
+8. 验证容器与接口，再在公网域名上重复一次：
+
+```sh
+docker ps --filter name=meiwei-yuni-api --format '{{.Names}} | {{.Status}}'
+curl -s http://127.0.0.1:8787/health
+curl -s 'http://127.0.0.1:8787/weather?latitude=31.95&longitude=118.84'
+```
+
+需要确认助手可用时，在容器里跑一次真实模型探针（探针会消耗一次模型调用，不占用户额度）：
+
+```sh
+docker exec meiwei-yuni-api node -e 'const m=require("./assistant-model.js").makeAssistantModel({},process.env);m({kind:"stock.parse",text:"番茄500克，鸡蛋6个",servings:2},{kind:"stock.parse"}).then(x=>console.log(JSON.stringify({ok:true,items:x.items.length}))).catch(e=>console.log(JSON.stringify({ok:false,code:e.code||""})))'
+```
+
+9. 清理：删除旧的 `incoming/` 发布包、`preflight/` 目录和 `backups/` 中的历史版本，只保留本次发布包与本次部署前备份。服务器历史命令记录在 `/root/.bash_history`，操作前可以先查看上一次发布的完整命令。
+
+### 小程序端配置
 
 1. 在微信公众平台注册小程序并拿到 AppID；在「开发管理 → 开发设置」生成 AppSecret。
-2. 把仓库放到云服务器（构建环境使用 Node.js 24 或以上）：
 
-```sh
-npm ci
-npm run build:server
-```
-
-3. 在服务器上配置环境变量（可以复制 `server/.env.example` 到服务器上的私有位置，或用进程管理器的环境配置）：
-
-```sh
-PORT=8787
-WECHAT_APP_ID=wx你的AppID
-WECHAT_APP_SECRET=你的AppSecret
-SESSION_SECRET=至少24个字符的随机字符串
-DATA_DIR=/var/lib/meiwei-yuni/data
-STORAGE_DIR=/mnt/your-cloud-storage/meiwei-yuni
-PUBLIC_BASE_URL=https://api.example.com
-```
-
-`server/.env.example` 只是变量清单，服务不会自动读取 `.env` 文件。可以用进程管理器的环境配置、systemd 的 `EnvironmentFile=`，或在 Node 20+ 上使用 `node --env-file=server/.env server/index.js`。
-
-4. 启动服务：
-
-```sh
-npm run server:start
-```
-
-如果服务器只运行 API，可以只部署 `server/`（其中 `lib/` 由本机 `npm run build:server` 生成）和 `server/package.json`，在 `server/` 目录执行 `node index.js`；不需要把整个小程序工程和 Taro 依赖放到服务器上。
-
-仓库提供了 [Docker Compose 示例](../server/docker-compose.example.yml) 和 [1Panel OpenResty 反代示例](../server/nginx.example.conf)。示例使用 `node:22-alpine` 作为唯一新镜像，服务只绑定 `127.0.0.1:8787`，由 OpenResty 终止 TLS；如果你使用 1Panel 商店中已有的 Node 镜像，把 `image` 换成对应镜像即可。
-
-生产环境建议用 systemd、pm2 或容器托管，并由 Nginx / Caddy 提供 HTTPS 反向代理。服务本身只监听 HTTP，必须把对外入口配置为 HTTPS。
-
-5. 在小程序端配置服务地址（本地文件，不提交）：
+2. 在小程序端配置服务地址（本地文件，不提交）：
 
 ```powershell
 $env:WECHAT_APP_ID = 'wx你的AppID'
@@ -76,58 +136,9 @@ npm run configure:wechat
 npm run build:weapp
 ```
 
-6. 在微信公众平台后台把 `https://api.example.com` 加入 request、uploadFile、downloadFile 合法域名。天气在真机上直连 `https://api.open-meteo.com` 失败时会请求自建服务的 `GET /weather`，因此服务器需要能出网访问 `https://api.open-meteo.com` 和 `https://geocoding-api.open-meteo.com`（443 出站；安全组或内网只放行固定域名时，要单独把这两项加入白名单，否则中转同样失败）；`https://api.bigdatacloud.net` 通常无法加入合法域名，此时真机城市名显示「当前位置」，天气仍可用。本地开发者工具已关闭域名校验。
+3. 在微信公众平台后台把 API 域名加入 request、uploadFile、downloadFile 合法域名。天气在真机上直连 `https://api.open-meteo.com` 失败时会请求自建服务的 `GET /weather`，因此服务器需要能出网访问 `https://api.open-meteo.com` 和 `https://geocoding-api.open-meteo.com`（443 出站；安全组或内网只放行固定域名时，要单独把这两项加入白名单，否则中转同样失败）；`https://api.bigdatacloud.net` 通常无法加入合法域名，此时真机城市名显示「当前位置」，天气仍可用。本地开发者工具已关闭域名校验。
 
-7. 用微信开发者工具导入仓库根目录，真机预览并测试登录、共享空间和图片。
-
-## 阿里云部署选项
-
-### 方案一：ECS / 轻量应用服务器 + OSS（推荐，改动最少）
-
-- ECS 或轻量应用服务器运行 `server/`，`DATA_DIR` 放服务器磁盘或挂载的 NAS。
-- 图片放 OSS：安装服务端依赖并配置：
-
-```sh
-npm run server:install
-```
-
-```sh
-STORAGE_DRIVER=oss
-OSS_REGION=oss-cn-hangzhou
-OSS_BUCKET=your-bucket
-OSS_ACCESS_KEY_ID=...
-OSS_ACCESS_KEY_SECRET=...
-# 可选；不填则返回私有 Bucket 的临时签名 URL
-OSS_PUBLIC_BASE_URL=https://cdn.example.com
-OSS_PREFIX=meiwei-yuni/
-```
-
-- 建议使用 RAM 用户，只授予该 Bucket 下 `meiwei-yuni/*` 的读写权限；AccessKey 只放 ECS 环境变量。
-- OSS Bucket 可以设为私有。未配置 `OSS_PUBLIC_BASE_URL` 时，服务端返回约 1 小时有效的签名 URL，客户端会在后续同步中刷新。
-- 小程序后台把 API 域名加入 request / uploadFile / downloadFile 合法域名；如果图片使用独立 OSS/CDN 域名，也要加入 downloadFile 合法域名。
-
-### 方案二：函数计算 FC + OSS + Tablestore / RDS（完全不用 ECS）
-
-- 用函数计算的 **Web 函数** 运行现有 Node HTTP 服务，监听平台要求的端口（通常 9000），配置 HTTP 触发器即可；不需要 API Gateway 也可以直接获得 HTTPS 地址。
-- 图片用 OSS（同上）。
-- 空间 JSON 不能持久保存在函数实例磁盘上。两种做法：
-  1. **Tablestore / RDS**：把 `server/store.js` 换成对应存储适配器；需要先建表并配置连接信息。这是多实例下可靠的方案。
-  2. **挂载 NAS**：把 `DATA_DIR` 指向 NAS；当前文件锁只在单实例内有效，需要把函数最大实例数限制为 1，或补分布式锁。
-- 当前仓库的默认 `FileStore` 是单实例文件存储；选择 FC 前请告诉我你更倾向 Tablestore 还是 RDS，我再补对应适配器和迁移脚本。
-- 视觉识别使用兼容 OpenAI Chat Completions 的图片输入模型。当前部署示例为千问兼容接口：`AI_BASE_URL=https://maas.qianwenaiapi.com/compatible-mode/v1`，`AI_MODEL=qwen3.8-flash`（需支持图片输入），API Key 只放服务器环境变量。切换供应商后先用一张真实图片验证。
-
-### 方案三：SAE + NAS + OSS（不想管理 ECS，但想保留现有文件存储）
-
-- 把 `server/` 打成容器部署到 Serverless 应用引擎 SAE，挂载 NAS 作为 `DATA_DIR`，图片用 OSS。
-- 这样不用维护 ECS，代码基本不变；仍需注意多实例下文件锁只覆盖单进程，建议固定单实例或换成共享数据库。
-
-### 完全不用服务器的结论
-
-如果目标是“没有任何服务器/实例”：
-
-- **函数计算 FC Web 函数 + OSS + Tablestore（或 RDS）** 是最接近的 serverless 组合。
-- 只靠 OSS 保存 JSON 也能做，但需要新增带条件写入的 OSS Store 适配器，且空间列表要扫描对象；对家庭规模可用，不如 Tablestore/RDS 直观。
-- 无论哪种方案，微信登录 `code` 换 `openid` 都必须在一个能保管 AppSecret 的服务端执行，不能放在小程序里。
+4. 用微信开发者工具导入仓库根目录，真机预览并测试登录、共享空间和图片。
 
 ## 服务端接口
 
@@ -196,9 +207,9 @@ npm run server:cleanup
 
 ## 备份与迁移
 
-- 备份 `DATA_DIR`（空间 JSON）和 `STORAGE_DIR`（图片），两者应一起备份。
-- 空间 JSON 是普通 UTF-8 文件，可直接复制；恢复时保持文件名为 `<空间ID>.json`。
-- 共享空间数据保存在服务端；备份时同时保留 JSON 和图片存储。
+- 每次发布前按发布步骤 5 打包 `app`、`data`、`docker-compose.yml` 与 `.env` 到 `/opt/meiwei-yuni/backups/`，并用 `gzip -t` 验证。
+- 空间 JSON 与图片都位于 `/opt/meiwei-yuni/data`，`.env` 的 `DATA_DIR` / `STORAGE_DIR` 指向该目录；迁移时整目录复制，恢复时保持文件名为 `<空间ID>.json`。
+- 从备份恢复：先解压到临时目录，核对 `app/manifest.sha256` 和数据文件完整，再覆盖 `/opt/meiwei-yuni/app` 与 `/opt/meiwei-yuni/data`，最后重启容器。
 
 ## 上线前验收
 
@@ -211,7 +222,7 @@ npm run server:cleanup
 
 ### 天气中转自检与真机验收
 
-部署后在目标域名上跑下面两条命令，确认服务端已包含 `/weather` 且能出网；接口不需要登录令牌，`server/nginx.example.conf` 的 `location /` 已转发全部路径，`/weather` 不需要额外的 `location`。第一条按坐标查询，应返回 `{"ok":true,"weather":{"temperature":17.3,"code":3,"latitude":30.27,"longitude":120.15}}`（数值随天气变化）；第二条按省市走地理编码，返回同样结构。curl 不会自动编码中文，城市参数要写成 `--data-urlencode` 或已编码的 URL，直接粘贴中文会因编码不符查不到城市而返回 404。
+部署后在目标域名上跑下面两条命令，确认服务端已包含 `/weather` 且能出网；接口不需要登录令牌，1Panel 网站的 OpenResty 反代已转发全部路径，`/weather` 不需要单独的 location。第一条按坐标查询，应返回 `{"ok":true,"weather":{"temperature":17.3,"code":3,"latitude":30.27,"longitude":120.15}}`（数值随天气变化）；第二条按省市走地理编码，返回同样结构。curl 不会自动编码中文，城市参数要写成 `--data-urlencode` 或已编码的 URL，直接粘贴中文会因编码不符查不到城市而返回 404。
 
 ```sh
 curl -s 'https://api.example.com/weather?latitude=30.27&longitude=120.15'
@@ -219,21 +230,23 @@ curl -s -G 'https://api.example.com/weather' \
   --data-urlencode 'city=杭州' --data-urlencode 'province=浙江省'
 ```
 
-400 表示既没有有效坐标也没有城市名，或坐标超出经纬度范围；404 表示城市名没查到；422 表示上游查询过频（每进程每分钟 120 次）；500 表示服务器请求不到 Open-Meteo 或上游报错，先按部署第 6 步核对出网与白名单。
+400 通常是线上服务端仍是旧发布包（没有 `/weather` 路由，GET 落到「只支持 POST 请求」），先在服务器确认 `/opt/meiwei-yuni/app/release.json` 与 `app/weather.js`，按发布步骤更新并重启；参数本身无效（既没有有效坐标也没有城市名，或坐标超出经纬度范围）也会返回 400。404 表示城市名没查到；422 表示上游查询过频（每进程每分钟 120 次）；500 表示服务器请求不到 Open-Meteo 或上游报错，先核对出网与白名单（见「小程序端配置」第 3 步）。
 
 真机验收：先 `npm run build:weapp` 重新构建，用微信开发者工具预览或上传体验版；手机上确认首页出现温度、城市入口显示「当前位置」、城市抽屉里不再出现「城市获取失败」（真机拦下逆解析时仍会提示按当前位置显示天气，属预期）、手动选择省份和城市后温度仍能更新；首次获取天气时断网（或清除小程序缓存后断网重开）应显示「天气暂时没能获取」和「重试」，恢复网络后点「重试」能取回天气。
 
 ## 回滚
 
-天气中转是新增的独立路由：服务端回退到上一发布包即可，客户端回退到上一版本，两者互不阻塞。老客户端直连失败时只是没有天气、不报错；新客户端连到不含 `/weather` 的旧服务端时，同样只表现为没有温度。
+回滚使用发布前的备份包：把 `/opt/meiwei-yuni/backups/<release>-pre.tar.gz` 解压到 `/opt/meiwei-yuni`（覆盖 `app`、`data`、`docker-compose.yml`、`.env`），再重启 `meiwei-yuni-api`。只回退代码时覆盖 `app/` 即可；数据回退会丢失备份之后的写入，先停容器再恢复。客户端与服务端接口保持 `protocolVersion: 2` 兼容，新旧版本可以分别回退。
 
 ## 常见问题
 
-- **提示「服务连接失败」**：检查 `TARO_APP_API_BASE` 是否是 HTTPS、有没有尾随斜杠、服务器是否运行、Nginx 是否转发到 `PORT`，以及域名是否加入微信合法域名。
+- **提示「服务连接失败」**：检查 `TARO_APP_API_BASE` 是否是 HTTPS、有没有尾随斜杠、`meiwei-yuni-api` 容器是否运行，以及 1Panel 网站的 OpenResty 是否反代到 `127.0.0.1:8787`；再确认域名已加入微信合法域名。
 - **提示「微信登录失败」**：服务端 `WECHAT_APP_ID` / `WECHAT_APP_SECRET` 是否与当前小程序一致；AppSecret 只能放服务器。
 - **提示「登录已过期」**：客户端会自动重新登录一次；若仍失败，检查 `SESSION_SECRET` 是否稳定（重启后不改变）。
-- **图片显示不出来**：检查 `PUBLIC_BASE_URL`、`STORAGE_DIR` 权限、Nginx 是否代理 `/uploads/`，以及图片 URL 是否使用 HTTPS。
+- **图片显示不出来**：检查 `PUBLIC_BASE_URL`、`STORAGE_DIR` 权限、OpenResty 是否代理 `/uploads/`，以及图片 URL 是否使用 HTTPS。
 - **提示「餐桌数据损坏」**：先备份 `DATA_DIR`，检查对应 JSON 是否完整；不要直接删除全部数据。
+- **天气显示不出来，`/weather` 返回 400**：线上服务端很可能仍是旧发布包（缺少 `/weather` 路由），核对 `/opt/meiwei-yuni/app/release.json` 和 `app/weather.js`，按发布步骤更新并重启；接口参数无效时也会返回 400。
+- **整餐搭配很慢或总失败**：先确认服务端是最新发布（旧版助手等待上限 45 秒且不重试，容易在慢响应时失败）；仍失败时在容器里跑一次 `stock.parse` 探针区分「模型不可用」和业务数据问题，并检查 `.env` 中的 `AI_BASE_URL`、`AI_MODEL`、`AI_API_KEY` 与 `AI_TIMEOUT_MS`。
 - **AI 识别不可用**：在服务器环境变量补齐 `AI_BASE_URL`、`AI_MODEL`、`AI_API_KEY`，或继续使用示例 / 人工录入。
 
 ## 家庭用餐助手接口
@@ -252,4 +265,4 @@ curl -s -G 'https://api.example.com/weather' \
 
 `meal.repeat` 传历史餐次的 `sourceMealId`、`sourceRevision`、快照中的 `dishIds`，以及今天的成员、份数和日期。服务端从自己的历史快照复制本餐候选，重新检查当前成员与禁忌；保留原配方的核对记录，不替旧数据补核对。操作可防重，旧历史和家中菜谱保持原样，采购按当前库存重新计算。
 
-模型调用最长 45 秒，超过 90 秒仍未完成的任务显示可重试。任务按用户、餐桌、输入、服务端事实与模型版本缓存，缓存不占额度；重试只有新的执行预约才计数。新任务预约时清理本用户本餐桌七天前及超过数量上限的已结束/已中断任务。任务记录损坏会中止图片清理扫描，避免误删引用图片。未知单位不会沿用原数字换成 g；批量食材保留空数量，菜谱中对应项要求补填。
+模型调用默认最长 90 秒（可用 `AI_TIMEOUT_MS` 调整），任务超过「等待上限 × 2 + 30 秒」仍未完成时显示可重试。任务按用户、餐桌、输入、服务端事实与模型版本缓存，缓存不占额度；重试只有新的执行预约才计数。新任务预约时清理本用户本餐桌七天前及超过数量上限的已结束/已中断任务。任务记录损坏会中止图片清理扫描，避免误删引用图片。未知单位不会沿用原数字换成 g；批量食材保留空数量，菜谱中对应项要求补填。
