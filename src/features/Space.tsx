@@ -42,8 +42,8 @@ export default function SpacePage() {
     }
   }
   const canManage = me.role !== 'member'
-  const reviewStatus = s.aiReviewEnabled ? '已开启自动点评' : '自动点评尚未开启，可在搭配页手动查看'
-  const reviewNote = `${reviewStatus}。你的饮食偏好可以自己修改，邀请和自动点评由管理员设置。`
+  const reviewStatus = s.aiReviewEnabled ? '自动点评已开启' : '自动点评还没开，可以在搭配页手动查看'
+  const reviewNote = `${reviewStatus}。饮食偏好你可以自己改；邀请和自动点评要管理员设置。`
   const historyBefore = day(Date.now() - 365 * 86400000)
   const oldHistory = s.meals.filter(
     (m) => m.status === 'completed' && m.date < historyBefore
@@ -136,14 +136,12 @@ export default function SpacePage() {
               退出这张餐桌
             </Link>
           ) : (
-            <Text className="local-note">
-              创建者需要先把创建者身份转让给其他成员，才能退出餐桌。
-            </Text>
+            <Text className="local-note">先把创建者转让给其他成员，才能退出餐桌。</Text>
           )}
           <View className="card">
             <Text className="section-title">这一餐的 AI 点评</Text>
             <Text className="muted">
-              点评会使用本餐菜谱、汇总饮食偏好、库存及近期用餐记录。开启后，确认菜单时自动生成；也可以在搭配页主动查看。
+              点评会看这餐的菜单、大家的饮食偏好、库存和最近吃过的饭。开启后，确认菜单时自动生成；也可以在搭配页手动查看。
             </Text>
             {me.role !== 'member' ? (
               <View className="switch-row">
@@ -151,7 +149,7 @@ export default function SpacePage() {
                   <Text className="item-title">
                     {s.aiReviewEnabled ? '自动点评已开启' : '自动点评已关闭'}
                   </Text>
-                  <Text className="muted">确认菜单时自动生成；也可以在搭配页主动查看。</Text>
+                  <Text className="muted">确认菜单时自动生成；也可以在搭配页手动查看。</Text>
                 </View>
                 <Switch
                   color="#b05b40"
@@ -202,7 +200,7 @@ export default function SpacePage() {
                   if (
                     await confirm(
                       '整理较旧的记录',
-                      '会清理较早的防重记录、库存变动和转盘记录，只保留最近一部分；菜谱、餐次和历史不会删除。'
+                      '会清理较早的重复提交记录、库存变动和转盘记录，只保留最近一部分；菜谱、餐次和历史不会删除。'
                     )
                   )
                     await p.run('space.compact', {}, '已整理较旧的记录')
@@ -302,15 +300,15 @@ export default function SpacePage() {
         <View className="card pale">
           <Text className="section-title">邀请码已生成</Text>
           <Text className="muted">
-            24 小时有效，只能使用一次。
+            24 小时内有效，只能用一次。
             {inviteInfo
               ? inviteHours > 0
                 ? ` 还剩约 ${inviteHours} 小时。`
                 : inviteInfo.expiresAt > Date.now()
                   ? ' 不到 1 小时。'
-                  : ' 邀请码已经过期，请重新生成。'
+                  : ' 邀请码过期了，重新生成一个。'
               : ''}
-            把邀请码发给家人，确认昵称后即可加入。
+            把邀请码发给家人，确认昵称后就能加入。
           </Text>
           <Text className="invite-code">
             {s.id}|{invite}
@@ -337,7 +335,7 @@ export default function SpacePage() {
               }
             }}
           >
-            撤销全部未使用邀请
+            撤销所有未使用的邀请
           </Link>
         </View>
       )}
@@ -345,7 +343,7 @@ export default function SpacePage() {
         <Text className="section-title">关于 {APP_NAME}</Text>
         <Text className="muted">{APP_DESCRIPTION}</Text>
         <Text className="small-muted block spaced-small">
-          天气数据来自 Open-Meteo；推荐仅作参考，特殊饮食请以医生建议为准。
+          天气数据来自 Open-Meteo；推荐仅作参考，特殊饮食以医生建议为准。
         </Text>
       </View>
       <Text className="local-note">家人加入后，可以一起维护菜单、库存和用餐记录。</Text>
@@ -374,7 +372,7 @@ export default function SpacePage() {
               options: COMMON_PREFERENCES.filter((tag) => !tag.startsWith('不吃')),
               value: me.preferences.filter((tag) => !tag.startsWith('不吃')).join('、'),
               placeholder: '少油少盐、高蛋白、蔬菜优先',
-              help: '这里填偏好；不吃的东西请填在下面两项。',
+              help: '这里填偏好；不吃的东西填在下面两项。',
             },
             {
               key: 'avoids',
@@ -454,7 +452,7 @@ export default function SpacePage() {
           onClose={() => setForm('')}
           onSubmit={async (v) => {
             const [id, token] = v.code.trim().split('|')
-            if (!id || !token) throw new Error('邀请码不完整，请粘贴家人分享的完整内容')
+            if (!id || !token) throw new Error('邀请码不完整，把家人分享的完整内容粘贴进来')
             await p.client.join(id, token, v.name)
             p.refresh()
             setForm('')

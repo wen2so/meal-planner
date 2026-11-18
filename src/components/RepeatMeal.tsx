@@ -54,7 +54,7 @@ export function RepeatMeal({ previous }: { previous: Meal }) {
     <View>
       <Text className="page-title">再吃这一餐</Text>
       <Text className="muted">
-        沿用 {friendlyDate(previous.date)} 的配方，按今天的家人和食材重新安排。
+        照 {friendlyDate(previous.date)} 那餐的菜，按今天的人和食材再排一次。
       </Text>
       <Text className="section-title spaced">今天谁一起吃</Text>
       <View className="filter-row">
@@ -109,12 +109,10 @@ export function RepeatMeal({ previous }: { previous: Meal }) {
           )
         })}
       </View>
-      {invalid && (
-        <Text className="field-error">有菜品需要核对或与当前禁忌冲突，可先取消这道菜。</Text>
-      )}
-      {!validAmount && <Text className="field-error">请填写 1–20 人份。</Text>}
+      {invalid && <Text className="field-error">有菜和现在的人忌口冲突，可以先取消。</Text>}
+      {!validAmount && <Text className="field-error">填 1–20 人份。</Text>}
       <Text className="muted">
-        共 {dishes.length} 道 · 当前需补 {missing.length} 样食材
+        共 {dishes.length} 道 · 还需补 {missing.length} 样食材
       </Text>
       <Primary
         disabled={

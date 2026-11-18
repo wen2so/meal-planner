@@ -32,7 +32,7 @@ export function DietLibrary({
       <View className="row between">
         <View>
           <Text className="page-title">家里的饮食选项</Text>
-          <Text className="muted">在这里维护，各处都可以选择。</Text>
+          <Text className="muted">在这里添加或修改，各处都能选到。</Text>
         </View>
         {role !== 'member' && (
           <Button
@@ -71,7 +71,7 @@ export function DietLibrary({
       <Text className="diet-hint">
         {kind === 'allergen'
           ? '常见项只是起点，也能添加家里需要的。'
-          : '统一名字和别名，选菜时也能认出来。'}
+          : '名字和别名写清，选菜时也能认出来。'}
       </Text>
       {visible.map((option) => (
         <View className="diet-option-row" key={option.id}>
@@ -93,7 +93,7 @@ export function DietLibrary({
                 if (
                   await confirm(
                     '删除' + option.name + '？',
-                    '同时移除个人偏好、本餐条件和菜谱中的关联选择。历史用餐记录保留当时的标注。'
+                    '会同时移除个人偏好、本餐条件和菜谱里的选择。历史用餐记录保留当时的标注。'
                   )
                 ) {
                   try {
@@ -132,7 +132,7 @@ export function DietLibrary({
               type: 'textarea',
               value: editing === 'new' ? '' : editing.aliases.join('、'),
               placeholder: '每行一个，也可以用顿号分开',
-              help: '选菜和推荐会同时匹配名称与这些食材。',
+              help: '选菜和推荐会同时看名称和列出的食材。',
             },
           ]}
           submit="保存选项"
@@ -168,7 +168,7 @@ export function TagLibrary({ onClose }: { onClose: () => void }) {
       <View className="row between">
         <View>
           <Text className="page-title">给菜谱的小标签</Text>
-          <Text className="muted">统一管理，选菜时更好找。</Text>
+          <Text className="muted">所有标签都在这，选菜时更好找。</Text>
         </View>
         <Button className="icon-button" onClick={() => setEditing('')} aria-label="新增标签">
           <Icon name="plus" />
@@ -214,7 +214,7 @@ export function TagLibrary({ onClose }: { onClose: () => void }) {
             </Button>
           </View>
         ))}
-      {!tags.length && <Empty title="还没有小标签" description="可以添加标签，让选菜更方便。" />}
+      {!tags.length && <Empty title="还没有小标签" description="加个标签，按标签找菜更方便。" />}
       <Link onClick={onClose}>返回</Link>
       {editing !== null && (
         <FormSheet

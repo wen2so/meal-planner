@@ -73,7 +73,7 @@ export function MealPage() {
         else if (items[tapIndex] === '帮我搭配') p.go('recommend', m.id)
         else if (items[tapIndex] === '看看这餐搭配') setReviewOpen(true)
         else if (items[tapIndex] === '取消这餐') {
-          void confirm('取消这餐', '取消后保留记录，食材库存保持当前数量。')
+          void confirm('取消这餐', '取消后会留记录，库存数量不变。')
             .then(async (ok) => {
               if (ok) {
                 await p.run('meal.cancel', { mealId: m.id })
@@ -131,7 +131,7 @@ export function MealPage() {
           )}
           {m.date < day(Date.now()) && ['collecting', 'cooking'].includes(m.status) && (
             <View className="inline-warning">
-              <Text>原定日期已过，请核对安排。</Text>
+              <Text>原定日期已过，核对一下安排。</Text>
               {manager && m.status === 'collecting' && (
                 <Link
                   onClick={() => {
@@ -145,15 +145,15 @@ export function MealPage() {
             </View>
           )}
           {m.status === 'collecting' && (
-            <Text className="small-muted meal-prompt">想吃哪道，就把它收进今晚。</Text>
+            <Text className="small-muted meal-prompt">想吃哪道就点一下，会加进今晚。</Text>
           )}
           {!!conflicts.length && (
             <View className="inline-warning">
               <Text>
-                这些已选菜与当餐饮食选择冲突：
+                这些菜和这餐的禁忌冲突：
                 {conflicts.map((row) => row.dish.name).join('、')}。
               </Text>
-              <Text>请在家人的选择里取消，或在整理最终菜单时移除。</Text>
+              <Text>取消这些选择，或在定菜单时去掉。</Text>
             </View>
           )}
         </View>
@@ -169,7 +169,7 @@ export function MealPage() {
             {m.status === 'cooking' && (
               <View className="meal-next-step">
                 <Text className="section-title">
-                  {missing.length ? `还需补 ${missing.length} 样食材` : '登记的食材已备齐'}
+                  {missing.length ? `还差 ${missing.length} 样食材` : '食材都备齐了'}
                 </Text>
                 <Primary onClick={() => p.go(missing.length ? 'shopping' : 'cooking', m.id)}>
                   {missing.length ? '去采购，备齐食材' : '开始做饭'}
@@ -181,7 +181,7 @@ export function MealPage() {
                 {manager && (
                   <Link
                     onClick={async () => {
-                      if (await confirm('重新调整菜单', '将回到一起选菜，大家原来的选择会保留。'))
+                      if (await confirm('重新调整菜单', '会回到一起选菜，大家原来的选择都保留。'))
                         await p.run('meal.reopen', { mealId: m.id })
                     }}
                   >
@@ -230,7 +230,7 @@ export function MealPage() {
             )}
             {m.status === 'cancelled' && (
               <Empty
-                title="这次用餐已取消"
+                title="这餐已取消"
                 action={{ label: '重新安排', onClick: () => p.go('recommend') }}
               />
             )}
@@ -241,7 +241,7 @@ export function MealPage() {
         <Link
           className="danger-link"
           onClick={async () => {
-            if (await confirm('取消这餐', '取消后保留记录，食材库存保持当前数量。')) {
+            if (await confirm('取消这餐', '取消后会留记录，库存数量不变。')) {
               await p.run('meal.cancel', { mealId: m.id })
               p.goTab('home')
             }
@@ -286,7 +286,8 @@ export function MealPage() {
               value: String(creating ? s.members.length : m?.servings),
               type: 'digit',
               required: true,
-              validate: (v) => (Number(v) >= 1 && Number(v) <= 20 ? undefined : '份数为 1–20'),
+              validate: (v) =>
+                Number(v) >= 1 && Number(v) <= 20 ? undefined : '份数要在 1–20 之间',
             },
             ...(!creating
               ? [
@@ -352,7 +353,7 @@ export function MealPage() {
                 <Button
                   className="icon-button close-button"
                   onClick={() => setReviewOpen(false)}
-                  aria-label="关闭点评"
+                  aria-label="关闭这餐搭配"
                 >
                   <Icon name="x" />
                 </Button>

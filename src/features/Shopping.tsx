@@ -86,9 +86,9 @@ export function ShoppingPage() {
       </Text>
       <View className="purchase-summary">
         <Text className="section-title">
-          {missing.length ? `还差 ${missing.length} 样食材` : '登记的食材已备齐'}
+          {missing.length ? `还需补 ${missing.length} 样食材` : '食材已备齐'}
         </Text>
-        <Text className="small-muted">勾选实际买到的，数量可直接改；过期食材未计入可用量。</Text>
+        <Text className="small-muted">勾选实际买到的，数量可以直接改。过期的不算在可用量里。</Text>
       </View>
       {!!missing.length && (
         <View className="row between">
@@ -99,7 +99,7 @@ export function ShoppingPage() {
               setSaved(false)
             }}
           >
-            {picked.length === missing.length ? '取消全选' : '全选已购'}
+            {picked.length === missing.length ? '取消全选' : '全选'}
           </Link>
           <View className="bulk-toolbar">
             <Picker
@@ -112,7 +112,7 @@ export function ShoppingPage() {
               }}
             >
               <View className="bulk-control">
-                默认 {place}
+                默认放 {place}
                 <Icon name="chevron-down" />
               </View>
             </Picker>
@@ -141,7 +141,7 @@ export function ShoppingPage() {
               <Button
                 className={'check-square ' + (selected.includes(key) ? 'checked' : '')}
                 onClick={() => toggle(key)}
-                aria-label="勾选实际已购"
+                aria-label="勾选实际买到的"
               >
                 <Icon name={selected.includes(key) ? 'check-white' : 'check'} />
               </Button>
@@ -224,12 +224,12 @@ export function ShoppingPage() {
         )
       })}
       <ErrorBanner message={error} actionLabel="重试" onAction={() => void save()} />
-      {picked.length > 40 && <Text className="field-error">每次最多入库 40 项，请分批保存。</Text>}
+      {picked.length > 40 && <Text className="field-error">每次最多入库 40 项，分几次保存。</Text>}
       {!!missing.length && (
         <Link onClick={() => p.go('cooking', m.id)}>食材已经有了，不登记采购，先做饭</Link>
       )}
       <Link onClick={() => p.go('capture', undefined, { kind: 'stock' })}>
-        还有其他采购，批量整理入库
+        还买了别的，一起整理入库
       </Link>
       <Link onClick={() => setShowHave(!showHave)}>{showHave ? '收起' : '查看'}家里已有的食材</Link>
       {showHave && (
@@ -250,7 +250,7 @@ export function ShoppingPage() {
       <View className="sticky-actions">
         {saved && (
           <Text className="muted">
-            {missing.length ? `已入库，还差 ${missing.length} 样食材` : '食材已备齐，可以开火了'}
+            {missing.length ? `已入库，还需补 ${missing.length} 样食材` : '食材已备齐，可以开火了'}
           </Text>
         )}
         {saved ? (
@@ -261,7 +261,7 @@ export function ShoppingPage() {
                 void Taro.pageScrollTo({ scrollTop: 0 }).catch(() => {})
               }}
             >
-              还差 {missing.length} 样，继续买
+              还需补 {missing.length} 样，继续买
             </Primary>
           ) : (
             <Primary onClick={() => p.go('cooking', m.id)}>食材齐了，去做饭</Primary>
@@ -271,7 +271,7 @@ export function ShoppingPage() {
             disabled={p.busy || !picked.length || picked.length > 40}
             onClick={() => void save()}
           >
-            确认已购并入库（{picked.length} 项）
+            记进库存（{picked.length} 项）
           </Primary>
         ) : (
           <Primary onClick={() => p.go('cooking', m.id)}>开始做饭</Primary>

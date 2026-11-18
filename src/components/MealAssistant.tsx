@@ -184,7 +184,7 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
   async function adopt(onlyId?: string) {
     if (p.busy || a.loading) return
     if (shown && !usable) {
-      void notify('资料已更新，请重新搭配后再采用')
+      void notify('资料已更新，重新搭配后才能采用')
       return
     }
     const generated = editedRows.filter((r) => r.recipe && (!onlyId || r.id === onlyId))
@@ -201,7 +201,7 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
     })
     if (incomplete) {
       setPlanError(
-        `「${incomplete.recipe?.name || '新菜'}」的食材用量或单位待补充，请先编辑这份配方。`
+        `「${incomplete.recipe?.name || '新菜'}」的食材用量或单位还没填，先编辑这份配方。`
       )
       return
     }
@@ -230,7 +230,7 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
           recipes: generated.map((r) => ({ ...r.recipe, id: r.id })),
           recipeEdits: edits,
         },
-        '已加入我的选择，家人也可以继续选菜'
+        '已加入我的选择，家人可以接着选菜'
       )
       clearText()
       clearIntent()
@@ -242,7 +242,7 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
       p.setMealTarget(String(id))
       p.go('meal', String(id))
     } catch (error) {
-      setPlanError((error as Error).message || '暂时无法采用这份搭配，请检查后重试')
+      setPlanError((error as Error).message || '这份搭配暂时用不了，检查一下再试')
       /* 保留本次建议和核对输入 */
     }
   }
@@ -320,9 +320,9 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
       )}
       {a.loading && (
         <View className="assistant-loading">
-          <FoodMotion kind="pot" label="正在搭配今晚的小菜单" />
+          <FoodMotion kind="pot" label="正在搭配这一餐" />
           <Text>
-            把家人的口味和冰箱里的新鲜，都考虑进去。
+            在核对家人的口味和冰箱里现有的菜。
             {a.elapsed > 0 ? ` 已等 ${a.elapsed} 秒` : ''}
           </Text>
           {a.elapsed >= 30 && (
@@ -343,7 +343,7 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
       {a.error && <Link onClick={() => setRuleMode(true)}>用规则推荐</Link>}
       {staleResult && (
         <View className="stale-notice">
-          <Text className="stale-notice-text">资料已更新，暂不能采用。</Text>
+          <Text className="stale-notice-text">资料有更新，这份搭配不能用了。</Text>
           <View className="assistant-stale-actions">
             <Primary
               className="assistant-stale-retry"
@@ -428,7 +428,7 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
               {missing === null
                 ? '用量待补充'
                 : missing.length
-                  ? `需补 ${missing.length} 样食材`
+                  ? `还需补 ${missing.length} 样食材`
                   : '登记的食材已备齐'}
             </Text>
           </View>
@@ -446,11 +446,11 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
           </Primary>
           {editedRows.some((r) => r.recipe) && (
             <Text className="small-muted">
-              AI 新菜只加入这一餐，想长期保留请到菜品详情点「收藏到家中菜谱」。
+              AI 新菜只加入这一餐，想长期保留，到菜品详情点「收藏到家中菜谱」。
             </Text>
           )}
           {!!meal && !!selection.mine.length && (
-            <Text className="small-muted">采用整份搭配会更新我选的菜，家人的选择保留。</Text>
+            <Text className="small-muted">用整份搭配会改我选的菜，家人选的保留。</Text>
           )}
           <Link
             disabled={noQuota}
@@ -468,7 +468,7 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
         ) : (
           <View className="assistant-empty">
             <Text className="muted">
-              家里还没有菜谱。先记下一道常做的菜，之后的搭配会更有针对性。
+              家里还没有菜谱。先记下一道常做的菜，之后的搭配会更合口味。
             </Text>
             <Primary className="assistant-plan-action" onClick={() => p.go('capture')}>
               添加第一道菜
@@ -481,7 +481,7 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
       )}
       {settings && (
         <FormSheet
-          title="这一餐的条件"
+          title="这一餐的要求"
           header={
             <View>
               {!meal && (
@@ -524,7 +524,7 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
                     ),
                   ].join('、') || '没有额外限制'}
                 </Text>
-                <Text className="small-muted">下面选择的内容只用于这一餐。</Text>
+                <Text className="small-muted">下面选的只用于这一餐。</Text>
               </View>
             </View>
           }
@@ -535,7 +535,7 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
               value: String(meal?.servings || servings),
               type: 'digit',
               required: true,
-              help: meal ? '已有餐次的份数请在「这一餐」里调整。' : undefined,
+              help: meal ? '已有餐次的份数到「这一餐」里调整。' : undefined,
               validate: (v) => (Number(v) >= 1 && Number(v) <= 20 ? undefined : '份数为 1–20'),
             },
             {
@@ -587,7 +587,7 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
             if (noQuota) {
               setRuleMode(true)
               void notify('今天的 AI 次数用完了，已按新条件从家中菜谱挑选')
-            } else void notify('已按新条件重新搭配，你填的要求都保留了')
+            } else void notify('已按新条件重新搭配，你填的要求还在')
           }}
         />
       )}

@@ -53,8 +53,8 @@ export function StockDraftEditor({
     if (invalid >= 0 || !rows.length || rows.length > 40) {
       setError(
         invalid >= 0
-          ? `请核对第 ${invalid + 1} 项「${rows[invalid].name.trim() || '未命名食材'}」的名称和实际数量`
-          : '每次请保存 1–40 项食材'
+          ? `第 ${invalid + 1} 项「${rows[invalid].name.trim() || '未命名食材'}」：名称不能空，数量要在 1–100000 之间`
+          : '每次只能保存 1–40 项食材'
       )
       return
     }
@@ -71,7 +71,7 @@ export function StockDraftEditor({
   return (
     <View className="stock-editor">
       <View className="bulk-toolbar">
-        <Text className="small-muted">逐项核对实际数量和日期</Text>
+        <Text className="small-muted">每样都核对一下数量和日期</Text>
         <Picker
           mode="selector"
           range={STORAGE_PLACES}
@@ -175,7 +175,7 @@ export function StockDraftEditor({
       </Link>
       {error && <Text className="field-error">{error}</Text>}
       <Primary disabled={saving || !rows.length} onClick={() => void save()}>
-        {saving ? '保存中…' : submit}
+        {saving ? '正在保存…' : submit}
       </Primary>
     </View>
   )

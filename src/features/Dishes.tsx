@@ -75,8 +75,8 @@ export function DishForm({
   return (
     <FormSheet
       fullPage={fullPage}
-      title={dish ? '编辑共享配方' : '录入一道拿手菜'}
-      description="慢慢写，留住家里的味道。"
+      title={dish ? '编辑这道菜' : '记下一道拿手菜'}
+      description="写清用量和做法，下次照着做。"
       actions={
         fullPage ? (
           <Button
@@ -86,7 +86,7 @@ export function DishForm({
               void Taro.showActionSheet({ itemList: ['保存草稿', '从照片整理'] })
                 .then(({ tapIndex }) => {
                   if (tapIndex === 0) {
-                    void notify('草稿已保留')
+                    void notify('草稿已保存')
                     onClose()
                   } else p.go('capture')
                 })
@@ -111,21 +111,21 @@ export function DishForm({
                   try {
                     setPhoto(await pickPhoto())
                   } catch (e) {
-                    void notify((e as Error).message || '未选择图片')
+                    void notify((e as Error).message || '没有选择照片')
                   }
                 }}
               >
                 <Icon name="camera" className="inline-icon" />
-                {photo ? '换一张菜品照片' : '选择自己的菜品照片'}
+                {photo ? '换一张菜品照片' : '选一张菜品照片'}
               </Link>
-              <Text className="small-muted">照片可选，保存后也能补充</Text>
+              <Text className="small-muted">照片可以不填，保存后还能补</Text>
             </View>
           </View>
           <Button
             className="form-fold-heading"
             onClick={() => setIngredientsOpen(!ingredientsOpen)}
           >
-            <Text>食材与用量 · {rows.length} 项</Text>
+            <Text>食材与用量 · {rows.length} 样</Text>
             <Icon name="chevron-down" />
           </Button>
           {(ingredientsOpen || !!rowError) &&
@@ -167,7 +167,7 @@ export function DishForm({
                   onClick={() => setRows((current) => current.filter((_, i) => i !== index))}
                 >
                   <Icon name="trash-2" className="inline-icon" />
-                  <SrOnly>删除这项食材</SrOnly>
+                  <SrOnly>删除这样食材</SrOnly>
                 </Button>
               </View>
             ))}
@@ -177,7 +177,7 @@ export function DishForm({
               onClick={() => setRows((current) => [...current, { name: '', qty: '', unit: 'g' }])}
             >
               <Icon name="plus" className="inline-icon" />
-              添加一项食材
+              再加一样食材
             </Button>
           )}
           {rowError && <Text className="field-error">{rowError}</Text>}
@@ -187,7 +187,7 @@ export function DishForm({
         { key: 'name', label: '菜品名称', value: d?.name, required: true, maxLength: L.name },
         {
           key: 'servings',
-          label: '标准份数（人）',
+          label: '够几个人吃',
           value: String(d?.servings || 2),
           type: 'digit',
           required: true,
@@ -195,7 +195,7 @@ export function DishForm({
         },
         {
           key: 'minutes',
-          label: '预计时间（分钟）',
+          label: '大概用时（分钟）',
           value: String(d?.minutes || 20),
           type: 'number',
           required: true,
@@ -221,14 +221,14 @@ export function DishForm({
         },
         {
           key: 'allergens',
-          label: '明确含有的过敏原',
+          label: '含有哪些过敏原',
           type: 'choices',
           choices: (s.dietOptions || defaultDietOptions()).filter(
             (item) => item.kind === 'allergen'
           ),
           manageChoices: () => p.go('settings', undefined, { form: 'diet', kind: 'allergen' }),
           value: d?.allergens?.join('、'),
-          help: '按这道菜的食材选择，可多选。',
+          help: '照菜里的食材选，可以多选。',
         },
         {
           key: 'tags',
@@ -238,10 +238,10 @@ export function DishForm({
           manageChoices: () => p.go('settings', undefined, { form: 'tags' }),
           value: d?.tags?.join('、'),
           placeholder: '快手菜、高蛋白',
-          help: '会显示在菜单和搜索里；少油、蔬菜、蛋白等词也会被推荐参考。',
+          help: '会显示在菜单和搜索里；推荐时也会看少油、蔬菜、蛋白这类词。',
         },
       ]}
-      submit={dish ? '保存共享配方' : '确认保存到共享菜单'}
+      submit={dish ? '保存修改' : '保存到菜单'}
       onClose={onClose}
       onDiscard={() => {
         clearPhoto()
@@ -260,7 +260,7 @@ export function DishForm({
                 unit: row.unit,
               })
             } catch (e) {
-              throw new Error(`第 ${index + 1} 项：${(e as Error).message}`)
+              throw new Error(`第 ${index + 1} 样：${(e as Error).message}`)
             }
           })
         } catch (e) {
@@ -337,7 +337,7 @@ export function MenuPage() {
               }}
             >
               <Icon name="plus" />
-              <Text>添加</Text>
+              <Text>添加菜品</Text>
             </Button>
           }
         </View>
@@ -360,7 +360,7 @@ export function DetailPage() {
   if (!d)
     return (
       <Empty
-        title="菜谱暂时找不到了"
+        title="没有找到这道菜"
         action={{ label: '返回菜谱', onClick: () => p.goTab('menu') }}
       />
     )
@@ -381,7 +381,7 @@ export function DetailPage() {
             className="icon-button"
             onClick={async () => {
               const selected = await Taro.showActionSheet({
-                itemList: ['编辑菜谱', ...(temporary ? [] : ['删除菜谱'])],
+                itemList: ['编辑这道菜', ...(temporary ? [] : ['删除这道菜'])],
               }).catch(() => null)
               if (!selected) return
               if (selected.tapIndex === 0) p.go('edit', d.id)
@@ -389,7 +389,7 @@ export function DetailPage() {
                 selected.tapIndex === 1 &&
                 (await confirm(
                   '删除这道菜？',
-                  '菜品和当前未确认的选择会移除，历史用餐记录保留当时的配方。'
+                  '这道菜会删掉，还没确认的选菜也会移除。以前吃过的记录里，当时的配方还在。'
                 ))
               ) {
                 await p.run('dish.delete', { id: d.id, revision: d.revision }, '菜谱已删除')
@@ -428,8 +428,8 @@ export function DetailPage() {
       {!!mealServings && (
         <Text className="small-muted">
           {scaled
-            ? `已按本餐 ${mealServings} 人份换算；配方标准为 ${d.servings} 人份。`
-            : '这份配方有食材用量待补充，先按标准配方显示。'}
+            ? `已按本餐 ${mealServings} 人份换算；这道菜原配方是 ${d.servings} 人份。`
+            : '有食材没写用量，先按原配方显示。'}
         </Text>
       )}
       {amounts.map((i, index) => (
@@ -449,14 +449,14 @@ export function DetailPage() {
           </View>
         ))
       ) : (
-        <Text className="muted">还没记录做法，可以补上家里的版本。</Text>
+        <Text className="muted">还没写做法，可以补上。</Text>
       )}
       {!historical && (
         <View className="detail-actions sticky">
           <Text className="small-muted">
             {c.meal?.status === 'collecting'
               ? `加入 ${friendlyDate(c.meal.date)} · ${c.meal.name}`
-              : '还没有进行中的餐次，加入时会新建或选择一餐'}
+              : '还没有正在选的餐，加入时会新建一餐或选一餐'}
           </Text>
           <Primary
             disabled={c.pending.includes(d.id)}

@@ -6,8 +6,8 @@ export function RecoveryPanel({ onRetry }: { error?: Error; onRetry: () => void 
   return (
     <View className="app-shell page-content recovery">
       <Text className="page-title">{APP_NAME}</Text>
-      <Text className="section-title">页面暂时没有加载成功</Text>
-      <Text className="muted">请检查网络后重试。</Text>
+      <Text className="section-title">页面没能打开</Text>
+      <Text className="muted">看看网络通不通，再试一次。</Text>
       <Button className="primary" onClick={onRetry}>
         重新打开
       </Button>

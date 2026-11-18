@@ -110,7 +110,7 @@ export function MealReviewCard({
     return (
       <View className="card meal-review-card">
         <Text className="section-title">这一餐的 AI 点评</Text>
-        <Text className="small-muted">这餐暂时还没有可用的点评，不影响继续点菜和做饭。</Text>
+        <Text className="small-muted">点评现在用不了，不影响继续点菜和做饭。</Text>
       </View>
     )
   return (
@@ -126,7 +126,7 @@ export function MealReviewCard({
       </View>
       {previous && review.status !== 'done' && (
         <Text className="muted">
-          搭配或食材已变化，之前的点评不再适用；菜单和用量都还在，点下方「重新点评」即可。
+          搭配或食材变了，之前的点评不再适用。菜单和用量都还在，点下面的「重新点评」就行。
         </Text>
       )}
       {review.status === 'done' ? (
@@ -138,7 +138,7 @@ export function MealReviewCard({
             </Text>
           ))}
           {!!review.hardChecks?.length && (
-            <Text className="warning-text">这餐有菜品与饮食选择冲突，请先调整菜单。</Text>
+            <Text className="warning-text">这餐有菜品和饮食选择冲突，先调整菜单。</Text>
           )}
           {expanded && (
             <View className="spaced-small">
@@ -153,7 +153,7 @@ export function MealReviewCard({
                 </Text>
               ))}
               <Text className="small-muted">
-                依据 {review.dinersCount} 位成员、{review.servings} 人份及当时菜单；
+                按 {review.dinersCount} 位成员、{review.servings} 人份和当时的菜单评的；
                 {review.createdAt ? formatDateTime(review.createdAt) : ''}
               </Text>
             </View>
@@ -166,12 +166,12 @@ export function MealReviewCard({
           {review.message ||
             (meal?.status === 'completed'
               ? '这餐没有保存点评。'
-              : 'AI 会根据本餐菜谱、汇总饮食偏好、库存和近期用餐给出建议。')}
+              : 'AI 会看这餐的菜单、大家的饮食偏好、库存和最近吃过的饭，再给出建议。')}
         </Text>
       )}
       {review.status !== 'done' && reviewLeft !== null && (
         <Text className="field-help">
-          {reviewLeft > 0 ? `今天还可点评 ${reviewLeft} 次` : '今天的点评次数用完了，明天再看'}
+          {reviewLeft > 0 ? `今天还能点评 ${reviewLeft} 次` : '今天的点评次数用完了，明天再看'}
         </Text>
       )}
       {meal?.status !== 'completed' &&

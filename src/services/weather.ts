@@ -77,26 +77,26 @@ export async function locate(interactive = false): Promise<GeoLocation> {
     () => ({ authSetting: {} }) as { authSetting: Record<string, boolean> }
   )
   if (setting.authSetting?.['scope.userLocation'] === false) {
-    if (!interactive) throw new Error('未开启定位，可手动选择省市')
+    if (!interactive) throw new Error('还没开定位，可以手动选省市')
     const modal = await Taro.showModal({
       title: '需要位置权限',
-      content: '用于获取当前城市和天气。也可以手动选择省份和城市。',
+      content: '允许后能知道你所在的城市和天气。也可以手动选省份和城市。',
       confirmText: '去设置',
       confirmColor: '#365b43',
     })
-    if (!modal.confirm) throw new Error('未开启定位，可手动选择省市')
+    if (!modal.confirm) throw new Error('还没开定位，可以手动选省市')
     const opened = await Taro.openSetting().catch(() => null)
-    if (!opened?.authSetting?.['scope.userLocation']) throw new Error('未开启定位，可手动选择省市')
+    if (!opened?.authSetting?.['scope.userLocation']) throw new Error('还没开定位，可以手动选省市')
   }
   const result = await Taro.getLocation({
     type: 'wgs84',
     isHighAccuracy: false,
     highAccuracyExpireTime: 4000,
   }).catch(() => {
-    throw new Error('定位失败，可重试或手动选择省市')
+    throw new Error('定位没成功，可以重试或手动选省市')
   })
   const location = { latitude: result.latitude, longitude: result.longitude }
-  if (!validLocation(location)) throw new Error('定位结果无效，请重试')
+  if (!validLocation(location)) throw new Error('定位结果不对，再试一次')
   return location
 }
 

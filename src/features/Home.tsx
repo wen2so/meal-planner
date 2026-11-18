@@ -103,7 +103,7 @@ export default function HomePage() {
         </View>
       </View>
       <View className="inspiration-line">
-        <Text>还没有灵感？</Text>
+        <Text>不知道吃什么？</Text>
         <Link
           onClick={() =>
             current
@@ -136,7 +136,7 @@ export default function HomePage() {
             )}
           </View>
           <View className="tonight-copy">
-            <Text>已经有 {selected.length} 道小期待</Text>
+            <Text>已经选了 {selected.length} 道菜</Text>
             <Text className="small-muted">看看家人都选了什么</Text>
           </View>
           <Icon name="chevron-right" />
@@ -145,7 +145,7 @@ export default function HomePage() {
       {!!expiring.length && (
         <Button className="fresh-whisper" onClick={() => p.goTab('inventory')}>
           <View className="tiny-pea" />
-          <Text>{expiring[0].name}可以趁新鲜用上</Text>
+          <Text>{expiring[0].name}快到期了，趁新鲜用上</Text>
           <Icon name="chevron-right" />
         </Button>
       )}

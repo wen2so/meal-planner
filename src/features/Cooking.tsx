@@ -79,7 +79,7 @@ export function CookingPage() {
             .map((i) => `${i.name} ${i.qty}${i.unit}`)
             .join('、')}
         </Text>
-        <Text className="small-muted">按本餐份数换算；步骤内写明的数量请一起核对。</Text>
+        <Text className="small-muted">按本餐份数换算；步骤里写了数量的，也一起核对。</Text>
       </View>
       {d.steps.map((step, i) => (
         <Button
@@ -103,17 +103,17 @@ export function CookingPage() {
           }}
         >
           <Icon name="sparkles" />
-          {guideOpen ? '收起' : '查看'}整餐准备建议
+          {guideOpen ? '收起' : '看看'}整餐准备建议
         </Link>
         {guideOpen && (
           <View>
             {s.limits?.assistant && s.limits.assistant.limit > 0 && (
               <Text className="field-help">
-                今天还可让 AI 整理 {Math.max(0, s.limits.assistant.limit - s.limits.assistant.used)}{' '}
+                今天还能让 AI 整理 {Math.max(0, s.limits.assistant.limit - s.limits.assistant.used)}{' '}
                 次
               </Text>
             )}
-            {a.loading && <FoodMotion kind="mix" label="小桃来搭把手" />}
+            {a.loading && <FoodMotion kind="mix" label="小桃正在看整餐怎么准备" />}
             {a.error && <Text className="small-muted">{a.error}</Text>}
             <Text className="muted">{a.task?.output?.summary}</Text>
             {a.task?.output?.guide?.map((g, i) => (
@@ -128,9 +128,7 @@ export function CookingPage() {
         <Primary onClick={() => p.go('complete', m.id)}>
           {canFinish ? '做完了，核对消耗' : '查看本餐用量'}
         </Primary>
-        {!canFinish && (
-          <Text className="small-muted">核对消耗和完成记录由发起人或管理员确认。</Text>
-        )}
+        {!canFinish && <Text className="small-muted">消耗和完成记录要发起人或管理员来核对。</Text>}
         <Link onClick={() => p.goBackTo('meal')}>返回这餐菜单</Link>
       </View>
     </View>

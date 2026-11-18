@@ -94,7 +94,7 @@ export function MealTargetPicker() {
                   </Button>
                 ))}
                 {!meals.length && (
-                  <Text className="muted spaced-small">现在没有进行中的餐次。</Text>
+                  <Text className="muted spaced-small">现在还没有在选菜的餐次。</Text>
                 )}
               </View>
               <Primary onClick={() => void create()}>为今天新开一餐</Primary>

@@ -62,7 +62,7 @@ export function InventoryPage() {
       <View className="row between">
         <View>
           <Text className="page-title">家里的食材</Text>
-          <Text className="muted">先用新鲜的，也照顾临期的</Text>
+          <Text className="muted">快过期的排前面，别放坏了</Text>
         </View>
         {!!all.length && (
           <Button
@@ -76,7 +76,7 @@ export function InventoryPage() {
       </View>
       <View className="inventory-whisper">
         <View className="tiny-pea" />
-        <Text>今天，先吃新鲜的。</Text>
+        <Text>先吃快到期的。</Text>
       </View>
       <View className="search-box">
         <Icon name="search" />
@@ -161,8 +161,8 @@ export function InventoryPage() {
       ))}
       {!groups.length && (
         <Empty
-          title={all.length ? '没有符合条件的食材' : '给家里添点新鲜'}
-          description={all.length ? '试着清除搜索和筛选。' : '拍照或写一段话，整理后一起入库。'}
+          title={all.length ? '没有符合条件的食材' : '还没有登记食材'}
+          description={all.length ? '试着清除搜索和筛选。' : '拍照或写一段话，核对后一起入库。'}
           action={
             all.length
               ? {
@@ -226,7 +226,7 @@ export function InventoryPage() {
                 if (
                   await confirm(
                     '删除库存记录？',
-                    '从冰箱清单移除这批食材，菜谱和历史用餐记录保留。'
+                    '这批食材会从清单里删掉，菜谱和历史用餐记录保留。'
                   )
                 ) {
                   await p.run(

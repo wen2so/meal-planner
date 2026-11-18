@@ -121,7 +121,9 @@ export function useAssistant(input: AssistantInput, automatic = false) {
     loading,
     elapsed,
     notice,
-    error: error || (saved.task?.status === 'failed' ? saved.task.message || '暂时没能完成' : ''),
+    error:
+      error ||
+      (saved.task?.status === 'failed' ? saved.task.message || '这次没生成出来，可以再试一次' : ''),
     start,
     refresh: () => start({ retry: true }),
     /** 取消只停止本机轮询与展示；服务端任务仍会完成，不额外消耗额度。 */
@@ -135,7 +137,7 @@ export function useAssistant(input: AssistantInput, automatic = false) {
       }))
       setStarting(false)
       setError('')
-      setNotice('已取消这次整理，你填的内容还在')
+      setNotice('已取消，你填的内容还在')
     },
     clear: () => {
       sequence.current++

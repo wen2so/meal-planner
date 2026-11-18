@@ -45,7 +45,7 @@ export function WeatherPreferences() {
                   <Icon name="x" />
                 </Button>
               </View>
-              <Text className="muted">用于天气搭配，可以手动调整。</Text>
+              <Text className="muted">用来查天气、搭配这一餐，也可以手动改。</Text>
               {!!weatherLine && <Text className="weather-now">{weatherLine}</Text>}
               <Picker
                 mode="region"
@@ -70,7 +70,7 @@ export function WeatherPreferences() {
                         ? [...new Set([selection.province, selection.city])]
                             .filter(Boolean)
                             .join(' · ')
-                        : '请选择'}
+                        : '选择'}
                     </Text>
                   </View>
                   <Icon name="chevron-right" />
@@ -79,10 +79,10 @@ export function WeatherPreferences() {
               <View className="row between">
                 <Text className="small-muted">
                   {selection?.source === 'manual'
-                    ? '当前使用手动选择'
+                    ? '当前是手动选择'
                     : state.loading
                       ? '正在获取当前位置…'
-                      : '根据当前位置获取'}
+                      : '按当前位置查天气'}
                 </Text>
                 <Link
                   onClick={async () => {
@@ -99,7 +99,7 @@ export function WeatherPreferences() {
                 !state.loading &&
                 !!(selection?.location || selection?.city) && (
                   <View className="row between">
-                    <Text className="field-help">天气暂时没能获取</Text>
+                    <Text className="field-help">天气暂时没查到</Text>
                     <Link onClick={reload}>重试</Link>
                   </View>
                 )}

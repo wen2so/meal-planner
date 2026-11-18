@@ -238,17 +238,14 @@ export function FormSheet({
   const errorCount = Object.values(errors).filter(Boolean).length
   async function attemptClose() {
     if (savingRef.current) return
-    if (changed) void notify('已保留草稿，下次打开还能继续')
+    if (changed) void notify('草稿已保留，下次打开接着填')
     onClose()
   }
   async function save() {
     if (savingRef.current) return
     if (
       staleDraft &&
-      !(await confirm(
-        '配方已更新',
-        '已保留你的输入，请对照字段旁的最新内容核对。确认已核对后再保存。'
-      ))
+      !(await confirm('配方已更新', '你填的内容还在。对照字段旁的最新内容核对，确认后再保存。'))
     )
       return
     const next: Record<string, string> = {}
@@ -266,7 +263,7 @@ export function FormSheet({
       })
     fields.forEach((f) => {
       const value = submitted[f.key] || ''
-      if (f.required && !value.trim()) next[f.key] = '请填写' + f.label
+      if (f.required && !value.trim()) next[f.key] = '还没填' + f.label
       else if (f.maxLength && value.trim().length > f.maxLength)
         next[f.key] = `${f.label}不能超过 ${f.maxLength} 字`
       else if (f.validate) {
@@ -278,7 +275,7 @@ export function FormSheet({
     const first = fields.find((f) => next[f.key])
     if (first) {
       if (!['select', 'date', 'boolean'].includes(first.type || 'text')) setFocusKey(first.key)
-      void notify('请检查' + first.label)
+      void notify('检查一下' + first.label)
       return
     }
     savingRef.current = true
@@ -401,7 +398,7 @@ export function FormSheet({
                           onChange={(e) => update(f.key, options[Number(e.detail.value)] || '')}
                         >
                           <View className="form-input picker-input">
-                            <Text>{values[f.key] || f.placeholder || '请选择'}</Text>
+                            <Text>{values[f.key] || f.placeholder || '选择'}</Text>
                             <Icon name="chevron-down" className="picker-arrow" />
                           </View>
                         </Picker>
@@ -485,7 +482,7 @@ export function FormSheet({
         </View>
         <View className="sheet-footer">
           {errorCount > 0 && (
-            <Text className="field-error footer-error">还有 {errorCount} 项需要检查</Text>
+            <Text className="field-error footer-error">还有 {errorCount} 项要改</Text>
           )}
           <Primary onClick={save} disabled={saving}>
             {saving ? '保存中…' : submit}
@@ -494,7 +491,7 @@ export function FormSheet({
             <Link
               className="danger-link"
               onClick={async () => {
-                if (savingRef.current || !(await confirm('放弃这份草稿', '已填写的内容将清除。')))
+                if (savingRef.current || !(await confirm('放弃这份草稿', '填过的内容会清掉。')))
                   return
                 clearValues()
                 clearTags()

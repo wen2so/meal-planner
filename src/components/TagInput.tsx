@@ -109,14 +109,13 @@ export function TagInput({
           </View>
         </View>
         <Text className="tag-editor-hint">
-          已添加 {values.length} 项 · 按完成键或点 +
-          添加；保存时，输入框里还没添加的文字也会一起计入。
+          已添加 {values.length} 项 · 按完成键或点 + 添加；保存时，输入框里还没添加的文字也算进去。
         </Text>
       </View>
       {review.length > 0 && (
         <Text className="tag-review-warning">
           有 {review.length}{' '}
-          项无法自动识别，会影响带禁忌家人的推荐和点菜。换成常见食材或过敏原名称即可。
+          项认不出来，会影响带禁忌家人的推荐和点菜。换成常见的食材或过敏原名称就行。
         </Text>
       )}
       {error && <Text className="field-error">{error}</Text>}

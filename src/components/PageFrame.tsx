@@ -169,7 +169,7 @@ function ReadyPageFrame({
               title={/尚未加入/.test(accessError) ? '需要先加入这张餐桌' : '暂时无法打开分享内容'}
               description={
                 /尚未加入/.test(accessError)
-                  ? '请让家人发一条带邀请的分享给你；加入后就能一起选菜、看菜单。'
+                  ? '让家人发一条带邀请的分享给你；加入后就能一起选菜、看菜单。'
                   : accessError
               }
               action={{ label: '返回今天', onClick: () => parent.goTab('home') }}

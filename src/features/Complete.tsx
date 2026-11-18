@@ -42,7 +42,7 @@ export function CompletePage() {
   const closerNames = closers.join('、') || '发起人或管理员'
   function remind() {
     if (!m) return
-    const message = `${dateWithWeek(m.date)} 的「${m.name}」做完啦，记得核对用量、完成这餐记录～`
+    const message = `${dateWithWeek(m.date)} 的「${m.name}」做完啦，记得核对用量、把这一餐记下来～`
     void Taro.setClipboardData({ data: message }).then(() => notify('提醒语已复制，粘贴给家人即可'))
   }
   const currentAmount = (i: (typeof base)[number]) =>
@@ -108,23 +108,23 @@ export function CompletePage() {
         <Text className="section-title">
           {done
             ? m.consumed?.length
-              ? '已登记实际消耗'
+              ? '已记下实际用量'
               : '本次未扣库存'
             : skip
               ? '只记录这次用餐'
-              : `核对 ${base.length} 项食材消耗`}
+              : `核对 ${base.length} 项食材用量`}
         </Text>
         <Text className="muted">
           {done
             ? '菜谱和用量保留这一餐的版本。'
             : skip
               ? '本次食材余量保持原样，之后可盘点。'
-              : '已按本餐份数预填。实际用了不同数量，可以展开直接修改。'}
+              : '已按份数填好。实际用量不一样就展开改。'}
         </Text>
       </View>
       {stale && !done && (
         <View className="inline-warning">
-          <Text>菜单有变化，请对照新的配方核对保留用量。</Text>
+          <Text>菜单改过了，按新配方核对已填的用量。</Text>
           <Link onClick={clearActual}>按当前配方重填</Link>
         </View>
       )}
@@ -181,8 +181,8 @@ export function CompletePage() {
       )}
       {!done && !!insufficient.length && (
         <View className="inline-warning">
-          <Text>请登记实际采购，或修改实际用量，再完成扣减。</Text>
-          <Link onClick={() => p.go('shopping', m.id)}>去补充采购记录</Link>
+          <Text>有些食材库存不够。补记采购，或改小用量，再完成这一餐。</Text>
+          <Link onClick={() => p.go('shopping', m.id)}>去补记采购</Link>
         </View>
       )}
       {done ? (
@@ -205,7 +205,7 @@ export function CompletePage() {
             ))}
           </View>
           <Link onClick={() => setSkip(!skip)}>
-            {skip ? '恢复登记实际消耗' : '这次只记录用餐，食材之后盘点'}
+            {skip ? '恢复记录实际用量' : '这次只记录用餐，食材之后盘点'}
           </Link>
         </View>
       )}
@@ -215,7 +215,10 @@ export function CompletePage() {
           className="danger-link"
           onClick={async () => {
             if (
-              await confirm('删除这条历史菜单？', '只删除用餐记录，当前库存不会退回或再次扣减。')
+              await confirm(
+                '删除这条历史菜单？',
+                '只删用餐记录，当前库存不会退回，也不会再扣一次。'
+              )
             ) {
               await p.run('meal.delete', { mealId: m.id, revision: m.revision }, '用餐记录已删除')
               p.go('history')
@@ -244,8 +247,8 @@ export function CompletePage() {
           </Primary>
         ) : (
           <View>
-            <Text className="muted">请 {closerNames} 核对用量并完成这餐记录。</Text>
-            <Primary onClick={remind}>提醒 TA 收尾</Primary>
+            <Text className="muted">要等 {closerNames} 核对用量，才能记下这一餐。</Text>
+            <Primary onClick={remind}>提醒 TA 核对用量</Primary>
           </View>
         )}
         <Link onClick={() => p.goBackTo('meal')}>返回这餐菜单</Link>
@@ -290,7 +293,7 @@ export function HistoryPage() {
             </Button>
           )}
       </View>
-      <Text className="muted">菜名和配方保留当时的版本，回忆不会被后来的编辑覆盖。</Text>
+      <Text className="muted">菜名和配方按当时的样子留着，后来改了也不影响。</Text>
       {meals.length ? (
         Object.entries(groups).map(([month, items]) => (
           <View key={month}>
@@ -357,7 +360,7 @@ export function HistoryPage() {
       ) : (
         <Empty
           icon="history"
-          title="第一份用餐回忆，等你记录"
+          title="还没有用餐记录"
           action={{ label: '发起一餐', onClick: () => p.go('meal') }}
         />
       )}
@@ -373,7 +376,7 @@ export function HistoryPage() {
                 <Link
                   className="danger-link"
                   onClick={async () => {
-                    if (await confirm('删除这条记录', '只会删除已取消的餐次，不影响菜谱和库存。'))
+                    if (await confirm('删除这条记录', '只删这条已取消的餐次，菜谱和库存不动。'))
                       await p.run('meal.delete', { mealId: m.id }, '已删除取消记录')
                   }}
                 >

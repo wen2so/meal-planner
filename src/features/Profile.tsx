@@ -16,7 +16,7 @@ export function ProfilePage() {
     },
     {
       title: '一起吃过的饭',
-      description: '那些好好吃饭的日常',
+      description: '做过的菜，和当时的评价',
       icon: 'history' as const,
       click: () => p.go('history'),
     },

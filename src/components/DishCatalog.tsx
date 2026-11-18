@@ -189,9 +189,7 @@ export function DishCatalog({
         {!visible.length && (
           <Empty
             title={count || query || wished ? '没有找到合适的菜' : '家里的菜谱还空着'}
-            description={
-              count || query || wished ? '换个标签，也许会有新发现。' : '记一道家里喜欢的菜。'
-            }
+            description={count || query || wished ? '换个关键词或标签试试。' : '先记一道常做的菜。'}
             action={
               count || query || wished
                 ? { label: '清除筛选', onClick: clear }

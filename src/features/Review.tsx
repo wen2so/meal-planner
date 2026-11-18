@@ -10,7 +10,7 @@ export function ReviewPage() {
   return (
     <View className="page-content dietary-page">
       <Text className="page-title">记住你的口味</Text>
-      <Text className="muted">选一选，家人也能更了解你。</Text>
+      <Text className="muted">点菜和推荐时会避开这些。</Text>
       <View className="dietary-friends">
         <FoodFriends />
       </View>
@@ -19,7 +19,7 @@ export function ReviewPage() {
       <Text className="section-title spaced">不吃的食材</Text>
       <Text className="muted">{me.avoids?.join('、') || '暂未选择'}</Text>
       <Link onClick={() => p.go('settings', undefined, { form: 'profile' })}>重新选择</Link>
-      <Link onClick={() => p.go('settings', undefined, { form: 'diet' })}>统一管理饮食选项</Link>
+      <Link onClick={() => p.go('settings', undefined, { form: 'diet' })}>管理饮食选项</Link>
     </View>
   )
 }

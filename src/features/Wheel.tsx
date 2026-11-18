@@ -145,7 +145,7 @@ export function WheelPage() {
   return (
     <View className="page-content">
       <Text className="page-title">{(targetMeal?.name || mealSlot()) + '吃什么，由它决定'}</Text>
-      <Text className="muted">一点点随机，给选择多一点轻松</Text>
+      <Text className="muted">从这些菜里随机挑一道，不用纠结。</Text>
       <View className="segment-row">
         {['我的想吃', '推荐菜', '全部菜品'].map((v) => (
           <Button
@@ -165,7 +165,7 @@ export function WheelPage() {
       {candidates.length ? (
         <View>
           <View className="option">
-            <Text>按想吃人数加权</Text>
+            <Text>想吃的人多，更容易抽中</Text>
             <Switch
               disabled={spinning}
               checked={weighted}
@@ -201,7 +201,7 @@ export function WheelPage() {
                 }}
               >
                 <Icon name="refresh-cw" className="inline-icon" />
-                换一批候选
+                换一批
               </Button>
             )}
           </View>
@@ -228,13 +228,13 @@ export function WheelPage() {
             </View>
             <View className="wheel-pointer" />
             <Button disabled={spinning} className="wheel-center" onClick={spin}>
-              {spinning ? '好运中' : '转一转'}
+              {spinning ? '转动中' : '转一转'}
             </Button>
           </View>
           <View className="card">
-            <Tag>{draw ? '好运选中了' : '从' + source + '中抽一道'}</Tag>
+            <Tag>{draw ? '抽中了' : '从' + source + '中抽一道'}</Tag>
             <Text className="section-title spaced-small">
-              {draw ? s.dishes.find((d) => d.id === draw.dishId)?.name : '把纠结，交给一点好运气'}
+              {draw ? s.dishes.find((d) => d.id === draw.dishId)?.name : '转一下，随机挑一道菜'}
             </Text>
             <Text className="muted">抽选不会自动加入当餐，也不会记录为吃过。</Text>
           </View>
@@ -246,7 +246,7 @@ export function WheelPage() {
                     try {
                       const added = await addDishToMeal(p, s, draw.dishId, newMeal)
                       if (!added) return
-                      void notify(added.created ? '已发起一餐' : '已加入这餐')
+                      void notify(added.created ? '已新开一餐' : '已加入这餐')
                     } catch (e) {
                       void notify((e as Error).message)
                     }
@@ -256,26 +256,26 @@ export function WheelPage() {
           >
             <Icon name={draw ? 'plus-white' : 'sparkles-white'} className="button-icon" />
             {spinning
-              ? '转盘选择中…'
+              ? '正在转…'
               : draw
                 ? targetMeal
                   ? '加入这餐菜单'
-                  : '发起一餐并加入'
+                  : '新开一餐并加入'
                 : '开始抽一道菜'}
           </Primary>
           {draw && (
             <Button className="link-button center" onClick={spin}>
               <Icon name="rotate-ccw" className="inline-icon" />
-              再转一次，换个灵感
+              再转一次
             </Button>
           )}
         </View>
       ) : (
         <Empty
           icon="wheel"
-          title="还没有符合条件的候选菜"
-          description="先去菜单点亮几颗爱心；当餐禁忌会优先过滤。"
-          action={{ label: '去共享菜单', onClick: () => p.goTab('menu') }}
+          title="还没有能抽的菜"
+          description="先去菜谱点几道「想吃」；这餐的禁忌会先过滤。"
+          action={{ label: '去菜谱挑菜', onClick: () => p.goTab('menu') }}
         />
       )}
     </View>

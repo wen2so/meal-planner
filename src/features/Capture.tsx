@@ -62,7 +62,7 @@ export function CapturePage() {
         <>
           <Text className="muted">
             {mode === 'stock'
-              ? '拍食材、包装，或写下买了什么，整理后一起核对。'
+              ? '拍下食材或包装，或者写下买了什么，再一起核对。'
               : '写菜名、粘贴做法，或上传菜谱截图和成品照片。'}
           </Text>
           <Textarea
@@ -95,8 +95,8 @@ export function CapturePage() {
           {assistantLeft !== null && (
             <Text className="field-help">
               {assistantLeft > 0
-                ? `今天还可让 AI 整理 ${assistantLeft} 次`
-                : '今天的整理次数用完了，可以手动录入'}
+                ? `今天还能让 AI 整理 ${assistantLeft} 次`
+                : '今天的整理次数用完了，可以手动填写'}
             </Text>
           )}
           <Primary
@@ -117,11 +117,11 @@ export function CapturePage() {
                 kind={mode === 'stock' ? 'basket' : 'scan'}
                 label={mode === 'stock' ? '正在整理食材清单' : '正在整理这份菜谱'}
               />
-              <Link onClick={a.cancel}>先等一下</Link>
+              <Link onClick={a.cancel}>先不整理了</Link>
             </View>
           )}
           {text.length > 4000 && (
-            <Text className="field-error">请精简到 4000 字以内，原输入已保留。</Text>
+            <Text className="field-error">超过 4000 字了，精简一下；原输入已保留。</Text>
           )}
           <ErrorBanner message={a.error} actionLabel="重试" onAction={() => void a.refresh()} />
           {a.notice && <Text className="field-help">{a.notice}</Text>}
@@ -132,7 +132,7 @@ export function CapturePage() {
               {a.stale && (
                 <View className="stale-notice">
                   <Text className="stale-notice-text">
-                    家人刚更新了餐桌资料，这份初稿基于较早信息。已填的数量会保留，可以继续核对，也可以重新整理；想按新结果重填，先「丢弃这份初稿」再整理。
+                    家人刚更新了餐桌信息，这份初稿是按之前的内容整理的。已填的数量会保留，可以继续核对，也可以重新整理；想按新结果重填，先「丢弃这份初稿」再整理。
                   </Text>
                   <Link onClick={() => a.clear()}>丢弃这份初稿</Link>
                 </View>

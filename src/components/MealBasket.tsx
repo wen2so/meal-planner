@@ -125,7 +125,7 @@ export function MealBasket() {
       name: dish?.name || s.dishes.find((d) => d.id === id)?.name || '找不到的菜',
       available: !!dish,
       photo: dish?.photo,
-      why: dish ? conflict(dish, people, s.dietOptions) : '菜品已移除，请从最终菜单移除',
+      why: dish ? conflict(dish, people, s.dietOptions) : '这道菜已删除，需要从菜单里拿掉。',
     }
   })
   const finalConflicts = finalIds
@@ -163,10 +163,10 @@ export function MealBasket() {
           </View>
           <View className="basket-bar-copy">
             <Text className="basket-bar-title">
-              {c.ids.length ? `今晚有 ${c.ids.length} 道小期待` : '选几道喜欢的菜'}
+              {c.ids.length ? `这餐有 ${c.ids.length} 道菜` : '选几道喜欢的菜'}
             </Text>
           </View>
-          <Text className="basket-bar-action">选好了</Text>
+          <Text className="basket-bar-action">看看菜单</Text>
         </Button>
       )}
       {open && (
@@ -180,7 +180,7 @@ export function MealBasket() {
           <View className="sheet basket-sheet" onClick={(e) => e.stopPropagation()}>
             <View className="basket-header">
               <View>
-                <Text className="section-title">{finalIds ? '整理最终菜单' : '本餐菜单'}</Text>
+                <Text className="section-title">{finalIds ? '定下这餐的菜' : '本餐菜单'}</Text>
                 <Text className="muted">
                   {friendlyDate(m.date)} · {m.name} · {m.servings} 人份
                 </Text>
@@ -201,7 +201,7 @@ export function MealBasket() {
             </View>
             {stale && (
               <View className="basket-warning">
-                <Text>家人更新了选择，请核对最新菜单。</Text>
+                <Text>家人改了选择，核对一下最新菜单。</Text>
                 <Link onClick={arrange}>按最新选择重新整理</Link>
               </View>
             )}
@@ -247,7 +247,7 @@ export function MealBasket() {
                                   ?.name || '我') + '（我）',
                               ]
                             : []),
-                        ].join('、') + ' 选择'}
+                        ].join('、') + ' 选了'}
                     </Text>
                   </View>
                   {finalIds ? (
@@ -261,7 +261,7 @@ export function MealBasket() {
                             : [...finalIds, d.id]
                         )
                       }
-                      aria-label={finalIds.includes(d.id) ? '从最终菜单移除' : '加入最终菜单'}
+                      aria-label={finalIds.includes(d.id) ? '从菜单里拿掉' : '加入菜单'}
                     >
                       <Icon name={finalIds.includes(d.id) ? 'check-white' : 'plus'} />
                     </Button>
@@ -275,9 +275,7 @@ export function MealBasket() {
                   )}
                 </View>
               ))}
-              {!dishes.length && (
-                <Empty title="还没有选菜" description="关上清单，挑几道今天想吃的菜。" />
-              )}
+              {!dishes.length && <Empty title="还没有选菜" description="先挑几道今天想吃的菜。" />}
             </ScrollView>
             <View className="basket-footer">
               {!finalIds && !!c.mine.length && c.canChoose && (
@@ -290,9 +288,7 @@ export function MealBasket() {
                 </Link>
               )}
               {finalIds && !!finalConflicts.length && (
-                <Text className="field-error">
-                  {finalConflicts.join('、')} 需要核对，请先移除再确认。
-                </Text>
+                <Text className="field-error">{finalConflicts.join('、')} 先移除，才能确认。</Text>
               )}
               {finalIds ? (
                 <Primary
@@ -309,12 +305,12 @@ export function MealBasket() {
                 </Primary>
               ) : manager ? (
                 <Primary disabled={!c.ids.length || !!c.pending.length} onClick={arrange}>
-                  整理菜单
+                  定下这餐的菜
                 </Primary>
               ) : (
                 <View>
                   <Text className="small-muted">
-                    {confirmers || '发起人或管理员'}会整理最终菜单并确认。
+                    {confirmers || '发起人或管理员'}会定下这餐的菜并确认。
                   </Text>
                   <Primary onClick={() => setOpen(false)}>选好了，继续看看</Primary>
                   <Button className="link-button" openType="share">
