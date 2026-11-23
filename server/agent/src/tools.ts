@@ -188,9 +188,9 @@ export function createTools(deps: ToolDeps): Tool<AppContext>[] {
     name: 'get_meal',
     description: '查看这顿饭的状态、成员、菜单和本餐偏好。指定日期或餐名时按该餐次查找。',
     parameters: z.object({
-      mealId: z.string().max(100).optional(),
-      date: z.string().length(10).optional(),
-      mealName: requestText(24).optional(),
+      mealId: z.string().max(100).nullish(),
+      date: z.string().length(10).nullish(),
+      mealName: requestText(24).nullish(),
     }),
     timeoutMs: 10000,
     async execute(args, context) {
@@ -385,16 +385,16 @@ export function createTools(deps: ToolDeps): Tool<AppContext>[] {
     description:
       '按本餐偏好搭配或调整上一份方案。说明具体餐次时传日期和餐名，调整上一份建议时传 previousProposalId。用户采用方案后才写入菜单。',
     parameters: z.object({
-      mealId: z.string().max(100).optional(),
-      mealName: requestText(24).optional(),
-      date: z.string().length(10).optional(),
-      previousProposalId: z.string().max(100).optional(),
+      mealId: z.string().max(100).nullish(),
+      mealName: requestText(24).nullish(),
+      date: z.string().length(10).nullish(),
+      previousProposalId: z.string().max(100).nullish(),
       text: requestText(2000),
-      preference: z.string().trim().max(INPUT_LIMITS.mealPreference).optional(),
-      servings: z.number().int().min(1).max(20).optional(),
-      maxMinutes: z.number().int().min(1).max(300).optional(),
-      avoids: z.array(z.string().max(24)).max(40).optional(),
-      allergies: z.array(z.string().max(24)).max(40).optional(),
+      preference: z.string().trim().max(INPUT_LIMITS.mealPreference).nullish(),
+      servings: z.number().int().min(1).max(20).nullish(),
+      maxMinutes: z.number().int().min(1).max(300).nullish(),
+      avoids: z.array(z.string().max(24)).max(40).nullish(),
+      allergies: z.array(z.string().max(24)).max(40).nullish(),
     }),
     timeoutMs: 90000,
     async execute(args, context, details) {

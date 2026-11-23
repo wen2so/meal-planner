@@ -12,15 +12,17 @@ export const SimpleRecipeSchema = z.object({
 })
 
 export const PlanSchema = z.object({
-  summary: z.string().trim().max(160).default('这样搭一桌'),
-  checks: z.array(z.string().trim().max(160)).max(6).default([]),
+  summary: z.string().trim().max(160).nullish(),
+  checks: z.array(z.string().trim().max(160)).max(6).nullish(),
   dishes: z
     .array(
       z.object({
-        id: z.string().max(100).optional(),
-        name: z.string().trim().max(24).optional(),
-        reason: z.string().trim().max(100).optional(),
-        recipe: SimpleRecipeSchema.optional(),
+        id: z.string().max(100).nullish(),
+        name: z.string().trim().max(24).nullish(),
+        reason: z.string().trim().max(100).nullish(),
+        recipe: SimpleRecipeSchema.extend({
+          category: SimpleRecipeSchema.shape.category.nullable(),
+        }).nullish(),
       })
     )
     .min(1)

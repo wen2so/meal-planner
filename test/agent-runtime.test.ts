@@ -345,7 +345,24 @@ test('meal preferences follow the displayed meal and carry through a revision un
         ),
       ],
       [assistantMessage('按三人份来搭。')],
-      [functionCall('plan_meal', { text: '汤换成南瓜汤' }, { callId: 'meal-revise' })],
+      [
+        functionCall(
+          'plan_meal',
+          {
+            text: '汤换成南瓜汤',
+            mealId: null,
+            mealName: null,
+            date: null,
+            previousProposalId: null,
+            preference: null,
+            servings: null,
+            maxMinutes: null,
+            avoids: null,
+            allergies: null,
+          },
+          { callId: 'meal-revise' }
+        ),
+      ],
       [assistantMessage('把汤换成了南瓜汤。')],
       [
         functionCall(
@@ -376,7 +393,14 @@ test('meal preferences follow the displayed meal and carry through a revision un
       [
         functionCall(
           'submit_plan',
-          { dishes: [{ id: 'tofu' }, { id: 'soup' }] },
+          {
+            summary: null,
+            checks: null,
+            dishes: [
+              { id: 'tofu', name: null, reason: null, recipe: null },
+              { id: 'soup', name: '南瓜汤', reason: null, recipe: null },
+            ],
+          },
           { callId: 'plan-revise' }
         ),
       ],

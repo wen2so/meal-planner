@@ -21,6 +21,7 @@ import {
 } from './prompts'
 import { SqliteSession } from './session'
 import { planContextHash } from './tools'
+import type { PlannerOutput } from './tools'
 import type {
   AgentCard,
   AgentRuntime,
@@ -1227,15 +1228,15 @@ export function createRuntime(options: RuntimeOptions): AgentRuntime {
     tracingDisabled: true,
     modelSettings: { retry: retrySettings() },
   })
-  async function runPlanner(contextData: unknown, signal?: AbortSignal): Promise<PlanOutput> {
-    let captured: PlanOutput | null = null
+  async function runPlanner(contextData: unknown, signal?: AbortSignal): Promise<PlannerOutput> {
+    const captured: { plan?: PlanOutput } = {}
     const submit = tool({
       name: 'submit_plan',
       description: '提交最终整餐方案。必须调用一次，参数就是完整方案。',
       parameters: PlanSchema,
       timeoutMs: 10000,
       execute: async (args) => {
-        captured = args
+        captured.plan = args
         return 'submitted'
       },
     })
@@ -1255,8 +1256,18 @@ export function createRuntime(options: RuntimeOptions): AgentRuntime {
       },
     })
     await auxRunner.run(plannerAgent, JSON.stringify(contextData), { maxTurns: 2, signal })
-    if (!captured) throw agentError('AI_FORMAT', '模型没有提交方案，请再试一次')
-    return captured
+    const { plan } = captured
+    if (!plan) throw agentError('AI_FORMAT', '模型没有提交方案，请再试一次')
+    return {
+      summary: plan.summary || '这样搭一桌',
+      checks: plan.checks ?? [],
+      dishes: plan.dishes.map((dish) => ({
+        id: dish.id ?? undefined,
+        name: dish.name ?? undefined,
+        reason: dish.reason ?? undefined,
+        recipe: dish.recipe ?? undefined,
+      })),
+    }
   }
 
   async function runPhoto(
