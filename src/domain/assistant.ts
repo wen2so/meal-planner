@@ -30,6 +30,7 @@ export interface AssistantInput {
   revision?: number
   date?: string
   mealName?: string
+  mealPreference?: string
   diners?: string[]
   servings?: number
   maxMinutes?: number
@@ -109,7 +110,12 @@ export function assistantContext(space: Space, actor: string, input: AssistantIn
     },
   ]
   requireThat(people.length > 0, '请先选择就餐成员')
-  const servings = servingsValue(meal?.servings ?? input.servings ?? people.length)
+  const servings = servingsValue(
+    (input.usePantry ? input.servings : undefined) ??
+      meal?.servings ??
+      input.servings ??
+      people.length
+  )
   const pantry = input.usePantry
     ? pantryItems(space, now)
         .filter((item) => item.present)
@@ -158,7 +164,7 @@ export function assistantContext(space: Space, actor: string, input: AssistantIn
   return {
     version: 1,
     kind: input.kind,
-    date: input.date || meal?.date || day(now),
+    date: meal?.date || input.date || day(now),
     servings,
     dinersCount: people.length,
     preferences: [...new Set(people.flatMap((m) => m.preferences))],
@@ -217,6 +223,7 @@ export function assistantContext(space: Space, actor: string, input: AssistantIn
     inventoryRevision: space.inventoryRevision || 0,
     text: input.text || '',
     mealName: meal?.name || String(input.mealName || '用餐').slice(0, 24),
+    ...(input.mealPreference !== undefined ? { mealPreference: input.mealPreference } : {}),
     maxMinutes: input.maxMinutes || 60,
     inventoryOnly: !!input.inventoryOnly,
     temporaryAvoids,

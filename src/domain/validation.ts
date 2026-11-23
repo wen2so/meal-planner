@@ -5,6 +5,7 @@ export const INPUT_LIMITS = {
   ingredient: 24,
   category: 12,
   description: 160,
+  mealPreference: 160,
   unit: 8,
   minutes: 300,
   servings: 20,

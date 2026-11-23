@@ -15,7 +15,7 @@ export default function HomePage() {
           <Icon name="chevron-right" />
         </Button>
       </View>
-      <AgentChat />
+      <AgentChat key={p.session.actorId + ':' + space.id} />
     </View>
   )
 }

@@ -8,8 +8,8 @@ import type {
   AgentEvent,
   AgentMessage,
   AgentRun,
+  AgentRunInput,
   AgentStreamHandlers,
-  AgentWeather,
 } from '../domain/agent'
 import { newId } from './ids'
 
@@ -26,6 +26,7 @@ const CARD_TYPES = [
   'error',
 ]
 const SUCCESS = 'completed'
+type TextContext = Pick<AgentRunInput, 'mealId' | 'previousProposalId' | 'weather'>
 
 function isTerminal(status: string) {
   return TERMINAL.includes(status)
@@ -148,7 +149,7 @@ export function useAgentChat() {
   const [statusText, setStatusText] = useState('')
   const [streamingId, setStreamingId] = useState('')
   const [photos, setPhotos] = useState<Record<string, string>>({})
-  const [applied, setApplied] = useState<Record<string, boolean>>({})
+  const [applied, setApplied] = useState<Record<string, string>>({})
   const [canRetry, setCanRetry] = useState(false)
   const mounted = useRef(true)
   const visible = useRef(true)
@@ -175,7 +176,8 @@ export function useAgentChat() {
     text?: string
     photo?: string
     photoKind?: 'stock' | 'recipe'
-    weather?: AgentWeather
+    context?: TextContext
+    clientRequestId?: string
   } | null>(null)
   const newConversationRef = useRef(false)
 
@@ -685,12 +687,20 @@ export function useAgentChat() {
     failuresRef.current = 0
     subscribe(result.run.id, 0)
   }
-  async function send(value: string, weather?: AgentWeather) {
+  async function send(value: string, context: TextContext = {}) {
     const trimmed = value.trim()
     if (!trimmed || sending || isActive(runRef.current?.status)) return false
     detailSeq.current++
     const localIdValue = localId('user')
-    lastInputRef.current = { text: trimmed, ...(weather ? { weather } : {}) }
+    const last = lastInputRef.current
+    const input =
+      last?.clientRequestId &&
+      last.text === trimmed &&
+      last.context?.mealId === context.mealId &&
+      last.context?.previousProposalId === context.previousProposalId
+        ? last
+        : { text: trimmed, context, clientRequestId: newId() }
+    lastInputRef.current = input
     setCanRetry(true)
     setMessages((old) => [
       ...old,
@@ -708,10 +718,11 @@ export function useAgentChat() {
       const result = await p.client.startAgentRun({
         ...(conversationRef.current ? { conversationId: conversationRef.current } : {}),
         ...(newConversationRef.current ? { newConversation: true } : {}),
-        ...(weather ? { weather } : {}),
+        ...input.context,
         text: trimmed,
-        clientRequestId: newId(),
+        clientRequestId: input.clientRequestId!,
       })
+      input.clientRequestId = undefined
       newConversationRef.current = false
       await applyStart(result)
       return true
@@ -719,6 +730,7 @@ export function useAgentChat() {
       setMessages((old) => old.filter((message) => message.id !== localIdValue))
       setError(errorMessage(e))
       setSending(false)
+      if ((e as { code?: string }).code === 'CONFLICT') void p.reload()
       return false
     }
   }
@@ -842,21 +854,23 @@ export function useAgentChat() {
     setError('')
     try {
       const { result } = await p.client.applyAgentProposal(proposalId, dishIds)
-      setApplied((old) => ({ ...old, [proposalId]: true }))
       p.refresh()
-      if (typeof result === 'string') p.setMealTarget(result)
+      if (typeof result === 'string') {
+        setApplied((old) => ({ ...old, [proposalId]: result }))
+        p.setMealTarget(result)
+      }
     } catch (e) {
       setError(errorMessage(e))
     } finally {
       setSending(false)
     }
   }
-  function retry() {
+  async function retry() {
     const last = lastInputRef.current
     if (!last) return
     setError('')
-    if (last.photo) void sendPhoto(last.photo, last.photoKind)
-    else if (last.text) void send(last.text, last.weather)
+    if (last.photo) await sendPhoto(last.photo, last.photoKind)
+    else if (last.text && (await send(last.text, last.context))) return last.text
   }
   function newConversation() {
     loadSeq.current++

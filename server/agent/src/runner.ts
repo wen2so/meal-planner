@@ -4,14 +4,14 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Agent, Runner, RunState, retryPolicies, tool } from '@openai/agents'
 import { RunContext } from '@openai/agents-core'
 import { assistantContext, intentAvoids } from '../../lib/assistant.js'
-import type { AssistantInput } from '../../lib/assistant.js'
 import { stableJson } from '../../lib/commands.js'
-import { day, execute, mealOf, mealSlot, memberOf } from '../../lib/index.js'
+import { activeMeal, day, execute, mealOf, mealSlot, memberOf } from '../../lib/index.js'
 import { pantryItems } from '../../lib/pantry.js'
 import { PlanSchema, PhotoSchema, RecipePhotoSchema } from './agents'
 import type { PlanOutput, PhotoOutput, RecipePhotoOutput } from './agents'
 import type { AgentStore, ApprovalRow, MessageRow, RunEventRow, RunRow, RunStatus } from './db'
 import type { RunEventHub } from './events'
+import { findOpenMeal, readMealPlan } from './meal-plan'
 import {
   buildSnapshot,
   photoInstructions,
@@ -258,7 +258,11 @@ export function createAgentService(deps: AgentServiceDeps) {
   async function contextFor(run: RunRow) {
     const space = await deps.store.get(run.spaceId)
     memberOf(space, run.actorId)
-    const input = parseJson<{ text?: string; photo?: string; weather?: unknown }>(run.inputJson, {})
+    const input = parseJson<{
+      weather?: unknown
+      mealId?: string
+      previousProposalId?: string
+    }>(run.inputJson, {})
     return {
       space,
       input,
@@ -267,7 +271,9 @@ export function createAgentService(deps: AgentServiceDeps) {
         spaceId: run.spaceId,
         conversationId: run.conversationId,
         runId: run.id,
-        snapshot: buildSnapshot(space, run.actorId, now(), input.weather),
+        mealId: input.mealId,
+        snapshot: buildSnapshot(space, now(), input.weather, input.mealId),
+        previousProposalId: input.previousProposalId,
       } satisfies AppContext,
     }
   }
@@ -614,6 +620,9 @@ export function createAgentService(deps: AgentServiceDeps) {
     const text = typeof data.text === 'string' ? data.text.trim() : ''
     const photo = typeof data.photo === 'string' ? data.photo : ''
     const photoKind: IntakeKind = data.photoKind === 'recipe' ? 'recipe' : 'stock'
+    const mealId = typeof data.mealId === 'string' ? data.mealId : ''
+    const previousProposalId =
+      typeof data.previousProposalId === 'string' ? data.previousProposalId.slice(0, 100) : ''
     if (!text && !photo) throw agentError('INVALID', '说点什么，或者发一张照片')
     if (text.length > 2000) throw agentError('INVALID', '一次最多说 2000 字')
     if (photo && !PHOTO_PATH.test(photo)) throw agentError('FORBIDDEN', '请先上传自己的照片')
@@ -633,6 +642,8 @@ export function createAgentService(deps: AgentServiceDeps) {
         ),
       }
     }
+    if (mealId && activeMeal(space, now(), mealId)?.id !== mealId)
+      throw agentError('CONFLICT', '这顿饭的安排变了，刷新后再说一次')
     if (deps.dailyRuns > 0) {
       const usage = deps.db.getUsage(actorId, spaceId, day(now()))
       if (usage.runs >= deps.dailyRuns)
@@ -661,6 +672,8 @@ export function createAgentService(deps: AgentServiceDeps) {
         text,
         photo,
         photoKind,
+        ...(mealId ? { mealId } : {}),
+        ...(previousProposalId ? { previousProposalId } : {}),
         ...(data.weather && typeof data.weather === 'object' ? { weather: data.weather } : {}),
       })
     deps.db.createRun({
@@ -843,7 +856,7 @@ export function createAgentService(deps: AgentServiceDeps) {
     memberOf(space, actorId)
     const nowValue = now()
     if (action === 'today') {
-      const snapshot = buildSnapshot(space, actorId, nowValue)
+      const snapshot = buildSnapshot(space, nowValue)
       return quickResult(
         actorId,
         spaceId,
@@ -904,15 +917,10 @@ export function createAgentService(deps: AgentServiceDeps) {
   async function applyProposal(actorId: string, spaceId: string, data: Record<string, unknown>) {
     const proposal = deps.db.getProposal(String(data.proposalId || ''), spaceId, actorId)
     if (!proposal) throw agentError('NOT_FOUND', '这份搭配已经过期了')
-    const plan = parseJson<{
-      input?: AssistantInput
-      mealName?: string
-      dishes?: { key: string; id?: string; recipe?: Record<string, unknown> }[]
-    }>(proposal.planJson, {})
-    const input = plan.input
-    const choices = plan.dishes || []
-    if (!input || !choices.length || choices.some((dish) => !dish.key))
+    const plan = readMealPlan(proposal)
+    if (!plan || plan.dishes.some((dish) => !dish.key))
       throw agentError('CONFLICT', '请重新搭配一次')
+    const { input, dishes: choices } = plan
 
     const keys = data.dishIds === undefined ? choices.map((dish) => dish.key) : data.dishIds
     if (
@@ -938,21 +946,27 @@ export function createAgentService(deps: AgentServiceDeps) {
       if (proposal.status !== 'open' || proposal.expiresAt < now())
         throw agentError('CONFLICT', '这份搭配已经用过或过期了，请重新搭配')
       const nowValue = now()
-      if (
-        planContextHash(assistantContext(space, actorId, input, nowValue)) !== proposal.contextHash
-      )
-        throw agentError('CONFLICT', '家里的菜谱、食材或就餐人变了，请重新搭配')
+      const date = input.date || day(nowValue)
+      const name = input.mealName || plan.mealName || mealSlot(nowValue)
       const meal = proposal.mealId
         ? mealOf(space, proposal.mealId)
-        : space.meals.find(
-            (item) =>
-              item.date === day(nowValue) &&
-              item.status === 'collecting' &&
-              item.diners.includes(actorId)
-          )
+        : findOpenMeal(space, date, name)
+      if (input.date && (meal?.date || date) < day(nowValue))
+        throw agentError('CONFLICT', '这份搭配是之前的，可以重新说这顿想怎么吃')
+      const contextInput = meal && input.date ? { ...input, mealId: meal.id } : input
+      if (
+        planContextHash(assistantContext(space, actorId, contextInput, nowValue)) !==
+        proposal.contextHash
+      )
+        throw agentError('CONFLICT', '这顿饭的菜谱、食材或就餐资料变了，请重新搭配')
       const dishes = selected.map((dish) => {
         if (dish.id) return { id: dish.id }
-        const existing = meal?.candidates?.find((candidate) => candidate.name === dish.recipe?.name)
+        const existing = meal?.candidates?.find(
+          (candidate) =>
+            candidate.name === dish.recipe?.name &&
+            candidate.description === dish.recipe?.description &&
+            stableJson(candidate.steps) === stableJson(dish.recipe?.steps)
+        )
         const id = existing?.id || 'ai-' + proposal.id + '-' + dish.key
         return {
           id,
@@ -980,16 +994,21 @@ export function createAgentService(deps: AgentServiceDeps) {
           ]),
         ],
         allergies: [...new Set([...(meal?.allergies || []), ...(input.allergies || [])])],
+        mealPreference: input.mealPreference,
         addToSelection: true,
         proposalKeys,
         requestId,
         ...(meal
-          ? { mealId: meal.id, revision: meal.revision }
+          ? {
+              mealId: meal.id,
+              revision: meal.revision,
+              planServings: input.date ? input.servings : undefined,
+            }
           : {
               diners: input.diners,
-              servings: input.servings,
-              date: day(nowValue),
-              name: plan.mealName || mealSlot(nowValue),
+              servings: input.servings ?? input.diners?.length,
+              date,
+              name,
             }),
       }
       const result = execute(space, actorId, 'meal.applyPlan', commandData, deps.makeEnv())
@@ -1017,12 +1036,22 @@ export function createAgentService(deps: AgentServiceDeps) {
   }
 
   async function getConversation(actorId: string, spaceId: string, data: Record<string, unknown>) {
+    const space = await deps.store.get(spaceId)
+    memberOf(space, actorId)
     const conversation = deps.db.getConversation(
       String(data.conversationId || ''),
       spaceId,
       actorId
     )
-    const messages = deps.db.listMessages(conversation.id, 100).map(messageWire)
+    const messages = deps.db.listMessages(conversation.id, 100).map((row) => {
+      const message = messageWire(row)
+      if (message.card?.type !== 'plan') return message
+      const receipt = space.receipts[
+        actorId + ':meal.applyPlan:agent-plan:' + message.card.proposalId
+      ] as { result: unknown } | undefined
+      if (typeof receipt?.result === 'string') message.card.appliedMealId = receipt.result
+      return message
+    })
     const runs = deps.db.listRuns(conversation.id).reverse().map(expireApproval)
     const activeRun = runs.find((run) => ['running', 'waiting_approval'].includes(run.status))
     return {
@@ -1198,11 +1227,7 @@ export function createRuntime(options: RuntimeOptions): AgentRuntime {
     tracingDisabled: true,
     modelSettings: { retry: retrySettings() },
   })
-  async function runPlanner(
-    _input: unknown,
-    contextData: unknown,
-    signal?: AbortSignal
-  ): Promise<PlanOutput> {
+  async function runPlanner(contextData: unknown, signal?: AbortSignal): Promise<PlanOutput> {
     let captured: PlanOutput | null = null
     const submit = tool({
       name: 'submit_plan',

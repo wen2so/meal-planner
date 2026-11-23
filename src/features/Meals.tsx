@@ -131,6 +131,9 @@ export function MealPage() {
           )}
         </View>
       </View>
+      {!!meal.preference && (
+        <Text className="muted block meal-preference">本餐偏好 · {meal.preference}</Text>
+      )}
       <ErrorBanner message={error} />
       {collecting ? (
         <>

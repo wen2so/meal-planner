@@ -5,17 +5,18 @@ import { Icon } from '../../components/Icon'
 import type { IconName } from '../../components/Icon'
 import { ErrorBanner, Link, Primary, notify } from '../../components/ui'
 import { useScopedState } from '../../services/useScopedState'
+import { friendlyDate } from '../../services/format'
 import type { AgentCard } from '../../domain/agent'
 
 export interface AgentCardActions {
   runId: string
   busy: boolean
-  applied: boolean
+  appliedMealId?: string
   recipeSaved: boolean
   approvalActive: boolean
   onApplyProposal: (proposalId: string, dishIds: string[]) => void
   onEditRecipe: (card: Extract<AgentCard, { type: 'recipeDraft' }>) => void
-  onSwap: () => void
+  onSwap: (proposalId: string) => void
   onApprove: (approvalId: string, decisions: Record<string, boolean>) => void
   onReject: (approvalId: string, decisions: Record<string, boolean>) => void
   onRetry: () => void
@@ -98,6 +99,16 @@ function PlanCard({
   return (
     <View className="agent-card">
       <CardTitle icon="utensils">{card.title}</CardTitle>
+      {card.meal && (
+        <View className="agent-plan-context">
+          <Text className="agent-plan-target">
+            {friendlyDate(card.meal.date)} · {card.meal.name} · {card.meal.servings} 人份
+          </Text>
+          {!!card.meal.preference && (
+            <Text className="agent-plan-preference">本餐偏好 · {card.meal.preference}</Text>
+          )}
+        </View>
+      )}
       <View className="agent-plan-list">
         {card.dishes.map((dish) => {
           const picked = selected.includes(dish.id)
@@ -107,7 +118,7 @@ function PlanCard({
                 <Text className="agent-plan-name">{dish.name}</Text>
                 {!!dish.reason && <Text className="agent-plan-reason">{dish.reason}</Text>}
               </View>
-              {!actions.applied && (
+              {!actions.appliedMealId && (
                 <Button
                   className={'choose-button ' + (picked ? 'selected' : '')}
                   disabled={actions.busy}
@@ -128,8 +139,8 @@ function PlanCard({
         })}
       </View>
       <Checks checks={card.checks} />
-      {actions.applied ? (
-        <Link onClick={() => p.go('meal', p.mealId)}>已加入 · 查看本餐菜单</Link>
+      {actions.appliedMealId ? (
+        <Link onClick={() => p.go('meal', actions.appliedMealId)}>已加入 · 查看本餐菜单</Link>
       ) : (
         <View className="agent-card-actions">
           <Primary
@@ -138,7 +149,7 @@ function PlanCard({
           >
             加入本餐（{selected.length} 道）
           </Primary>
-          <Link disabled={actions.busy} onClick={actions.onSwap}>
+          <Link disabled={actions.busy} onClick={() => actions.onSwap(card.proposalId)}>
             换一批
           </Link>
         </View>

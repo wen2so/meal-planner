@@ -83,6 +83,7 @@ export interface Meal {
   dishes: Dish[]
   candidates?: Dish[]
   assistantDishIds?: string[]
+  preference?: string
   avoids?: string[]
   allergies?: string[]
   completedAt?: number
@@ -193,6 +194,17 @@ export function mealSlot(now = Date.now()): '早餐' | '午餐' | '晚餐' | '�
   if (hour >= 10 && hour < 15) return '午餐'
   if (hour >= 15 && hour < 21) return '晚餐'
   return '夜宵'
+}
+export function activeMeal(space: Pick<Space, 'meals'>, now: number, preferredId?: string) {
+  const today = day(now)
+  const active = space.meals.filter(
+    (meal) => meal.date >= today && (meal.status === 'collecting' || meal.status === 'cooking')
+  )
+  return (
+    active.find((meal) => meal.id === preferredId) ||
+    active.find((meal) => meal.date === today && meal.name === mealSlot(now)) ||
+    active.find((meal) => meal.date === today)
+  )
 }
 export function memberOf(s: Space, actorId: string): Member {
   const m = s.members.find((x) => x.id === actorId)

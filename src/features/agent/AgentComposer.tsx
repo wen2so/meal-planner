@@ -24,20 +24,20 @@ export function photoErrorMessage(error: unknown) {
 
 export function AgentComposer({
   busy,
+  text,
+  onChange,
   onSend,
   onPhoto,
 }: {
   busy: boolean
-  onSend: (text: string) => Promise<boolean>
+  text: string
+  onChange: (text: string) => void
+  onSend: () => void
   onPhoto: (photo: string, kind: 'stock' | 'recipe') => Promise<boolean>
 }) {
-  const [text, setText] = useState('')
   const [picking, setPicking] = useState(false)
-  async function submit() {
-    const value = text.trim()
-    if (!value || busy) return
-    const ok = await onSend(value)
-    if (ok) setText('')
+  function submit() {
+    if (text.trim() && !busy) onSend()
   }
   async function pick() {
     if (busy || picking) return
@@ -66,12 +66,12 @@ export function AgentComposer({
           autoHeight
           cursorSpacing={24}
           adjustPosition
-          placeholder="想吃什么，或者说说家里有什么…"
+          placeholder="说说这顿想怎么吃…"
           placeholderClass="input-placeholder"
           confirmType="send"
           showConfirmBar={false}
-          onInput={(e) => setText(e.detail.value)}
-          onConfirm={() => void submit()}
+          onInput={(e) => onChange(e.detail.value)}
+          onConfirm={submit}
         />
         <Button
           className="agent-composer-camera"
@@ -85,7 +85,7 @@ export function AgentComposer({
         <Button
           className="agent-composer-send"
           disabled={busy || !text.trim()}
-          onClick={() => void submit()}
+          onClick={submit}
           aria-label="发送"
         >
           <Icon name="arrow" />

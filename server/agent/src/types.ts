@@ -16,6 +16,7 @@ export interface SpaceSnapshot {
     diners: number
     servings: number
     revision: number
+    preference?: string
   } | null
   dishCount: number
   pantryCount: number
@@ -27,7 +28,9 @@ export interface AppContext {
   spaceId: string
   conversationId: string
   runId: string
+  mealId?: string
   snapshot: SpaceSnapshot
+  previousProposalId?: string
 }
 
 export type ToolResult = { ok: true; data: unknown } | { ok: false; code: string; message: string }

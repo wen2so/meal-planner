@@ -13,6 +13,7 @@ import {
   copy,
 } from './index.ts'
 import { shortages } from './recommend.ts'
+import { INPUT_LIMITS } from './validation.ts'
 import type { Space, Meal, Dish, Env } from './index.ts'
 
 /** 优先读取确认时的快照；点菜中的临时配方只属于当前餐次。 */
@@ -162,6 +163,17 @@ export function applyMealCandidate(
   )
   if (data.avoids !== undefined) meal.avoids = strings(data.avoids)
   if (data.allergies !== undefined) meal.allergies = strings(data.allergies)
+  if (canManageMeal(space, actor, meal)) {
+    if (data.mealPreference !== undefined) {
+      requireThat(
+        typeof data.mealPreference === 'string' &&
+          data.mealPreference.trim().length <= INPUT_LIMITS.mealPreference,
+        `本餐偏好最多 ${INPUT_LIMITS.mealPreference} 字`
+      )
+      meal.preference = data.mealPreference.trim()
+    }
+    if (data.planServings !== undefined) meal.servings = servingsValue(data.planServings)
+  }
   const mapping = new Map<string, string>()
   const reviewed = strings(data.reviewedRecipeIds || [])
   for (const raw of (data.recipes || []) as Record<string, unknown>[]) {

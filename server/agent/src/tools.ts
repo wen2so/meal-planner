@@ -2,30 +2,32 @@ import crypto from 'node:crypto'
 import { tool } from '@openai/agents'
 import type { Tool, RunContext } from '@openai/agents-core'
 import { z } from 'zod'
-import { day, mealDishes, mealOf, mealSlot, selectedIds } from '../../lib/index.js'
-import { assistantContext } from '../../lib/assistant.js'
+import {
+  conflict,
+  day,
+  mealDishes,
+  mealOf,
+  mealPeople,
+  mealSlot,
+  recipe,
+  selectedIds,
+  validDate,
+} from '../../lib/index.js'
+import { assistantContext, intentAvoids } from '../../lib/assistant.js'
 import { stableJson } from '../../lib/commands.js'
 import { foodName } from '../../lib/foods.js'
 import { pantryItems } from '../../lib/pantry.js'
+import { INPUT_LIMITS } from '../../lib/validation.js'
 import type { Dish, Env, Meal, Space } from '../../lib/index.js'
 import { SimpleRecipeSchema } from './agents'
 import { failure, readSpace, runCommand } from './command'
 import type { AgentStore } from './db'
 import type { RunEventHub } from './events'
+import { findOpenMeal, previousMealPlan, readMealPlan } from './meal-plan'
 import { buildSnapshot } from './prompts'
 import type { AgentCard, AppContext, SpaceStore, ToolResult, WeatherLike } from './types'
 
 const requestText = (max: number) => z.string().trim().min(1).max(max)
-
-export interface PlannerInput {
-  mealId?: string
-  text: string
-  diners?: string[]
-  servings?: number
-  maxMinutes?: number
-  avoids?: string[]
-  allergies?: string[]
-}
 
 export interface PlannerOutput {
   summary: string
@@ -45,7 +47,7 @@ export interface ToolDeps {
   env: () => Env
   now: () => number
   weather?: WeatherLike
-  planMeal(input: PlannerInput, contextData: unknown, signal?: AbortSignal): Promise<PlannerOutput>
+  planMeal(contextData: unknown, signal?: AbortSignal): Promise<PlannerOutput>
 }
 
 export interface ApprovalPreview {
@@ -90,16 +92,6 @@ function nameOfDish(space: Space, id: string) {
   return ''
 }
 
-function todayMeal(space: Space, now: number) {
-  return space.meals.find(
-    (meal) => meal.date === day(now) && ['collecting', 'cooking'].includes(meal.status)
-  )
-}
-
-function mealOr(space: Space, mealId: string | undefined, now: number) {
-  return mealId ? mealOf(space, mealId) : todayMeal(space, now)
-}
-
 function compactDish(dish: Dish) {
   return {
     id: dish.id,
@@ -131,7 +123,10 @@ export function createTools(deps: ToolDeps): Tool<AppContext>[] {
     async execute(_args, context) {
       const ctx = contextOf(context)
       const space = await readSpace(deps.store, ctx.actorId, ctx.spaceId)
-      return { ok: true, data: buildSnapshot(space, ctx.actorId, deps.now()) }
+      return {
+        ok: true,
+        data: buildSnapshot(space, deps.now(), undefined, ctx.mealId ?? ctx.snapshot.meal?.id),
+      }
     },
   })
 
@@ -191,15 +186,25 @@ export function createTools(deps: ToolDeps): Tool<AppContext>[] {
 
   const getMeal = tool({
     name: 'get_meal',
-    description: '查看一顿饭的状态、版本、就餐成员、每人选了什么、已确认的菜和临时禁忌。',
-    parameters: z.object({ mealId: z.string().max(100).optional() }),
+    description: '查看这顿饭的状态、成员、菜单和本餐偏好。指定日期或餐名时按该餐次查找。',
+    parameters: z.object({
+      mealId: z.string().max(100).optional(),
+      date: z.string().length(10).optional(),
+      mealName: requestText(24).optional(),
+    }),
     timeoutMs: 10000,
     async execute(args, context) {
       const ctx = contextOf(context)
       try {
-        const space = await readSpace(deps.store, ctx.actorId, ctx.spaceId),
-          meal = mealOr(space, args.mealId, deps.now())
-        if (!meal) return { ok: false, code: 'NO_MEAL', message: '今天还没有安排餐次' }
+        const space = await readSpace(deps.store, ctx.actorId, ctx.spaceId)
+        const now = deps.now()
+        const id =
+          args.mealId ||
+          (!args.date && !args.mealName ? (ctx.mealId ?? ctx.snapshot.meal?.id) : undefined)
+        const meal = id
+          ? mealOf(space, id)
+          : findOpenMeal(space, validDate(args.date || day(now)), args.mealName || mealSlot(now))
+        if (!meal) return { ok: false, code: 'NO_MEAL', message: '还没有安排这顿饭' }
         return {
           ok: true,
           data: {
@@ -209,6 +214,7 @@ export function createTools(deps: ToolDeps): Tool<AppContext>[] {
             status: meal.status,
             revision: meal.revision,
             servings: meal.servings,
+            preference: meal.preference,
             diners: meal.diners.map((id) => space.members.find((m) => m.id === id)?.name || id),
             selections: Object.fromEntries(
               Object.entries(meal.selections).map(([id, ids]) => [
@@ -377,10 +383,14 @@ export function createTools(deps: ToolDeps): Tool<AppContext>[] {
   const planMeal = tool({
     name: 'plan_meal',
     description:
-      '按人数、口味、库存和禁忌搭配一顿饭。返回方案卡，用户确认后才加入菜单。通常 2–4 道菜。',
+      '按本餐偏好搭配或调整上一份方案。说明具体餐次时传日期和餐名，调整上一份建议时传 previousProposalId。用户采用方案后才写入菜单。',
     parameters: z.object({
       mealId: z.string().max(100).optional(),
+      mealName: requestText(24).optional(),
+      date: z.string().length(10).optional(),
+      previousProposalId: z.string().max(100).optional(),
       text: requestText(2000),
+      preference: z.string().trim().max(INPUT_LIMITS.mealPreference).optional(),
       servings: z.number().int().min(1).max(20).optional(),
       maxMinutes: z.number().int().min(1).max(300).optional(),
       avoids: z.array(z.string().max(24)).max(40).optional(),
@@ -390,52 +400,132 @@ export function createTools(deps: ToolDeps): Tool<AppContext>[] {
     async execute(args, context, details) {
       const ctx = contextOf(context)
       try {
-        const space = await readSpace(deps.store, ctx.actorId, ctx.spaceId),
-          meal = args.mealId ? mealOf(space, args.mealId) : todayMeal(space, deps.now()),
-          diners = meal?.diners?.length ? meal.diners : space.members.map((member) => member.id),
-          input = {
-            kind: 'meal.plan' as const,
-            mealId: meal?.id,
-            text: args.text,
-            diners,
-            servings: args.servings || meal?.servings || Math.max(1, diners.length),
-            maxMinutes: args.maxMinutes || 300,
-            usePantry: true,
-            avoids: args.avoids || meal?.avoids || [],
-            allergies: args.allergies || meal?.allergies || [],
+        const space = await readSpace(deps.store, ctx.actorId, ctx.spaceId)
+        const now = deps.now()
+        const referenceId = ctx.previousProposalId || args.previousProposalId
+        const row = referenceId ? deps.db.getProposal(referenceId, ctx.spaceId, ctx.actorId) : null
+        const reference = row ? readMealPlan(row) : undefined
+        if (ctx.previousProposalId && !reference)
+          return {
+            ok: false,
+            code: 'CONFLICT',
+            message: '找不到上一份搭配，可以重新说这顿想怎么吃',
+          }
+
+        const explicitMeal = args.mealId || args.date || args.mealName
+        const followUp = ctx.previousProposalId || !explicitMeal ? reference : undefined
+        const mealId = followUp
+          ? followUp.input.mealId
+          : args.mealId || (!explicitMeal ? (ctx.mealId ?? ctx.snapshot.meal?.id) : undefined)
+        const referenceDate = row ? reference?.input.date || day(row.createdAt) : undefined
+        const date = validDate((followUp ? referenceDate : args.date) || day(now))
+        const name = followUp
+          ? followUp.input.mealName || followUp.mealName || mealSlot(now)
+          : args.mealName || mealSlot(now)
+        const meal = mealId ? mealOf(space, mealId) : findOpenMeal(space, date, name)
+        if ((meal?.date || date) < day(now) || (meal && meal.status !== 'collecting'))
+          return {
+            ok: false,
+            code: 'CONFLICT',
+            message:
+              meal?.status === 'cooking'
+                ? '这顿饭的菜单已定好，要改菜可以先回菜单重新点菜'
+                : '这顿饭已经结束，可以说说要搭配哪一餐',
+          }
+
+        const target = meal || { date, name }
+        const referenceMatches = reference?.input.mealId
+          ? reference.input.mealId === meal?.id
+          : reference?.input.date === target.date && reference?.input.mealName === target.name
+        const previous =
+          followUp ||
+          (referenceMatches ? reference : undefined) ||
+          previousMealPlan(deps.db, ctx, target)
+        const diners = meal?.diners ?? space.members.map((member) => member.id)
+        const changes: typeof args = ctx.previousProposalId
+          ? { text: '沿用本餐偏好，换一批菜' }
+          : args
+        const preference = changes.preference ?? previous?.input.mealPreference ?? meal?.preference
+        const input = {
+          kind: 'meal.plan' as const,
+          mealId: meal?.id,
+          mealName: target.name,
+          date: target.date,
+          text: changes.text,
+          mealPreference: preference,
+          diners,
+          servings: changes.servings ?? previous?.input.servings,
+          maxMinutes: changes.maxMinutes ?? previous?.input.maxMinutes ?? 300,
+          usePantry: true,
+          avoids: [
+            ...new Set([
+              ...(meal?.avoids || []),
+              ...(changes.avoids ?? previous?.input.avoids ?? []),
+              ...intentAvoids(changes.text),
+            ]),
+          ],
+          allergies: [
+            ...new Set([
+              ...(meal?.allergies || []),
+              ...(changes.allergies ?? previous?.input.allergies ?? []),
+            ]),
+          ],
+        }
+        const contextData = assistantContext(space, ctx.actorId, input, now)
+        const output = await deps.planMeal(
+          {
+            ...contextData,
+            ...(previous ? { previousPlan: previous.dishes } : {}),
+            ...(previous?.input.mealPreference && changes.preference
+              ? { previousPreference: previous.input.mealPreference }
+              : {}),
           },
-          contextData = assistantContext(space, ctx.actorId, input, deps.now()),
-          output = await deps.planMeal(args, contextData, details?.signal)
+          details?.signal
+        )
+        const people = mealPeople(space, {
+          diners,
+          avoids: input.avoids,
+          allergies: input.allergies,
+        })
         const seen = new Set<string>()
         const dishes = output.dishes.flatMap((dish, index) => {
-          const existing = dish.id
-            ? dishById(space, dish.id)
-            : space.dishes.find((item) => !item.archived && item.name === dish.recipe?.name)
-          const name = existing?.name || dish.recipe?.name
-          if (typeof name !== 'string' || seen.has(name) || (dish.id && !existing)) return []
-          seen.add(name)
+          const existing = dish.id ? dishById(space, dish.id) : undefined
+          if (dish.id ? !existing : !dish.recipe) return []
+          const candidate =
+            existing ||
+            recipe(
+              { ...dish.recipe, category: dish.recipe?.category || '其他', simple: true },
+              {},
+              ctx.actorId,
+              deps.env()
+            )
+          if (seen.has(candidate.name) || conflict(candidate, people, space.dietOptions)) return []
+          seen.add(candidate.name)
           return [
             {
               key: existing?.id || 'new-' + index,
               id: existing?.id,
+              name: candidate.name,
               reason: dish.reason,
               recipe: existing ? undefined : dish.recipe,
             },
           ]
         })
         if (!dishes.length)
-          return { ok: false, code: 'AI_FORMAT', message: '这次没有挑出可用的菜，请再试一次' }
+          return {
+            ok: false,
+            code: 'AI_FORMAT',
+            message: '这次没找到符合要求的菜，可以补充想用的食材',
+          }
         const proposalId = crypto.randomUUID(),
-          contextHash = planContextHash(contextData),
-          now = deps.now(),
-          mealName = meal?.name || mealSlot(now)
+          contextHash = planContextHash(contextData)
         deps.db.createProposal({
           id: proposalId,
           spaceId: ctx.spaceId,
           actorId: ctx.actorId,
           mealId: meal?.id || null,
           contextHash,
-          planJson: JSON.stringify({ input, dishes, mealName }),
+          planJson: JSON.stringify({ input, dishes, mealName: target.name }),
           now,
           expiresAt: now + 2 * 3600000,
         })
@@ -443,22 +533,25 @@ export function createTools(deps: ToolDeps): Tool<AppContext>[] {
           type: 'plan' as const,
           proposalId,
           title: output.summary || '这样搭一桌',
-          dishes: dishes.map((dish) => {
-            const existing = dish.id ? dishById(space, dish.id) : undefined,
-              recipe = dish.recipe as { name?: string } | undefined
-            return {
-              id: dish.key,
-              name: existing?.name || String(recipe?.name || '新菜'),
-              reason: dish.reason,
-              ...(existing ? {} : { recipe: true }),
-            }
-          }),
+          meal: {
+            id: meal?.id,
+            name: target.name,
+            date: target.date,
+            servings: contextData.servings,
+            preference,
+          },
+          dishes: dishes.map((dish) => ({
+            id: dish.key,
+            name: dish.name,
+            reason: dish.reason,
+            ...(dish.recipe ? { recipe: true } : {}),
+          })),
           checks: output.checks || [],
         }
         emit(ctx, deps, card)
         return {
           ok: true,
-          data: { proposalId, summary: output.summary, dishes: card.dishes, checks: card.checks },
+          data: { proposalId, meal: card.meal, summary: output.summary, dishes: card.dishes },
         }
       } catch (error) {
         return failure(error)

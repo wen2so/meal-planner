@@ -28,6 +28,8 @@ export type AgentCard =
       type: 'plan'
       proposalId: string
       title: string
+      meal?: { id?: string; name: string; date: string; servings: number; preference?: string }
+      appliedMealId?: string
       dishes: { id: string; name: string; reason?: string; minutes?: number; recipe?: boolean }[]
       minutes?: number
       checks: string[]
@@ -128,6 +130,8 @@ export interface AgentRunInput {
   photo?: string
   clientRequestId: string
   newConversation?: boolean
+  mealId?: string
+  previousProposalId?: string
   weather?: AgentWeather
 }
 

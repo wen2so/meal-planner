@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createSpace, day } from '../src/domain/index.ts'
 import type { Space } from '../src/domain/index.ts'
+import type { AgentMessage } from '../src/domain/agent.ts'
 
 const require = createRequire(import.meta.url)
 const requireServer = createRequire(path.join(process.cwd(), 'server', 'package.json'))
@@ -27,7 +28,7 @@ const { FileStore } = require('../server/store.js') as {
 const { ScriptedModel, assistantMessage, functionCall } = requireServer(
   '@openai/agents/testing'
 ) as {
-  ScriptedModel: new (steps: unknown[]) => unknown
+  ScriptedModel: new (steps: unknown[]) => { calls: ReadonlyArray<{ request: { input: unknown } }> }
   assistantMessage: (text: string) => unknown
   functionCall: (name: string, args: unknown, options?: { callId?: string }) => unknown
 }
@@ -99,6 +100,7 @@ async function setup(
   const store = new FileStore(path.join(dir, 'spaces'))
   await store.create(spaceWith(status))
   const model = new ScriptedModel(steps)
+  const planner = new ScriptedModel(plannerSteps)
   const runtime = createRuntime({
     store,
     storage: { read: async () => Buffer.from([0xff, 0xd8, 0xff, 0xe0]) },
@@ -113,17 +115,22 @@ async function setup(
     dataDir: dir,
     models: {
       concierge: model,
-      planner: new ScriptedModel(plannerSteps),
+      planner,
       photo: new ScriptedModel(photoSteps),
     },
   })
-  return { dir, store, runtime }
+  return { dir, store, runtime, planner }
 }
 
-async function runFor(runtime: any, text: string, requestId: string) {
+async function runFor(
+  runtime: any,
+  text: string,
+  requestId: string,
+  context: { mealId?: string; previousProposalId?: string } = {}
+) {
   const started = await runtime.handle(
     'agent.runs.start',
-    { spaceId: 'home', data: { text, clientRequestId: requestId } },
+    { spaceId: 'home', data: { text, clientRequestId: requestId, ...context } },
     ACTOR
   )
   await runtime.waitForIdle()
@@ -319,6 +326,172 @@ test('agent creates a plan proposal and applies it', async () => {
     assert.deepEqual(space.meals[0].selections.other, ['d1'])
     assert.equal(space.meals[0].candidates?.length || 0, 0)
     assert.equal(space.meals[0].revision, 3)
+  } finally {
+    runtime.close()
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('meal preferences follow the displayed meal and carry through a revision until adopted', async () => {
+  const light = '清淡，先用豆腐'
+  const tomorrow = day(NOW + 86400000)
+  const { dir, runtime, store, planner } = await setup(
+    [
+      [
+        functionCall(
+          'plan_meal',
+          { text: light, preference: light, servings: 3, maxMinutes: 30, avoids: ['花生'] },
+          { callId: 'meal-first' }
+        ),
+      ],
+      [assistantMessage('按三人份来搭。')],
+      [functionCall('plan_meal', { text: '汤换成南瓜汤' }, { callId: 'meal-revise' })],
+      [assistantMessage('把汤换成了南瓜汤。')],
+      [
+        functionCall(
+          'plan_meal',
+          { text: '明晚想用茄子', mealName: '晚餐', date: tomorrow },
+          { callId: 'meal-tomorrow' }
+        ),
+      ],
+      [assistantMessage('明晚可以吃蒸茄子。')],
+      [
+        functionCall(
+          'plan_meal',
+          { text: '再换一批', mealId: 'lunch', preference: '换成重口味', servings: 1 },
+          { callId: 'meal-swap' }
+        ),
+      ],
+      [assistantMessage('换了一组菜。')],
+    ],
+    'collecting',
+    [
+      [
+        functionCall(
+          'submit_plan',
+          { dishes: [{ id: 'tofu' }, { id: 'd1' }] },
+          { callId: 'plan-first' }
+        ),
+      ],
+      [
+        functionCall(
+          'submit_plan',
+          { dishes: [{ id: 'tofu' }, { id: 'soup' }] },
+          { callId: 'plan-revise' }
+        ),
+      ],
+      [functionCall('submit_plan', { dishes: [{ id: 'tofu' }] }, { callId: 'plan-tomorrow' })],
+      [functionCall('submit_plan', { dishes: [{ id: 'soup' }] }, { callId: 'plan-swap' })],
+    ]
+  )
+  const cardFor = (result: Awaited<ReturnType<typeof runFor>>) => {
+    const card = result.run.cards.find((item: { type: string }) => item.type === 'plan')
+    assert.ok(card, JSON.stringify(result.run))
+    return card
+  }
+  const contextAt = (index: number) => {
+    const input = planner.calls[index].request.input
+    if (typeof input === 'string') return JSON.parse(input)
+    assert.ok(Array.isArray(input))
+    const content = input.find((item) => item.role === 'user')?.content
+    const value = typeof content === 'string' ? content : content?.[0]?.text
+    assert.equal(typeof value, 'string')
+    return JSON.parse(value)
+  }
+  try {
+    await store.update('home', (space) => {
+      const template = space.dishes[0]
+      space.members[0].allergies = ['蛋类']
+      space.dishes.push(
+        {
+          ...template,
+          id: 'tofu',
+          name: '清蒸豆腐',
+          ingredients: [{ name: '豆腐', qty: 200, unit: 'g' }],
+        },
+        {
+          ...template,
+          id: 'soup',
+          name: '南瓜汤',
+          ingredients: [{ name: '南瓜', qty: 1, unit: '个' }],
+        }
+      )
+      space.meals.unshift({ ...space.meals[0], id: 'lunch', name: '午餐' })
+      return { space }
+    })
+    const initial = await runFor(
+      runtime,
+      '这顿清淡一点，三个人，半小时内，先用豆腐，不放花生',
+      'meal-1',
+      { mealId: 'm1' }
+    )
+    const first = cardFor(initial)
+    assert.equal(first.meal.id, 'm1')
+    assert.equal(first.meal.servings, 3)
+    assert.deepEqual(
+      first.dishes.map((dish: { id: string }) => dish.id),
+      ['tofu']
+    )
+    assert.equal((await store.get('home')).meals[1].preference, undefined)
+
+    const revised = cardFor(await runFor(runtime, '汤换成南瓜汤', 'meal-2', { mealId: 'm1' }))
+    assert.equal(revised.meal.preference, light)
+    assert.equal(revised.meal.servings, 3)
+    assert.equal(contextAt(1).maxMinutes, 30)
+    assert.deepEqual(contextAt(1).temporaryAvoids, ['花生'])
+    assert.deepEqual(
+      contextAt(1).previousPlan.map((dish: { id: string }) => dish.id),
+      ['tofu']
+    )
+
+    const future = cardFor(await runFor(runtime, '明晚想用茄子', 'meal-3', { mealId: 'm1' }))
+    assert.equal(future.meal.date, tomorrow)
+    assert.equal(future.meal.id, undefined)
+    assert.equal(future.meal.preference, undefined)
+    assert.equal(contextAt(2).previousPlan, undefined)
+    assert.deepEqual(contextAt(2).temporaryAvoids, [])
+
+    const swapped = cardFor(
+      await runFor(runtime, '按这顿原来的偏好换一批', 'meal-4', {
+        previousProposalId: revised.proposalId,
+      })
+    )
+    assert.equal(swapped.meal.id, 'm1')
+    assert.equal(swapped.meal.preference, light)
+    assert.equal(swapped.meal.servings, 3)
+    assert.equal(contextAt(3).maxMinutes, 30)
+
+    const applied = await runtime.handle(
+      'agent.proposals.apply',
+      { spaceId: 'home', data: { proposalId: swapped.proposalId } },
+      ACTOR
+    )
+    const saved = applied.space.meals.find((meal: { id: string }) => meal.id === 'm1')
+    assert.equal(saved.preference, light)
+    assert.equal(saved.servings, 3)
+    assert.deepEqual(saved.selections[ACTOR], ['soup'])
+    assert.equal(applied.space.meals[0].preference, undefined)
+    const futureApplied = await runtime.handle(
+      'agent.proposals.apply',
+      { spaceId: 'home', data: { proposalId: future.proposalId } },
+      ACTOR
+    )
+    assert.equal(futureApplied.space.meals[0].date, tomorrow)
+    assert.equal(futureApplied.space.meals[0].name, '晚餐')
+    const conversation = await runtime.handle(
+      'agent.conversations.get',
+      {
+        spaceId: 'home',
+        data: { conversationId: initial.run.conversationId },
+      },
+      ACTOR
+    )
+    const adoptedCards = conversation.messages.flatMap((message: AgentMessage) =>
+      message.card?.type === 'plan' && message.card.appliedMealId
+        ? [message.card.appliedMealId]
+        : []
+    )
+    assert.deepEqual(adoptedCards, [futureApplied.result, 'm1'])
   } finally {
     runtime.close()
     await rm(dir, { recursive: true, force: true })
