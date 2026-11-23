@@ -111,7 +111,7 @@ $env:WECHAT_CLI = 'D:/Program Files (x86)/Tencent/微信web开发者工具/cli.b
 npm run test:ux
 ```
 
-脚本直接使用官方 CLI 随附的 Node 入口，后台启动辅助进程，避免 Windows 路径空格的二次解析。它复制构建到系统临时目录的独立项目，将 API 明确替换成本机随机端口；未成功替换就停止。微信登录、餐桌和模型均为隔离假数据，使用游客 AppID，结束时关闭该测试项目。原项目配置和正式餐桌保持原样。
+脚本用官方 CLI 打开独立临时项目，并将 API 替换成本机随机端口。微信登录、餐桌和模型使用隔离数据，结束时关闭测试项目。开发者工具拒绝游客 AppID 时，可设置 `UX_APPID_FROM_PROJECT=1` 使用项目已有的 AppID 打开同一份隔离构建。
 
 结果默认写入系统临时目录 `meiwei-ux-evidence`，包含界面截图、`report.json`，失败时写入 `failure.log`；可用 `UX_OUTPUT_DIR` 指定输出目录。端口冲突时设置 `UX_AUTO_PORT`。模拟模型仅验证流程、解析和数据变化，不代表真实识别或搭配质量。
 
@@ -120,3 +120,13 @@ npm run test:ux
 ## 图片助手发布检查
 
 项目只使用新的 `/api/assistant/start` 与 `/api/assistant/get`，不回退旧识图接口。先构建并发布当前 API，再运行 `npm run server:verify`；目标来自 `TARO_APP_API_BASE` 或本机配置。检查 `/health` 返回 `apiVersion: 2` 和 `assistant.images` 能力后，再发布小程序。健康检查通过表示接口版本已同步，图片识别质量仍以真实模型调用为准。服务尚未同步时保留输入并显示服务未就绪提示。
+
+## Agent 首页本地检查
+
+1. `npm run build:agent`，确认 `server/agent-lib/src/` 生成；服务端依赖需要 `npm run server:install`。
+2. 配好 `AI_BASE_URL`、`AI_API_KEY`、`AI_AGENT_MODEL` 与 `AGENT_ENABLED=1`，启动 `npm run server:start`；`GET /health` 的 `features` 应包含 `agent.v1`。
+3. 首页空状态不调用模型；点“还缺什么”应直接出卡片。
+4. 发一条只读问题，确认 SSE 先出 `step` 再出 `token`，最终 `completed`；断网重连后从 `Last-Event-ID` 续上。
+5. 让模型加一道菜，确认回执卡和空间刷新；重复发送同一 `clientRequestId` 不产生第二条用户消息。
+6. 触发“完成用餐”，确认审批卡出现；点“先不扣”库存不变，点“确认扣减”只扣一次。
+7. 真机检查输入框键盘遮挡、底部安全区、SSE 弱网重连、1Panel 反代是否关闭缓冲（`curl -N`）。

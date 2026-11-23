@@ -8,14 +8,17 @@
 - 编辑已有内容时保留原始事实和意图，采用最小有效修改；产品文案优先说明用户目标和操作。
 - 改动前先读相关代码和 `docs/architecture.md`；涉及服务端时同时阅读 `docs/server.md`。
 - 完成后检查关键盲点，仅用一段话指出最重要的 1–3 项，并加粗标记；简单任务可省略。
+- 本项目由 AI 协作开发，不估算或承诺工期；计划只写可验证的步骤、完成标准和依赖。
 
 ## 项目概览
 
-“美味予你”是一个微信小程序，使用 Taro 4 + React 18 + TypeScript，Node.js 24，只构建 `weapp`。应用使用微信原生页面栈和「今天、菜谱、食材、我的」tabBar；`src/pages/` 保留轻量入口，功能在 `src/features/`，会话与轮询由应用层 `PlannerProvider` 统一维护。
+“美味予你”是一个微信小程序，使用 Taro 4 + React 18 + TypeScript，Node.js 24，只构建 `weapp`。底部导航为「今天｜菜谱｜食材」。`src/pages/` 保留轻量入口，功能在 `src/features/`。会话与轮询由 `PlannerProvider` 统一维护。
 
 应用只使用线上共享模式：构建时 `APP_API_BASE` 指向你的 HTTPS Node 服务，小程序通过 `RemoteClient` 调用 `server/`；服务端用微信登录 `code` 换取身份，共享空间跨设备同步；可选用兼容 OpenAI Chat Completions 的视觉模型。没有本地客户端或本地数据模式。
 
-主要功能：共享空间与邀请、菜品与想吃清单、拍照 / 识别确认、多人点菜、规则推荐、转盘、批次库存、采购入库、完成用餐与历史。详细规则见 `docs/architecture.md` 和 `docs/server.md`。
+首页以小桃对话为主。模型通过服务端受控工具点菜和搭配，食材和菜谱草稿由用户核对后保存。餐桌、家人和偏好从首页右上角打开。
+
+主要功能包括共享餐桌、邀请、多人点菜、拍照整理、精简菜谱、食材清单和用餐记录。详见 `docs/architecture.md` 和 `docs/server.md`。
 
 ## 常用命令
 
@@ -30,7 +33,8 @@
 | `npm run format` / `npm run format:check` | Prettier 写入 / 检查                                      |
 | `npm run icons`                           | 从 Lucide 重新生成 `src/assets/icons/` 与 `icons.ts`      |
 | `npm run build:server`                    | 将 `src/domain` 编译到 `server/lib`                       |
-| `npm run server:install`                  | 安装服务端依赖（阿里云 OSS 驱动需要）                     |
+| `npm run build:agent`                     | 将 `server/agent/src` 编译到 `server/agent-lib`           |
+| `npm run server:install`                  | 安装服务端依赖（OSS 驱动、OpenAI Agents SDK）             |
 | `npm run server:start`                    | 本机调试用，启动 Node 服务（线上部署见 `docs/server.md`） |
 | `npm run server:cleanup` / `:dry`         | 清理未被引用的 OSS/本地图片                               |
 | `npm run configure:wechat`                | 写入本地 AppID / API 地址（仅本地文件）                   |
@@ -40,7 +44,7 @@
 
 ## 目录与职责
 
-- `src/domain/`：纯业务规则，不依赖 Taro、网络或存储。所有写操作通过 `execute` / `applyInventory`，接收 `Env`，返回新的 `Space`；可直接用 Node 测试。
+- `src/domain/`：纯业务规则，不依赖 Taro、网络或存储。写操作通过 `execute`，接收 `Env` 并返回新的 `Space`。
 - `src/features/`：页面功能。表单、列表和交互可以调用 context 的 `run`，但业务校验必须留在 domain。
 - `src/pages/` / `services/navigation.ts`：原生路由、页面标题与参数；`components/PageFrame.tsx` 提供启动、分享、餐次上下文及浮动菜单。
 - `src/services/provider.tsx`：唯一会话、前台轮询、资源操作状态与餐桌隔离；原生页面始终挂载，启动等待放在页面内。
@@ -62,9 +66,14 @@
 - `server/assistant-model.js`：统一文字和图片模型请求、输出清洗；配方只能作为 `verified: false` 的初稿。
 - `src/domain/foods.ts` / `meal-review.ts`：共享食材约束与整餐点评上下文；保持纯函数，身份及数量判断不交给模型。
 - `server/meal-review.js` / `meal-review-model.js`：点评任务、缓存、额度与文本模型适配；事务与空间锁之外调用模型，不修改菜单或库存。
-- `server/assistant.js` / `assistant-model.js`：整餐、菜谱、食材与做饭助手任务；`domain/meal-candidates.ts` 处理临时配方、本人选择与收藏。
+- `server/assistant.js` / `assistant-model.js`：整餐、菜谱、食材与做饭助手任务；`domain/meal-candidates.ts` 处理临时配方、本人选择与收藏。首页对话不再使用这套任务，旧接口只留给尚未迁移的页面。
+- `server/agent/src/`：Agents SDK 运行时、工具、SQLite 会话 / 运行 / 审批 / 事件；编译到 `server/agent-lib/`，必须与 `FileStore` 同进程。
+- `src/features/agent/`、`src/services/agent*.ts`：首页对话、SSE、卡片、审批与快捷动作。
+- `src/domain/agent.ts`：对话消息、卡片和 run 的客户端类型；不依赖 Taro 或 Node。
+- `server/agent.db`：`DATA_DIR` 下的 agent 运行态库，WAL 模式；与空间 JSON 分离。
 - `src/services/useScopedState.ts`：按用户、空间和对象隔离本机未提交输入，服务端仍是正式共享数据来源。
 - `server/lib/`：由 `npm run build:server` 生成，不提交。
+- `server/agent-lib/`：由 `npm run build:agent` 生成，不提交。
 - `test/`：`node:test`。`test/api.test.ts` 用 mock / 临时目录测试服务端，不依赖真实微信环境。
 - `scripts/generate-icons.cjs`：Lucide → PNG 生成器；`src/assets/icons.ts` 为生成文件，不要手改。
 - `config/index.ts`：读取 `TARO_APP_API_BASE` 或 `config/environment.local.json`，定义 `APP_API_BASE`。
@@ -87,17 +96,25 @@
 - 单实例文件存储使用临时文件 + rename 和进程内锁；多实例部署前必须替换为共享数据库 / 分布式锁。
 - 不要声称已完成真实服务器或真机验收；当前环境无法运行微信开发者工具时，明确说明并让用户按 `docs/server.md#上线前验收` 验收。
 
+### Agent 运行时
+
+- agent 必须与 `FileStore` 在同一 Node 进程；工具写操作只能走 `store.update + execute`，模型没有直接读写空间的能力。
+- 所有写工具使用 `requestId = runId:toolCallId`，复用 domain 防重回执；删除菜品、完成用餐、清理历史必须 `needsApproval: true`，审批快照只存服务端。
+- `RunContext` 只放可序列化的用户、空间、对话和 run 标识；store、密钥和函数通过工具闭包注入，不能进 `RunState`。
+- 对话、run、审批和事件存 `DATA_DIR/agent.db`；空间 JSON 仍是业务事实源。旧助手任务和对话不迁移。
+- 模型默认关闭 thinking（百炼兼容参数 `enable_thinking: false`）；工具循环默认最多 8 轮，单次模型请求 45 秒，整轮 180 秒。
+- SSE 是主通道，轮询是回退；反向代理必须关闭缓冲（`X-Accel-Buffering: no`）。
+- tracing 默认关闭，不向 OpenAI 发送数据；日志不记录密钥、模型原始错误或完整 `RunState`。
+
 ### 业务规则
 
 - 邀请 24 小时有效、使用一次、可撤销。
 - 菜品编辑和删除检查 `revision`；删除同步移除当前选菜和想吃标记，已确认及历史配方快照保留。
-- 饮食选项库统一维护过敏原、不吃的食材及别名；菜谱和个人/本餐偏好从库中选择，按已登记信息匹配，不引入人工核对门槛。
-- 标签、饮食选项、库存批次和已完成历史支持删除；历史删除不得调整库存，涉及共享数据的写入继续检查权限、版本和防重。
+- 饮食选项库统一维护过敏原、不吃的食材及别名。简版菜谱的菜名、描述和做法可用于匹配已知禁忌。
 - 点菜按成员独立保存；确认菜单检查最新 revision 并再次校验禁忌；确认和取消不扣库存。
 - AI 新菜先留在本餐 `candidates`，确认保存快照，收藏才创建家中菜谱；本餐临时禁忌与成员禁忌共用服务端判断。
-- 采购、盘点、批量入库及完成用餐检查 `inventoryRevision`；冲突保留输入，结果未知时保留原请求正文以便重试。
-- 库存按批次管理，kg→g、l→ml；过期批次不计入可用量；完成用餐时按有效期优先、入库时间其次扣减，数量不足则整次失败。
-- 入库、盘点、采购和完成用餐使用防重标识；完成餐次以餐次 ID 防重。
+- 食材清单用 `pantry.set` 保存名称与状态。已有批次用于生成初始清单。记录用餐只写入餐次和历史，食材状态由用户维护。
+- 食材修改复用请求防重。菜单确认和用餐记录校验餐次版本。
 - 转盘先过滤禁忌，再按等概率或想吃人数加权；抽选结果不会自动加入当餐。
 - 饮食禁忌和“不吃某食材”都是硬约束；不从照片估算精确热量或提供医疗建议。
 
@@ -107,7 +124,7 @@
 - 新图标：在 `scripts/generate-icons.cjs` 的清单中加入 Lucide 名称和颜色 → `npm run icons` → 在组件中使用 `IconName`。提交生成的 PNG 与 `src/assets/icons.ts`。
 - 微信小程序对 SVG / Data URI 支持不稳定，Taro 配置使用 `imageUrlLoaderOption.limit: -1` 强制输出 PNG 文件；不要改成内联。
 - 共享 UI 原语在 `src/components/ui.tsx`：`Primary`、`Link`（支持 `disabled`）、`NavLink`、`Tag`、`Empty`、`FormSheet`、`ErrorBanner`（失败常驻页面并带重试动作）。优先复用，保持一致。
-- 采购、做饭、完成页的主操作放进 `.sticky-actions` 吸底栏，页面根加 `has-sticky-actions`；写操作失败用 `ErrorBanner` 给出可点动作，不要只弹 toast。
+- 做饭和完成页的主操作放在 `.sticky-actions`。写操作失败用 `ErrorBanner` 保留提示。
 - 主链路的「返回这一餐」用 `p.goBackTo('meal')` 回退到页面栈中最近的餐次页，不要用 `p.go('meal')` 反复压栈。
 - 不要在 `<Text>` 中嵌套 `<Icon>`、`<View>`、`<Tag>` 或 `<Button>`（微信 WXML 不支持）；用 `View` / `icon-text` 包一层。
 
@@ -121,8 +138,9 @@
 
 ## 常见改动路径
 
-- **新增业务动作**：在 `src/domain/index.ts`（库存相关在 `inventory.ts`）实现并加测试；确认 `RemoteClient` 是否需要透传；最后接 UI。
-- **新增服务端接口**：在 `server/handler.js` 增加 action，在 `server/index.js` 增加路由，在 `src/services/remote.ts` 增加客户端方法，并同步 `PlannerClient`；补充 `test/api.test.ts`。
+- **新增业务动作**：在 `src/domain/index.ts` 实现并加测试，食材规则在 `pantry.ts`。核对 `RemoteClient` 和实际页面入口。
+- **新增服务端接口**：在 `server/handler.js` 增加 action，在 `server/index.js` 增加路由，在 `src/services/remote.ts` 增加客户端方法，并同步 `PlannerClient`；补充 `test/api.test.ts`。Agent 接口直接走 `server/agent/src/http.ts`，不经过 `handler.js`。
+- **新增 agent 工具**：在 `server/agent/src/tools/` 定义 zod 参数与 `ok/error` 返回；写操作接 `runCommand` 和 requestId，高危工具加 `needsApproval` 与预览；补 `test/agent-tools.test.ts`。
 - **新增页面**：扩展 `Screen` 与 `services/navigation.ts`，在 `app.config.ts` 注册 `src/pages/` 入口和页面配置，使用 `PageFrame` 包装功能组件；补路由回归。
 - **新增图标**：更新生成器清单并运行 `npm run icons`，不要直接改 `icons.ts`。
 - **服务器部署 / 配置**：线上只有一种部署方式——阿里云服务器上的 1Panel（面板地址只记在本地，不写入仓库）。在面板「系统 → 文件」用上传对话框把发布包放到 `/opt/meiwei-yuni/incoming/`，在面板「终端」解压到 `preflight/`、`sha256sum -c manifest.sha256`、Docker 隔离冒烟、备份 `app`/`data`、复制文件并写 `release.json`，然后重启 `meiwei-yuni-api` 容器，最后验证 `/health` 与 `/weather`。完整步骤见 `docs/server.md`。本地配置脚本只改被忽略的 `project.config.json` 与 `config/environment.local.json`。

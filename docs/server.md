@@ -24,16 +24,27 @@
 | `AI_BASE_URL` / `AI_MODEL` / `AI_API_KEY` | 可选     | 兼容 OpenAI Chat Completions 的视觉模型；密钥只放服务器                                     |
 | `AI_ASSISTANT_DAILY_LIMIT`                | 可选     | 家庭用餐助手每人每空间每天的任务次数，默认 20，可取 1–1000；设为 0 表示不限次数             |
 | `AI_TIMEOUT_MS`                           | 可选     | 单次助手模型请求最长等待毫秒数，默认 90000，可取 5000–300000；点评请求仍固定 25 秒          |
+| `AI_AGENT_MODEL` / `AI_PLANNER_MODEL`     | 可选     | 首页对话与整餐搭配模型；默认沿用助手或视觉模型                                              |
+| `AI_VISION_MODEL`                         | 可选     | 拍照入库模型；默认沿用 `AI_MODEL`                                                           |
+| `AGENT_ENABLED`                           | 可选     | 1 启用首页对话，0 关闭；关闭后快捷入口仍可用                                                |
+| `AGENT_DAILY_RUNS` / `AGENT_MAX_TURNS`    | 可选     | 每人每空间每天对话次数（默认 60，0 不限）与单次循环上限（默认 8）                           |
+| `AGENT_DB_PATH`                           | 可选     | 运行态库路径；默认 `DATA_DIR/agent.db`                                                      |
+| `OPENAI_AGENTS_DISABLE_TRACING`           | 建议     | 设为 1，禁止 Agents SDK 把 trace 发到 OpenAI；代码也已默认关闭 tracing                      |
+| `AGENT_VERSION`                           | 可选     | 修改 agent 提示词、工具或图后递增；旧审批快照会要求重新发起                                 |
 
 AppID 不是密钥，可以写入本地配置；`WECHAT_APP_SECRET`、`SESSION_SECRET` 和 `AI_API_KEY` 不要提交到 Git，也不要发在聊天里。
 
 ## 当前部署记录
+
+2026-11-23 发布 `20261123-v06-family-menu`。新增食材状态清单、精简菜谱和共享菜单接口，小桃的对话和照片草稿随之更新。容器健康，公网 `/health` 返回新能力。发布前备份位于 `/opt/meiwei-yuni/backups/20261123-v06-family-menu-pre.tar.gz`。现有两份餐桌数据通过严格读取校验，生产模型生成了一句菜谱描述和三步做法。[本次验证](validation.md#2026-11-23食材菜谱与共享菜单)
 
 2026-10-23 已部署新版助手 API，正式域名的版本检查、图片上传、OSS 回读及 `qwen3.8-flash` 真实图片整理均通过。部署标识、回滚备份和验证边界见 [验证记录](validation.md#2026-10-23新版-api-部署与真实图片验收)。
 
 2026-11-13 已更新餐桌服务至 `20261113-v03-3bf815c3e9e5`，发布内容来自本地工作区，22 个代码文件逐项校验一致；部署前备份当时保存在服务器 `/opt/meiwei-yuni/backups/20261113-v03-3bf815c3e9e5.tar.gz`（该备份已于 2026-11-18 按要求删除）。容器健康，公网健康检查通过，标签删除接口已能识别新操作。详见 [验证记录](validation.md#2026-11-13线上服务更新与定位修正)。
 
 2026-11-18 已把服务更新到 `20261118-v04-d5a361913299`（25 个文件，发布包 sha256 `6c34efb8ece792855d1b2f0e2c8ce8e8a0107f0fd85a3f9369795dc726dbb0d3`）：新增天气中转 `GET /weather`，并带上前几天的助手用量单位修复与助手等待 / 失败率改进。本次发布前线上仍是 11-13 的旧包，`GET /weather` 因此返回 400（`METHOD_NOT_ALLOWED`），旧版助手 45 秒超时也在容易失败的环境里。部署后容器健康，公网 `/weather` 与 `/health` 返回 200，容器内整餐搭配探针 42 秒返回 4 道菜、0 个无效用量。详见 [验证记录](validation.md#2026-11-18线上服务更新与服务端对齐)。
+
+2026-11-19 已把服务更新到 `20261119-v05-agent4`（37 个文件，发布包 sha256 `2d2cec525362d4ed9a21f5984227ac1c88275aca91dd1250393d1f4faf60e5ef`）：新增首页对话 agent、SQLite 会话/运行/审批、SSE、拍照入库和整餐方案应用，并修复模型把成员名字当 `diners` ID 导致的“尚未加入餐桌”误报，收敛为服务端解析成员；对话指令明确只有用户明确要求时才生成整餐方案，助手回复清理 Markdown 标记。部署前备份为 `/opt/meiwei-yuni/backups/20261119-v05-agent-pre.tar.gz`；容器保持 `node:22-alpine`，重启后 `healthy`，公网 `/health` 含 `agent.v1`。容器内真实模型探针通过：普通工具调用 1.876 秒、工具化结构化提取 1.302 秒；实际 `PlanSchema` 用指定工具 `submit_plan` 提交 2 道菜成功。`agent.conversations/list` 与 `agent.quick` 用现有成员签名令牌验证 200。临时餐桌“按库存搭配”测试返回 completed，不再出现权限文案，临时数据已清理。部署后首次 `/weather` 因 Open-Meteo 上游瞬时超时返回 500，复测恢复 200。小程序新交互构建已生成，尚未上传审核；真机、完整对话流程与 OpenResty SSE 分片尚未验收。
 
 ## 线上部署（唯一方式）
 
@@ -44,21 +55,21 @@ AppID 不是密钥，可以写入本地配置；`WECHAT_APP_SECRET`、`SESSION_S
 - `/opt/meiwei-yuni/app`：当前服务端代码，挂载进容器 `/app`；
 - `/opt/meiwei-yuni/data`：空间 JSON、图片与助手任务，挂载进容器 `/app/data`；
 - `/opt/meiwei-yuni/.env`：环境变量，compose 通过 `env_file` 读取；
-- `/opt/meiwei-yuni/docker-compose.yml`：服务 `api`（容器名 `meiwei-yuni-api`），镜像 `node:22-alpine`，只监听 `127.0.0.1:8787`，由 1Panel 的 OpenResty 终止 TLS 并反向代理；
+- `/opt/meiwei-yuni/docker-compose.yml`：服务 `api`（容器名 `meiwei-yuni-api`），镜像 `node:22-alpine`（22.23.3 已验证内置 `node:sqlite`），只监听 `127.0.0.1:8787`，由 1Panel 的 OpenResty 终止 TLS 并反向代理；OpenResty 需对 `/api/agent/events` 关闭响应缓冲（服务端已发送 `X-Accel-Buffering: no`）；
 - `/opt/meiwei-yuni/incoming/`：上传的发布包；
 - `/opt/meiwei-yuni/preflight/`：解压后的发布包，发布前做隔离校验；
 - `/opt/meiwei-yuni/backups/`：每次发布前的备份（`app`、`data`、compose 与 `.env` 的 tar.gz）。
 
-发布包与仓库 `server/` 对应：顶层 `assistant.js`、`assistant-model.js`、`auth.js`、`cleanup.js`、`handler.js`、`index.js`、`meal-review.js`、`meal-review-model.js`、`storage.js`、`store.js`、`weather.js`，加 `lib/`（由 `npm run build:server` 生成）和 `manifest.sha256`。服务端依赖未变化时继续使用服务器上已有的 `node_modules`，不需要重新安装。
+发布包与仓库 `server/` 对应：顶层 `assistant.js`、`assistant-model.js`、`auth.js`、`cleanup.js`、`handler.js`、`index.js`、`meal-review.js`、`meal-review-model.js`、`storage.js`、`store.js`、`weather.js`，加 `lib/`（由 `npm run build:server` 生成）、`agent-lib/src/`（由 `npm run build:agent` 生成）、`package.json`、`package-lock.json` 和 `manifest.sha256`。本次新增 Agents SDK 与 zod 依赖，发布前在服务器执行 `npm ci --prefix server`。容器保持 `node:22-alpine`；22.13 起内置 `node:sqlite`，当前 22.23.3 已用隔离探针确认可用。
 
 ### 发布步骤
 
 1. 本机准备发布包（Node.js 24）：
 
 ```sh
-npm run build:server
-# 把 server/*.js 与 server/lib/*.js 打成一个 tar.gz，并在包内生成 manifest.sha256：
-# sha256sum *.js lib/*.js > manifest.sha256
+npm run build:agent
+# 把 server/*.js、server/lib/*.js、server/agent-lib/src/*.js 与 package 文件打成一个 tar.gz，并在包内生成 manifest.sha256：
+# sha256sum *.js lib/*.js agent-lib/src/*.js package.json package-lock.json > manifest.sha256
 ```
 
 2. 在 1Panel「系统 → 文件」进入 `/opt/meiwei-yuni/incoming/`，点「上传/下载 → 上传」，在对话框里选中发布包并「确认」。用浏览器自动化（Chrome DevTools MCP）时，对对话框里的「上传文件」按钮调用 `upload_file` 直接设置本地文件即可，不要用终端粘贴 base64。
@@ -79,7 +90,7 @@ docker run --rm --network none \
   -v /opt/meiwei-yuni/preflight/<release>:/release:ro \
   -v /opt/meiwei-yuni/app/node_modules:/modules:ro \
   -e NODE_PATH=/modules -w /release node:22-alpine \
-  node -e 'require("./lib/index.js"); require("./handler.js"); require("./assistant-model.js"); require("./weather.js"); console.log("isolated preflight ok")'
+  node -e 'require("./lib/index.js"); require("./handler.js"); require("./assistant-model.js"); require("./weather.js"); require("./agent-lib/src/index.js"); console.log("isolated preflight ok")'
 ```
 
 5. 备份当前版本并确认压缩包完整：
@@ -157,7 +168,16 @@ npm run build:weapp
 - `POST /api/upload`：`{ spaceId, data(base64), ext }`，保存图片并返回文件 ID 与 URL。
 - `GET /uploads/spaces/...`：local 模式的图片读取；OSS 模式直接返回 OSS 签名 URL 或自定义域名 URL。
 - `GET /weather?latitude=…&longitude=…`（或 `?city=…&province=…`，`city` 必填，`province` 用于同名城市按省份挑选）：天气中转，返回 `{ ok: true, weather: { temperature, code, latitude, longitude } }`；参数无效 400、城市查不到 404、查询过频 422、上游不可用 500。单次上游请求 6 秒超时，同一坐标缓存十分钟，上游每分钟最多 120 次；不写入存储、不与身份关联。
-- `GET /health`：返回 `apiVersion: 2` 和 `features`，包含 `assistant.tasks`、`assistant.images`、`inventory.batch`。发布小程序前运行 `npm run server:verify` 确认目标 API 已同步。
+- `GET /health` 返回 `apiVersion: 2` 及服务能力。`pantry.presence`、`recipes.simple` 和 `meal.shared-menu` 标识精简版接口。发布前以 `VERIFY_PANTRY=1` 和 `VERIFY_AGENT=1` 运行 `npm run server:verify`。
+- `POST /api/agent/conversations/list` / `POST /api/agent/conversations/get`：列出或读取本人对话；对话按餐桌和成员隔离。
+- `POST /api/agent/runs/start`：`{ spaceId, data: { text?, photo?, conversationId?, clientRequestId } }`，创建 run 并立即返回 `{ run, conversation }`；同一 `clientRequestId` 重试返回同一个 run。
+- `POST /api/agent/runs/get`：`{ spaceId, data: { runId } }`，轮询回退用；返回状态、文本、卡片和待审批项。
+- `GET /api/agent/events?spaceId=…&runId=…&after=…`：SSE 事件流，Bearer 身份；事件类型为 `run.started`、`step`、`token`、`card`、`approval`、`completed`、`failed`、`cancelled`。
+- `POST /api/agent/runs/approve`：`{ spaceId, data: { runId, approvalId, decisions } }`；`decisions` 以 `decisionId` 为键，只能提交布尔值。服务端原子消费审批并恢复 `RunState`。
+- `POST /api/agent/runs/cancel`：`{ spaceId, data: { runId } }`。
+- `POST /api/agent/quick`：`{ spaceId, data: { action } }`，只读快捷动作（`today`、`expiring`、`shortages`、`recent`），不经过模型、不计额度。
+- `POST /api/agent/intake`：`{ spaceId, data: { photo, text?, clientRequestId } }`，图片入库草稿。
+- `POST /api/agent/proposals/apply`：`{ spaceId, data: { proposalId, mealId?, requestId } }`，用户在方案卡上确认后应用整餐搭配。
 
 所有业务请求使用 `Authorization: Bearer <token>`。令牌由 `SESSION_SECRET` 做 HMAC-SHA256 签名，默认 30 天有效；过期后客户端会用新的 `Taro.login()` code 自动重新登录。
 
@@ -209,6 +229,7 @@ npm run server:cleanup
 
 - 每次发布前按发布步骤 5 打包 `app`、`data`、`docker-compose.yml` 与 `.env` 到 `/opt/meiwei-yuni/backups/`，并用 `gzip -t` 验证。
 - 空间 JSON 与图片都位于 `/opt/meiwei-yuni/data`，`.env` 的 `DATA_DIR` / `STORAGE_DIR` 指向该目录；迁移时整目录复制，恢复时保持文件名为 `<空间ID>.json`。
+- `DATA_DIR/agent.db` 是首页对话的会话、run、事件和审批库；备份时同时复制 `agent.db`、`agent.db-wal` 与 `agent.db-shm`，或先停容器再复制。恢复后检查 `/health` 的 `agent.v1` 与一次只读对话。
 - 从备份恢复：先解压到临时目录，核对 `app/manifest.sha256` 和数据文件完整，再覆盖 `/opt/meiwei-yuni/app` 与 `/opt/meiwei-yuni/data`，最后重启容器。
 
 ## 上线前验收
