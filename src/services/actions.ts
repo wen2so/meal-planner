@@ -11,7 +11,9 @@ export function collectingMealFor(s: Space, actorId: string, preferredId = '') {
   )
   return (
     preferred ||
-    s.meals.find((m) => m.status === 'collecting' && m.diners.includes(actorId)) ||
+    s.meals.find(
+      (m) => m.date === day(Date.now()) && m.status === 'collecting' && m.diners.includes(actorId)
+    ) ||
     undefined
   )
 }
@@ -20,7 +22,10 @@ export async function addDishToMeal(p: PlannerContext, s: Space, dishId: string,
   const choices = forceNew
     ? []
     : s.meals.filter(
-        (meal) => meal.status === 'collecting' && meal.diners.includes(p.session.actorId)
+        (meal) =>
+          meal.date === day(Date.now()) &&
+          meal.status === 'collecting' &&
+          meal.diners.includes(p.session.actorId)
       )
   let target = forceNew ? undefined : collectingMealFor(s, p.session.actorId, p.mealId)
   if (choices.length > 1 && !choices.some((meal) => meal.id === p.mealId)) {
@@ -35,7 +40,7 @@ export async function addDishToMeal(p: PlannerContext, s: Space, dishId: string,
     p.setMealTarget(target.id)
     return { mealId: target.id, created: false }
   }
-  const id = await p.run('meal.create', {
+  const id = await p.run(forceNew ? 'meal.create' : 'meal.open', {
     name: mealSlot(),
     date: day(Date.now()),
     diners: s.members.map((m) => m.id),

@@ -1,151 +1,79 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { day, execute } from '../src/domain/index.ts'
+import { pantryItems } from '../src/domain/pantry.ts'
 import { sampleSpace } from './fixture.ts'
-import { execute, copy, day } from '../src/domain/index.ts'
-let id = 0
-const env = { now: Date.now(), id: () => 'b' + ++id, random: () => 0.2 }
-test('batch additions normalize units; operation receipts prevent duplicate stock mutations', () => {
-  let s = sampleSpace(),
-    data = {
-      requestId: 'add1',
-      name: '西红柿',
-      qty: 0.5,
-      unit: 'kg',
-      place: '冷藏',
-      expiresOn: '2030-01-01',
-    }
-  const first = execute(s, 'sample-me', 'stock.add', data, env)
-  s = first.space
-  assert.equal(s.batches.at(-1)!.qty, 500)
-  assert.equal(s.batches.at(-1)!.name, '番茄')
-  const retry = execute(s, 'sample-me', 'stock.add', data, env).space
-  assert.equal(retry.batches.length, s.batches.length)
-  assert.equal(retry.movements.length, 1)
-  assert.throws(
-    () =>
-      execute(
-        s,
-        'sample-me',
-        'stock.adjust',
-        { id: s.batches.at(-1)!.id, qty: 20, expectedQty: 1, requestId: 'bad' },
-        env
-      ),
-    /刚有变动/
-  )
-})
-test('batch metadata and quantity can be corrected atomically', () => {
-  let s = sampleSpace(),
-    batch = s.batches.find((b) => b.id === 'pumpkin')!
-  const data = {
-    requestId: 'fix-pumpkin',
-    id: batch.id,
-    name: '贝贝南瓜',
-    place: '常温',
-    expiresOn: '2030-02-01',
-    qty: 500,
-    expectedQty: batch.qty,
-  }
-  const first = execute(s, 'sample-me', 'stock.update', data, env)
-  s = first.space
-  batch = s.batches.find((b) => b.id === 'pumpkin')!
-  assert.equal(batch.name, '贝贝南瓜')
-  assert.equal(batch.place, '常温')
-  assert.equal(batch.expiresOn, '2030-02-01')
-  assert.equal(batch.qty, 500)
-  assert.equal(s.movements[0].delta, -100)
-  const retry = execute(s, 'sample-me', 'stock.update', data, env).space
-  assert.equal(retry.movements.length, s.movements.length)
-  assert.throws(
-    () =>
-      execute(
-        s,
-        'sample-me',
-        'stock.update',
-        { ...data, requestId: 'bad-place', place: '阳台' },
-        env
-      ),
-    /冷藏、冷冻或常温/
-  )
-  assert.throws(
-    () =>
-      execute(
-        s,
-        'sample-me',
-        'stock.update',
-        { ...data, requestId: 'bad-date', expiresOn: '2030-02-31' },
-        env
-      ),
-    /真实日期/
-  )
-})
-test('completion is atomic, uses earliest expiry and never deducts twice', () => {
-  let s = sampleSpace()
-  s = execute(
-    s,
-    'sample-me',
-    'meal.create',
-    {
-      name: '晚餐',
-      date: day(env.now),
-      diners: s.members.map((m) => m.id),
-      servings: 2,
-      dishIds: ['fish'],
-    },
+
+const actor = 'sample-me'
+const env = { now: Date.now(), id: () => 'meal', random: () => 0 }
+
+test('the pantry seeds once from usable batch names, merges aliases, and restores an item by name', () => {
+  const space = sampleSpace()
+  delete space.pantry
+  space.batches = [
+    { ...space.batches[0], name: '西红柿' },
+    { ...space.batches[1], name: '番茄' },
+    { ...space.batches[2], name: '过期食材', expiresOn: day(env.now - 86400000) },
+  ]
+  assert.deepEqual(pantryItems(space, env.now), [{ name: '番茄', present: true }])
+  const used = execute(space, actor, 'pantry.set', { names: ['番茄'], present: false }, env).space
+  assert.deepEqual(pantryItems(used, env.now), [{ name: '番茄', present: false }])
+  const restored = execute(
+    used,
+    'sample-yuan',
+    'pantry.set',
+    { names: ['西红柿', '番茄'], present: true },
     env
   ).space
-  const mealId = s.meals[0].id
-  s = execute(s, 'sample-me', 'meal.confirm', { mealId, revision: 1 }, env).space
-  s.batches = [
-    {
-      id: 'early',
-      name: '南瓜',
-      qty: 100,
-      unit: 'g',
-      place: '冷藏',
-      expiresOn: day(env.now + 86400000),
-      createdAt: 1,
-    },
-    {
-      id: 'later',
-      name: '南瓜',
-      qty: 200,
-      unit: 'g',
-      place: '冷藏',
-      expiresOn: day(env.now + 864000000),
-      createdAt: 2,
-    },
-  ]
-  const before = copy(s)
+  assert.deepEqual(restored.pantry, [{ name: '番茄', present: true }])
+  assert.deepEqual(restored.batches, space.batches)
+  assert.deepEqual(restored.movements, space.movements)
+})
+
+test('pantry edits validate the whole batch and replay without undoing a later status', () => {
+  const space = sampleSpace()
+  const request = { names: ['豆腐', '鸡蛋'], present: true, requestId: 'pantry-edit-1' }
+  const added = execute(space, actor, 'pantry.set', request, env)
   assert.throws(
-    () =>
-      execute(
-        s,
-        'sample-me',
-        'meal.complete',
-        {
-          mealId,
-          revision: 2,
-          consumed: [
-            { name: '南瓜', qty: 150, unit: 'g' },
-            { name: '鸡蛋', qty: 1, unit: '个' },
-          ],
-        },
-        env
-      ),
-    /库存不足/
+    () => execute(added.space, actor, 'pantry.set', { ...request, present: false }, env),
+    /已经变化/
   )
-  assert.deepEqual(s, before)
-  const data = {
-    mealId,
-    revision: 2,
-    consumed: [{ name: '南瓜', qty: 150, unit: 'g' }],
-    feedback: '很喜欢',
-  }
-  s = execute(s, 'sample-me', 'meal.complete', data, env).space
-  assert.equal(s.batches[0].qty, 0)
-  assert.equal(s.batches[1].qty, 150)
-  assert.equal(s.meals[0].status, 'completed')
-  const retry = execute(s, 'sample-me', 'meal.complete', data, env).space
-  assert.equal(retry.batches[1].qty, 150)
-  assert.equal(retry.movements.length, 2)
+  assert.throws(() => execute(added.space, 'outsider', 'pantry.set', request, env), /尚未加入/)
+  assert.throws(
+    () => execute(added.space, actor, 'pantry.set', { names: ['番茄', ' '], present: true }, env),
+    /食材名称/
+  )
+  const used = execute(
+    added.space,
+    'sample-yuan',
+    'pantry.set',
+    { names: ['鸡蛋'], present: false },
+    env
+  ).space
+  assert.deepEqual(execute(used, actor, 'pantry.set', request, env).space.pantry, used.pantry)
+})
+
+test('meal completion is idempotent and does not change the pantry or old batch records', () => {
+  let space = execute(
+    sampleSpace(),
+    actor,
+    'pantry.set',
+    { names: ['菠菜'], present: true },
+    env
+  ).space
+  space = execute(space, actor, 'meal.open', { dishIds: ['bowl'] }, env).space
+  const mealId = space.meals[0].id
+  space = execute(space, actor, 'meal.confirm', { mealId, revision: 1 }, env).space
+  const before = space
+  assert.throws(
+    () => execute(space, 'sample-yuan', 'meal.complete', { mealId, revision: 2 }, env),
+    /发起人/
+  )
+  assert.throws(() => execute(space, actor, 'meal.complete', { mealId, revision: 1 }, env), /变化/)
+  const data = { mealId, revision: 2, consumed: [{ name: '菠菜', qty: 100, unit: 'g' }] }
+  const completed = execute(space, actor, 'meal.complete', data, env).space
+  assert.equal(completed.meals[0].status, 'completed')
+  assert.deepEqual(completed.pantry, before.pantry)
+  assert.deepEqual(completed.batches, before.batches)
+  assert.deepEqual(execute(completed, actor, 'meal.complete', data, env).space, completed)
 })

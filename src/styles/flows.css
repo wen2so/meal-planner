@@ -629,3 +629,67 @@
   font-size: 15px;
   color: var(--brand);
 }
+.pantry-page,
+.recipe-suggestion {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pantry-entry,
+.pantry-row,
+.pantry-used {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pantry-entry .form-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.pantry-entry .catalog-add {
+  flex-shrink: 0;
+  align-self: stretch;
+}
+
+.pantry-row {
+  min-height: 52px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+
+.pantry-row > view:first-child {
+  min-width: 0;
+}
+
+.pantry-row > button:last-child {
+  flex-shrink: 0;
+}
+
+.pantry-used {
+  min-height: 44px;
+  color: var(--muted);
+}
+
+.recipe-description,
+.recipe-suggestion text {
+  display: block;
+}
+
+.recipe-description {
+  margin-top: 10px;
+}
+
+.has-meal-basket {
+  padding-bottom: 96px;
+}
+
+.meal-categories {
+  margin: 12px 0;
+}
+
+.menu-omitted .item-title {
+  text-decoration: line-through;
+}

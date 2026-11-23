@@ -1,0 +1,825 @@
+/* 首页对话。所有样式使用 agent- 前缀，不覆盖全局类。 */
+
+.agent-home {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding-top: 4px;
+  padding-bottom: 0;
+  overflow: hidden;
+}
+
+.agent-home-top {
+  flex-shrink: 0;
+  margin-bottom: 6px;
+}
+
+.agent-chat {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.agent-context-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 4px 2px 10px;
+  color: #94765f;
+  font-size: 12px;
+}
+
+.agent-context-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 4px 10px;
+  border: 1px solid #f0e1d0;
+  border-radius: 12px;
+  background: #f7efe4;
+  text-align: left;
+}
+
+.agent-context-main .ui-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.agent-context-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.agent-context-strong {
+  overflow: hidden;
+  color: #72543c;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-context-muted {
+  overflow: hidden;
+  color: #a08671;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-icon-button {
+  display: flex;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: #f3ecdf;
+}
+
+.agent-icon-button .ui-icon {
+  width: 17px;
+  height: 17px;
+}
+
+.agent-messages {
+  flex: 1;
+  height: 0;
+  min-height: 0;
+  width: 100%;
+}
+
+.agent-message-list {
+  padding: 4px 2px 16px;
+}
+
+.agent-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.agent-row-user {
+  justify-content: flex-end;
+}
+
+.agent-avatar {
+  display: flex;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: #f6dfca;
+}
+
+.agent-avatar .ui-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.agent-stack {
+  display: flex;
+  min-width: 0;
+  max-width: 84%;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.agent-bubble {
+  padding: 10px 12px;
+  border-radius: 15px;
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.agent-bubble-user {
+  max-width: 84%;
+  border-radius: 15px 15px 4px 15px;
+  background: var(--brand);
+  color: #fff;
+  text-align: left;
+}
+
+.agent-bubble-assistant {
+  border: 1px solid var(--line);
+  border-radius: 15px 15px 15px 4px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.agent-bubble-text {
+  display: block;
+  white-space: pre-wrap;
+}
+
+.agent-bubble-photo {
+  width: 160px;
+  height: 120px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+}
+
+.agent-cursor {
+  display: inline-block;
+  width: 7px;
+  height: 15px;
+  margin-left: 3px;
+  border-radius: 2px;
+  background: var(--brand);
+  vertical-align: text-bottom;
+  animation: agent-blink 1s steps(1) infinite;
+}
+
+.agent-system-row {
+  display: flex;
+  justify-content: center;
+  margin: 10px 0;
+}
+
+.agent-system-text {
+  max-width: 88%;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: #f3eee6;
+  color: #8b7562;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.agent-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 2px 0 0 40px;
+  color: #a08671;
+  font-size: 12px;
+}
+
+.agent-status-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.agent-status-dots view {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #a9b29b;
+  animation: agent-pulse 1.2s ease-in-out infinite;
+}
+
+.agent-status-dots view:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.agent-status-dots view:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+.agent-plan-dish {
+  padding: 8px 0;
+  border-bottom: 1px dashed #e8e9e2;
+}
+
+.agent-plan-dish:last-of-type {
+  border-bottom: 0;
+}
+
+.agent-plan-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.agent-plan-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.agent-plan-minutes {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.agent-plan-reason {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.agent-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.agent-card-actions .primary {
+  width: auto;
+  min-width: 120px;
+  margin: 0;
+}
+
+.agent-card-actions .link-button {
+  min-height: 44px;
+}
+
+.agent-card-actions .primary-face {
+  padding: 6px 16px;
+}
+
+.agent-shortage {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.agent-shortage .ui-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.agent-stock-row {
+  padding: 9px 0;
+  border-bottom: 1px solid #eff0ea;
+}
+
+.agent-stock-name {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.agent-stock-fields {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.agent-stock-input {
+  width: 76px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.agent-stock-picker {
+  display: flex;
+  height: 44px;
+  align-items: center;
+  gap: 3px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.agent-stock-picker .ui-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.agent-stock-date {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.agent-stock-date .ui-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.agent-approval-card {
+  border-color: #e9c4b6;
+  background: #fdf1ed;
+}
+
+.agent-approval-title {
+  display: block;
+  color: #8a3b25;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.agent-approval-item {
+  display: flex;
+  gap: 7px;
+  padding: 7px 0;
+  border-bottom: 1px dashed #eccfc2;
+  color: #6d4935;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.agent-approval-item:last-of-type {
+  border-bottom: 0;
+}
+
+.agent-approval-dot {
+  width: 5px;
+  height: 5px;
+  flex-shrink: 0;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: #c07a55;
+}
+
+.agent-approval-done {
+  display: block;
+  margin-top: 6px;
+  color: #8a6a52;
+  font-size: 12px;
+}
+
+.agent-error-card {
+  border-color: #e9c4b6;
+  background: #fdf1ed;
+}
+
+.agent-error-text {
+  display: block;
+  margin-bottom: 6px;
+  color: #8a3b25;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.agent-applied {
+  color: var(--brand);
+  font-size: 13px;
+}
+
+.agent-muted-note {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.agent-welcome {
+  padding: 18px 6px 10px;
+}
+
+.agent-welcome-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.agent-welcome-peach {
+  position: relative;
+  width: 47px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 46%;
+  background: #eca780;
+  animation: agent-sway 5s ease-in-out infinite;
+}
+
+.agent-welcome-leaf {
+  position: absolute;
+  top: -5px;
+  left: 24px;
+  width: 14px;
+  height: 8px;
+  border-radius: 100% 0;
+  background: #8ba76f;
+}
+
+.agent-welcome-face {
+  position: absolute;
+  top: 20px;
+  left: 14px;
+  width: 3px;
+  height: 4px;
+  border-radius: 50%;
+  background: #8e5b43;
+  box-shadow: 16px 0 #8e5b43;
+}
+
+.agent-welcome-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.agent-welcome-title {
+  color: #72543c;
+  font-size: 17px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+
+.agent-welcome-sub {
+  color: #9d7e68;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.agent-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.agent-suggestion {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 48px;
+  padding: 9px 12px;
+  border: 1px solid #efe3d4;
+  border-radius: 13px;
+  background: #fffaf4;
+  color: #72543c;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.agent-suggestion .ui-icon {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+.agent-suggestion-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-suggestion .agent-suggestion-arrow {
+  width: 13px;
+  height: 13px;
+  opacity: 0.6;
+}
+
+.agent-quick-wrap {
+  flex-shrink: 0;
+  width: 100%;
+  height: 52px;
+}
+
+.agent-quick-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 2px 2px 6px;
+  white-space: nowrap;
+}
+
+.agent-chip {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 3px 8px;
+  border-radius: 12px;
+  background: #f4ece1;
+  color: #7d6a58;
+  font-size: 12px;
+}
+
+.agent-chip .ui-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.agent-composer {
+  flex-shrink: 0;
+  padding: 6px 0 calc(8px + env(safe-area-inset-bottom));
+  background: var(--bg);
+}
+
+.agent-composer-inner {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--surface);
+}
+
+.agent-composer-input {
+  flex: 1;
+  min-width: 0;
+  max-height: 96px;
+  min-height: 36px;
+  padding: 7px 0;
+  font-size: 14px;
+  line-height: 1.45;
+  background: transparent;
+}
+
+.agent-composer-camera,
+.agent-composer-send {
+  display: flex;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+.agent-composer-camera {
+  background: transparent;
+  color: #9c7657;
+}
+
+.agent-composer-camera .ui-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.agent-composer-send {
+  background: var(--brand);
+}
+
+.agent-composer-send .ui-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.agent-composer-send[disabled] {
+  background: #c9cec2;
+}
+
+.agent-composer-hint {
+  display: block;
+  padding: 4px 8px 0;
+  color: #a08671;
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.agent-card {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.agent-card-heading {
+  align-items: flex-start;
+  margin-bottom: 6px;
+}
+
+.agent-card-heading .ui-icon {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+
+.agent-card-title {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.agent-card-lines {
+  margin-top: 2px;
+}
+
+.agent-card-line {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.agent-card-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.agent-card-checks {
+  margin-top: 6px;
+}
+
+.agent-inventory-list {
+  margin-top: 2px;
+}
+
+.agent-inventory-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px dashed #ecece5;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.agent-inventory-row:last-child {
+  border-bottom: 0;
+}
+
+.agent-inventory-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-inventory-meta {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.agent-plan-list {
+  margin-top: 2px;
+}
+
+.agent-approval-items {
+  margin-top: 6px;
+}
+
+.agent-approval-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-approval-detail {
+  display: block;
+  color: #8a6a52;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.agent-approval-actions .link-button {
+  color: #8a5a3d;
+}
+
+.agent-approval-confirm .primary-face {
+  background: #b05b40;
+}
+
+.agent-stock-done {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.agent-loading {
+  display: flex;
+  justify-content: center;
+  padding: 40px 16px;
+}
+
+.agent-home-foot {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-bottom: calc(2px + env(safe-area-inset-bottom));
+}
+
+@keyframes agent-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes agent-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes agent-sway {
+  0%,
+  100% {
+    transform: rotate(-4deg) translateY(1px);
+  }
+  50% {
+    transform: rotate(4deg) translateY(-4px);
+  }
+}
+
+.motion-reduced .agent-welcome-peach,
+.motion-reduced .agent-cursor,
+.motion-reduced .agent-status-dots view {
+  animation: none !important;
+}
+.home-assistant-name {
+  font-size: 20px;
+  font-weight: 650;
+}
+
+.agent-context-action {
+  margin-left: auto;
+  color: var(--brand);
+  white-space: nowrap;
+}
+
+.agent-card .pantry-draft-input {
+  width: 100%;
+  min-height: 44px;
+  margin: 8px 0;
+}

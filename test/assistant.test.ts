@@ -338,30 +338,6 @@ test('assistant keeps explicit quantities with equivalent Chinese and uppercase 
     ]
   )
   assert.ok(result.checks.some((check: string) => check.includes('数量和单位')))
-  let nextId = 0
-  const added = execute(
-    s,
-    actor,
-    'stock.addMany',
-    {
-      requestId: 'assistant-unit-test',
-      items: result.items.slice(0, 4).map((item: object) => ({
-        ...item,
-        place: '冷藏',
-        expiresOn: '',
-      })),
-    },
-    { id: () => 'stock-' + ++nextId, now: Date.now(), random: () => 0 }
-  ).space
-  assert.deepEqual(
-    added.batches.slice(-4).map((item: { qty: number; unit: string }) => [item.qty, item.unit]),
-    [
-      [500, 'g'],
-      [2000, 'g'],
-      [1000, 'ml'],
-      [250, 'ml'],
-    ]
-  )
 })
 
 test('assistant recipes using Chinese units can be adopted without losing their quantities', () => {

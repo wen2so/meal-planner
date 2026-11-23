@@ -35,6 +35,7 @@ export function PlannerProvider({ children }: PropsWithChildren) {
   const sessionRef = useRef(session)
   sessionRef.current = session
   const lastFull = useRef(0)
+  const polling = useRef(false)
   async function reload() {
     if (!client) {
       setError('餐桌暂时无法打开，请稍后重试')
@@ -53,6 +54,7 @@ export function PlannerProvider({ children }: PropsWithChildren) {
   }
   /** 轮询先查版本；只有共享数据变化时才重新拉取整份空间。 */
   async function poll() {
+    if (polling.current) return
     const current = sessionRef.current
     if (!client || !current) {
       await reload()
@@ -64,11 +66,14 @@ export function PlannerProvider({ children }: PropsWithChildren) {
       return
     }
     try {
+      polling.current = true
       const latest = await client.revision(space.id)
       if (latest.revision !== space.revision) await reload()
     } catch {
       /* 旧服务或网络抖动：至少每分钟回退到一次完整同步 */
       if (Date.now() - lastFull.current > 60000) await reload()
+    } finally {
+      polling.current = false
     }
   }
   useEffect(() => {
@@ -120,7 +125,7 @@ export function PlannerProvider({ children }: PropsWithChildren) {
         ? ''
         : Object.prototype.hasOwnProperty.call(params, 'mealId')
           ? params.mealId
-          : ['meal', 'shopping', 'complete', 'cooking', 'wheel'].includes(next)
+          : ['meal', 'complete', 'cooking', 'wheel'].includes(next)
             ? id
             : mealId
     if (target) setMealTarget(target)
@@ -188,6 +193,7 @@ export function PlannerProvider({ children }: PropsWithChildren) {
           setMealTarget,
           reload,
           refresh: () => setSession(client!.snapshot()),
+          sync: poll,
           run,
           draft,
           setDraft,

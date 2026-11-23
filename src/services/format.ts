@@ -1,4 +1,4 @@
-import { day } from '../domain'
+import { day, mealSlot } from '../domain'
 
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
@@ -37,13 +37,7 @@ export function monthLabel(value: string) {
   return `${year} 年 ${Number(month)} 月`
 }
 
-export function mealSlot(now = Date.now()): '早餐' | '午餐' | '晚餐' | '夜宵' {
-  const hour = new Date(now + 8 * 3600000).getUTCHours()
-  if (hour >= 5 && hour < 10) return '早餐'
-  if (hour >= 10 && hour < 15) return '午餐'
-  if (hour >= 15 && hour < 21) return '晚餐'
-  return '夜宵'
-}
+export { mealSlot }
 
 export function dayGreeting(now = Date.now()) {
   const slot = mealSlot(now)

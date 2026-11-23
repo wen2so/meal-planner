@@ -1,5 +1,6 @@
 /** Deterministic business rules for the mini-program. */
-import { applyInventory } from './inventory.ts'
+import { setPantry } from './pantry.ts'
+import type { PantryItem } from './pantry.ts'
 import { constraintReason, foodName, memberConstraints, reviewedFoodNames } from './foods.ts'
 import type { FoodConstraint } from './foods.ts'
 import { stableJson } from './commands.ts'
@@ -35,6 +36,8 @@ export interface Dish {
   name: string
   category: string
   photo: string
+  description?: string
+  simple?: true
   minutes: number
   servings: number
   ingredients: Ingredient[]
@@ -113,6 +116,7 @@ export interface Space {
     assistant?: { used: number; limit: number }
   }
   batches: Batch[]
+  pantry?: PantryItem[]
   movements: Movement[]
   draws: Draw[]
   invites: { token: string; expiresAt: number; remaining: number }[]
@@ -183,6 +187,13 @@ export function servingsValue(v: unknown): number {
 export function day(now: number): string {
   return new Date(now + 8 * 3600000).toISOString().slice(0, 10)
 }
+export function mealSlot(now = Date.now()): '早餐' | '午餐' | '晚餐' | '夜宵' {
+  const hour = new Date(now + 8 * 3600000).getUTCHours()
+  if (hour >= 5 && hour < 10) return '早餐'
+  if (hour >= 10 && hour < 15) return '午餐'
+  if (hour >= 15 && hour < 21) return '晚餐'
+  return '夜宵'
+}
 export function memberOf(s: Space, actorId: string): Member {
   const m = s.members.find((x) => x.id === actorId)
   requireThat(m, '你尚未加入这张餐桌', 'FORBIDDEN')
@@ -211,6 +222,7 @@ export function createSpace(id: string, name: string, actorId: string, nickname:
     wishes: {},
     meals: [],
     batches: [],
+    pantry: [],
     movements: [],
     draws: [],
     invites: [],
@@ -254,13 +266,15 @@ export function recipe(
   actorId: string,
   env: Env
 ): Dish {
+  const simple = data.simple === true || old.simple === true
+  const ingredientValues = simple ? (data.ingredients ?? old.ingredients ?? []) : data.ingredients
   requireThat(
-    Array.isArray(data.ingredients) &&
-      data.ingredients.length > 0 &&
-      data.ingredients.length <= L.ingredients,
+    Array.isArray(ingredientValues) &&
+      (simple || ingredientValues.length > 0) &&
+      ingredientValues.length <= L.ingredients,
     '请填写 1–40 项食材及标准用量'
   )
-  const ingredients = (data.ingredients as Ingredient[]).map(normalizeIngredient)
+  const ingredients = (ingredientValues as Ingredient[]).map(normalizeIngredient)
   const stepValues = data.steps ?? []
   requireThat(
     Array.isArray(stepValues) &&
@@ -270,11 +284,9 @@ export function recipe(
   )
   const steps = (stepValues as string[]).map((step) => step.trim()).filter(Boolean)
   requireThat(!stepInputError(steps.join('\n')), stepInputError(steps.join('\n')) || '做法不正确')
-  requireThat(
-    !rangeInputError(data.minutes, 'minutes'),
-    rangeInputError(data.minutes, 'minutes') || '时间不正确'
-  )
-  const minutes = amount(data.minutes, '制作时间')
+  const minutesInput = simple ? (data.minutes ?? old.minutes ?? 20) : data.minutes
+  requireThat(!rangeInputError(minutesInput, 'minutes'), '时间需为 1–300 分钟')
+  const minutes = amount(minutesInput, '制作时间')
   requireThat(minutes >= 1 && minutes <= L.minutes, '制作时间需为 1–300 分钟')
   const photo = typeof data.photo === 'string' ? data.photo : ''
   requireThat(photo.length <= 2200000, '图片过大，请压缩后再录入')
@@ -285,21 +297,33 @@ export function recipe(
       ),
     '图片来源不受支持'
   )
+  const description = data.description === undefined ? old.description : data.description
+  requireThat(
+    description === undefined ||
+      (typeof description === 'string' && description.trim().length <= L.description),
+    '描述最多 ' + L.description + ' 字'
+  )
+  const verified =
+    data.verified === undefined && simple ? old.verified === true : data.verified === true
   return {
     id: old.id || env.id(),
     name: text(data.name, '菜名', L.name),
     category: text(data.category, '分类', L.category),
     photo,
+    ...(description !== undefined ? { description: description.trim() } : {}),
+    ...(simple ? { simple: true } : {}),
     minutes,
-    servings: servingsValue(data.servings),
+    servings: servingsValue(simple ? (data.servings ?? old.servings ?? 2) : data.servings),
     ingredients,
     steps,
-    tags: strings(data.tags || []),
-    allergens: strings(data.allergens || []),
-    verified: data.verified === true,
-    allergenReview: data.verified === true ? reviewedFoodNames({ ingredients }) : [],
+    tags: strings(data.tags ?? (simple ? old.tags : undefined) ?? []),
+    allergens: strings(data.allergens ?? (simple ? old.allergens : undefined) ?? []),
+    verified,
+    allergenReview: verified ? reviewedFoodNames({ ingredients }) : [],
     creatorId: old.creatorId || actorId,
     revision: (old.revision || 0) + 1,
+    ...(old.source ? { source: old.source } : {}),
+    ...(old.collectedFrom ? { collectedFrom: old.collectedFrom } : {}),
   }
 }
 export function validDate(v: unknown): string {
@@ -359,10 +383,12 @@ export function execute(
     [
       'dish.create',
       'meal.create',
+      'meal.open',
       'meal.applyPlan',
       'meal.repeat',
       'dish.collect',
       'dish.delete',
+      'pantry.set',
       'diet.save',
       'diet.delete',
       'tag.save',
@@ -391,14 +417,8 @@ export function execute(
     case 'dish.collect':
       result = applyMealCandidate(s, actorId, action, data, env)
       break
-    case 'stock.add':
-    case 'stock.addMany':
-    case 'stock.update':
-    case 'stock.adjust':
-    case 'stock.delete':
-    case 'purchase.confirm':
-    case 'meal.complete':
-      result = applyInventory(s, actorId, action, data, env)
+    case 'pantry.set':
+      result = setPantry(s, data, env.now)
       break
     case 'draw.create': {
       const key = actorId + ':draw:' + text(data.requestId, '操作标识', 100)
@@ -446,8 +466,28 @@ export function execute(
       result = draw
       break
     }
+    case 'meal.open':
     case 'meal.create': {
-      const diners = strings(data.diners)
+      const opening = action === 'meal.open'
+      const date = validDate(opening ? (data.date ?? day(env.now)) : data.date)
+      const name = text(opening ? (data.name ?? mealSlot(env.now)) : data.name, '餐次名称', 24)
+      const existing =
+        opening &&
+        s.meals.find(
+          (m) => m.date === date && m.name === name && ['collecting', 'cooking'].includes(m.status)
+        )
+      if (existing) {
+        const ids = strings(data.dishIds || [])
+        const space = ids.length
+          ? execute(s, actorId, 'meal.chooseMany', { mealId: existing.id, dishIds: ids }, env).space
+          : s
+        if (onceKey) {
+          space.receipts[onceKey] = { fingerprint, result: existing.id, createdAt: env.now }
+          pruneSpace(space, env.now)
+        }
+        return { space, result: existing.id }
+      }
+      const diners = opening ? s.members.map((member) => member.id) : strings(data.diners)
       requireThat(diners.length > 0 && diners.length <= 20, '请选择 1–20 位就餐成员')
       diners.forEach((id) => memberOf(s, id))
       const ids = strings(data.dishIds || [])
@@ -462,8 +502,8 @@ export function execute(
       })
       const m: Meal = {
         id: env.id(),
-        name: text(data.name, '餐次名称', 24),
-        date: validDate(data.date),
+        name,
+        date,
         servings: servingsValue(data.servings ?? diners.length),
         diners,
         creatorId: actorId,
@@ -476,6 +516,16 @@ export function execute(
       }
       s.meals.unshift(m)
       result = m.id
+      break
+    }
+    case 'meal.join': {
+      const meal = mealOf(s, data.mealId)
+      requireThat(meal.status === 'collecting', '这餐已经定好了', 'CONFLICT')
+      if (meal.diners.includes(actorId)) return { space: s, result: meal.id }
+      if (meal.servings === meal.diners.length) meal.servings++
+      meal.diners.push(actorId)
+      meal.revision++
+      result = meal.id
       break
     }
     case 'meal.choose': {
@@ -554,6 +604,20 @@ export function execute(
       })
       m.status = 'cooking'
       m.revision++
+      break
+    }
+    case 'meal.complete': {
+      const meal = mealOf(s, data.mealId)
+      requireThat(canManageMeal(s, actorId, meal), '只有发起人或管理员能记录这顿饭', 'FORBIDDEN')
+      if (meal.status === 'completed') return { space: s, result: meal.id }
+      requireThat(meal.status === 'cooking', '先定下菜单，再记录这顿饭')
+      requireThat(meal.revision === data.revision, '餐次已变化，请刷新后重试', 'CONFLICT')
+      meal.status = 'completed'
+      meal.completedAt = env.now
+      meal.feedback = data.feedback ? text(data.feedback, '用餐反馈', 200) : ''
+      meal.feedbackExplicit = !!meal.feedback
+      meal.revision++
+      result = meal.id
       break
     }
     case 'meal.reopen':

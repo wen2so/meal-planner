@@ -7,6 +7,7 @@ project.private.config.json
 project.config.json
 server/node_modules/
 server/lib/
+server/agent-lib/
 server/data/
 coverage/
 *.log

@@ -12,7 +12,7 @@ export function scopedObject(context: PlannerContext) {
     ':' +
     (context.screen === 'detail'
       ? context.dishId
-      : ['meal', 'cooking', 'shopping', 'complete'].includes(context.screen)
+      : ['meal', 'cooking', 'complete'].includes(context.screen)
         ? context.mealId
         : '')
   )

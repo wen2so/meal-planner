@@ -297,27 +297,14 @@ test('deleting a recipe or tag clears live references without changing saved mea
   assert.equal(space.meals[1].dishes[0].name, '香煎三文鱼拼盘')
 })
 
-test('stock deletion is version checked and idempotent; history deletion never adjusts stock', () => {
-  let space = sampleSpace()
-  const batch = space.batches[0]
-  const payload = {
-    id: batch.id,
-    expectedQty: batch.qty,
-    inventoryRevision: 0,
-    requestId: 'delete-stock',
-  }
-  assert.throws(
-    () => execute(space, actor, 'stock.delete', { ...payload, expectedQty: batch.qty + 1 }, env),
-    /变化/
-  )
-  const deleted = execute(space, actor, 'stock.delete', payload, env)
-  assert.ok(!deleted.space.batches.some((item) => item.id === batch.id))
-  assert.equal(deleted.space.movements[0].delta, -batch.qty)
-  assert.deepEqual(
-    execute(deleted.space, actor, 'stock.delete', payload, env).space.batches,
-    deleted.space.batches
-  )
-  space = deleted.space
+test('history deletion checks role and revision and leaves the pantry intact', () => {
+  let space = execute(
+    sampleSpace(),
+    actor,
+    'pantry.set',
+    { names: ['鸡蛋'], present: true },
+    env
+  ).space
   space = execute(
     space,
     actor,
@@ -341,6 +328,7 @@ test('stock deletion is version checked and idempotent; history deletion never a
     env
   ).space
   const inventory = structuredClone(space.batches)
+  const pantry = structuredClone(space.pantry)
   assert.throws(
     () => execute(space, 'sample-yuan', 'meal.deleteHistory', { revision: space.revision }, env),
     /管理员/
@@ -351,5 +339,6 @@ test('stock deletion is version checked and idempotent; history deletion never a
   )
   space = execute(space, actor, 'meal.deleteHistory', { revision: space.revision }, env).space
   assert.deepEqual(space.batches, inventory)
+  assert.deepEqual(space.pantry, pantry)
   assert.equal(space.meals.length, 0)
 })

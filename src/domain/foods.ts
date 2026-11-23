@@ -62,7 +62,7 @@ export interface FoodConstraint {
 }
 export function foodName(value: string): string {
   const clean = value.trim()
-  return FOOD_ALIASES[clean] || clean
+  return Object.prototype.hasOwnProperty.call(FOOD_ALIASES, clean) ? FOOD_ALIASES[clean] : clean
 }
 export function splitFoodTags(value: string): string[] {
   return [
@@ -134,6 +134,7 @@ export function constraintReason(dish: Dish, diners: Member[], options: DietOpti
   if (!constraints.length) return ''
   const ingredients = dish.ingredients.map((i) => foodName(i.name))
   const declared = dish.allergens.map(allergenName)
+  const recipeText = dish.simple ? [dish.name, dish.description, ...dish.steps].join(' ') : ''
   for (const item of constraints) {
     const option = options.find(
       (entry) =>
@@ -141,17 +142,31 @@ export function constraintReason(dish: Dish, diners: Member[], options: DietOpti
         entry.name === item.input
     )
     const avoided = [item.label, ...(option?.aliases || []).map(foodName)]
+    const foods = ALLERGEN_NAMES.includes(item.label) ? ALLERGEN_FOODS[item.label] : []
     const hit =
       item.kind === 'allergen'
         ? declared.some((name) => avoided.map(allergenName).includes(name)) ||
-          ingredients.some(
-            (name) => avoided.includes(name) || ALLERGEN_FOODS[item.label]?.includes(name)
-          )
+          ingredients.some((name) => avoided.includes(name) || foods.includes(name))
         : ingredients.some((name) => avoided.includes(name)) ||
           (ALLERGEN_NAMES.includes(item.label) &&
-            (declared.includes(item.label) ||
-              ingredients.some((name) => ALLERGEN_FOODS[item.label].includes(name))))
+            (declared.includes(item.label) || ingredients.some((name) => foods.includes(name))))
     if (hit) return '与当餐禁忌冲突：' + item.input
+    const terms = [
+      ...avoided,
+      ...foods,
+      ...(item.label === '蛋类' ? ['炒蛋', '蒸蛋', '煎蛋', '蛋羹'] : []),
+    ]
+    if (
+      recipeText &&
+      terms.some(
+        (term) =>
+          recipeText.includes(term) ||
+          Object.entries(FOOD_ALIASES).some(
+            ([alias, name]) => name === term && recipeText.includes(alias)
+          )
+      )
+    )
+      return '与当餐禁忌可能冲突：' + item.input
   }
   return ''
 }

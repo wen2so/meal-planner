@@ -12,8 +12,15 @@ import type { Dish, Space } from './index.ts'
 import { memberConstraints, inputTags } from './foods.ts'
 import { recommend, requirements } from './recommend.ts'
 import { defaultDietOptions } from './diet.ts'
+import { pantryItems } from './pantry.ts'
+import { foodName } from './foods.ts'
 
-export type AssistantKind = 'meal.plan' | 'recipe.draft' | 'stock.parse' | 'cooking.guide'
+export type AssistantKind =
+  | 'meal.plan'
+  | 'recipe.draft'
+  | 'recipe.simple'
+  | 'stock.parse'
+  | 'cooking.guide'
 export interface AssistantInput {
   kind: AssistantKind
   text?: string
@@ -27,6 +34,7 @@ export interface AssistantInput {
   servings?: number
   maxMinutes?: number
   inventoryOnly?: boolean
+  usePantry?: boolean
   avoids?: string[]
   allergies?: string[]
   weather?: { city: string; temperature: number; code: number; fetchedAt: number }
@@ -66,7 +74,9 @@ export interface AssistantTask {
 export function assistantContext(space: Space, actor: string, input: AssistantInput, now: number) {
   memberOf(space, actor)
   requireThat(
-    ['meal.plan', 'recipe.draft', 'stock.parse', 'cooking.guide'].includes(input.kind),
+    ['meal.plan', 'recipe.draft', 'recipe.simple', 'stock.parse', 'cooking.guide'].includes(
+      input.kind
+    ),
     '不支持这项助手任务'
   )
   requireThat(
@@ -100,24 +110,37 @@ export function assistantContext(space: Space, actor: string, input: AssistantIn
   ]
   requireThat(people.length > 0, '请先选择就餐成员')
   const servings = servingsValue(meal?.servings ?? input.servings ?? people.length)
-  const ranked = recommend(space, {
-    diners,
-    servings,
-    maxMinutes: 300,
-    inventoryOnly: false,
-    light: true,
-    excludeRecent: false,
-    avoids: temporaryAvoids,
-    allergies: temporaryAllergies,
-    now,
-  })
+  const pantry = input.usePantry
+    ? pantryItems(space, now)
+        .filter((item) => item.present)
+        .map((item) => item.name)
+        .sort()
+    : []
+  const ranked =
+    input.kind === 'meal.plan'
+      ? recommend(space, {
+          diners,
+          servings,
+          maxMinutes: 300,
+          inventoryOnly: false,
+          light: true,
+          excludeRecent: false,
+          avoids: temporaryAvoids,
+          allergies: temporaryAllergies,
+          now,
+        })
+      : []
   const top = new Set(ranked.map((r) => r.dish.id))
+  const score = (dish: Dish) => {
+    const notes = [dish.name, dish.description, ...dish.steps].join(' ')
+    const ingredients = new Set(dish.ingredients.map((item) => foodName(item.name)))
+    return pantry.filter((name) => ingredients.has(name) || notes.includes(name)).length
+  }
   const candidates = [
     ...ranked.map((r) => r.dish),
     ...space.dishes.filter((d) => !d.archived && !top.has(d.id)),
-  ]
-    .filter((d) => !conflict(d, constrainedPeople, space.dietOptions))
-    .slice(0, 40)
+  ].filter((d) => !conflict(d, constrainedPeople, space.dietOptions))
+  if (input.usePantry) candidates.sort((a, b) => score(b) - score(a))
   // 整餐搭配只需引用已有菜 ID；省略完整步骤可明显缩小模型输入并加快返回。
   const describe = (d: Dish, withSteps = true) => ({
     id: d.id,
@@ -126,6 +149,7 @@ export function assistantContext(space: Space, actor: string, input: AssistantIn
     minutes: d.minutes,
     servings: d.servings,
     ingredients: d.ingredients,
+    ...(input.usePantry ? { description: d.description, steps: d.steps.slice(0, 5) } : {}),
     ...(withSteps ? { steps: d.steps } : {}),
     allergens: d.allergens,
     verified: d.verified,
@@ -155,31 +179,39 @@ export function assistantContext(space: Space, actor: string, input: AssistantIn
         )
       )
       .map(({ kind, name, aliases }) => ({ kind, name, aliases })),
-    candidates: input.kind === 'meal.plan' ? candidates.map((d) => describe(d, false)) : [],
+    candidates:
+      input.kind === 'meal.plan' ? candidates.slice(0, 40).map((d) => describe(d, false)) : [],
     currentDishes: meal
       ? mealDishes(space, meal).map((d) => describe(d, input.kind === 'cooking.guide'))
       : [],
     recipe: input.dishId
       ? space.dishes.filter((d) => d.id === input.dishId && !d.archived).map((d) => describe(d))[0]
       : undefined,
-    stock: space.batches
-      .filter((b) => b.qty > 0)
-      .map(({ name, qty, unit, place, expiresOn }) => ({
-        name,
-        qty,
-        unit,
-        place,
-        expiresOn,
-        expired: !!expiresOn && expiresOn < day(now),
-      })),
-    recent: space.meals
-      .filter((m) => m.status === 'completed')
-      .slice(0, 8)
-      .map((m) => ({
-        date: m.date,
-        dishes: m.dishes.map((d) => d.name),
-        feedback: m.feedbackExplicit ? m.feedback : undefined,
-      })),
+    stock: input.usePantry
+      ? pantry.map((name) => ({ name }))
+      : input.kind === 'recipe.simple'
+        ? []
+        : space.batches
+            .filter((b) => b.qty > 0)
+            .map(({ name, qty, unit, place, expiresOn }) => ({
+              name,
+              qty,
+              unit,
+              place,
+              expiresOn,
+              expired: !!expiresOn && expiresOn < day(now),
+            })),
+    recent:
+      input.kind === 'recipe.simple'
+        ? []
+        : space.meals
+            .filter((m) => m.status === 'completed')
+            .slice(0, 8)
+            .map((m) => ({
+              date: m.date,
+              dishes: m.dishes.map((d) => d.name),
+              feedback: m.feedbackExplicit ? m.feedback : undefined,
+            })),
     requirements: meal ? requirements(mealDishes(space, meal), servings) : [],
     mealRevision: meal?.revision,
     inventoryRevision: space.inventoryRevision || 0,

@@ -95,7 +95,20 @@ function parseAssistant(raw, context) {
     )
     requireThat(out.dishes.length > 0, '没有找到符合饮食选择的搭配，请调整条件', 'AI_FORMAT')
   } else if (context.kind === 'recipe.draft') out.recipe = draft(v.recipe)
-  else if (context.kind === 'stock.parse') {
+  else if (context.kind === 'recipe.simple') {
+    const raw = v.recipe
+    const name = clean(raw?.name, 24)
+    const description = clean(raw?.description, 160)
+    const steps = Array.isArray(raw?.steps)
+      ? raw.steps.map((step) => clean(step, 160)).filter(Boolean)
+      : []
+    requireThat(
+      name && description && steps.length >= 3 && steps.length <= 5,
+      '这次没整理出简明的菜谱，请再试一次',
+      'AI_FORMAT'
+    )
+    out.recipe = { name, category: clean(raw.category, 12) || '其他', description, steps }
+  } else if (context.kind === 'stock.parse') {
     requireThat(
       Array.isArray(v.items) && v.items.length > 0 && v.items.length <= 40,
       '没有识别到食材，请补充描述',
@@ -163,6 +176,8 @@ function makeAssistantModel(storage, env = process.env, fetcher = fetch) {
         '{summary,checks:[],dishes:[{id:已有菜ID,reason:一句原因}或{recipe:{name,category,minutes,ingredients:[{name,qty,unit}],steps:[],tags:[],allergens:[]},reason}]}。优先现有菜，不足时补充适量新菜；通常2至4道。新配方按本餐份数设计，每项食材和调味料均给出大于0的数字建议用量及支持的单位，不使用适量或少许。整餐顺序制作时间尽量满足maxMinutes。inventoryOnly为true时仅用已有可用库存且不超出数量。',
       'recipe.draft':
         '{summary,checks:[],recipe:{name,category,minutes,ingredients:[{name,qty,unit}],steps:[],tags:[],allergens:[]}}。根据文字或图片整理配方，保留原步骤次序。成品照的配方属于建议。',
+      'recipe.simple':
+        '{recipe:{name,category,description,steps:[]}}。写一句简短描述和 3–5 个家常做法步骤，每步一句。参考用户提供的菜名、习惯和照片。菜名明确时保留菜名，不推断照片里的实际做法。',
       'stock.parse':
         '{summary,checks:[],items:[{name,qty:null或真实明确的数,unit,place,expiresOn}]}。识别全部可见食材，无法确定重量或数量填null。只抄录明确数量和包装日期，不估算库存、不推测保质日期。',
       'cooking.guide':

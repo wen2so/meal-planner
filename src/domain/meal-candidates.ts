@@ -176,7 +176,8 @@ export function applyMealCandidate(
     meal.candidates.push(dish)
   }
   const ids = strings(data.dishIds).map((id) => mapping.get(id) || id)
-  setSelection(space, meal, actor, [...new Set(ids)])
+  const previousIds = data.addToSelection === true ? meal.selections[actor] || [] : []
+  setSelection(space, meal, actor, [...new Set([...previousIds, ...ids])])
   meal.assistantDishIds = [...new Set(ids)]
   if (data.inventoryOnly)
     requireThat(

@@ -8,16 +8,14 @@ export const ROUTES: Record<Screen, string> = {
   meal: '/pages/meal/index',
   edit: '/pages/edit/index',
   settings: '/pages/settings/index',
-  capture: '/pages/capture/index',
   recommend: '/pages/recommend/index',
   cooking: '/pages/cooking/index',
-  shopping: '/pages/shopping/index',
   complete: '/pages/complete/index',
   history: '/pages/history/index',
   wheel: '/pages/wheel/index',
   review: '/pages/review/index',
 }
-export const TAB_SCREENS: Screen[] = ['home', 'menu', 'inventory', 'space']
+export const TAB_SCREENS: Screen[] = ['home', 'menu', 'inventory']
 /** 只在 URL 中传递对象标识，避免草稿正文或邀请外的私有资料进入分享链接。 */
 export function routeUrl(screen: Screen, id?: string, params: Record<string, string> = {}) {
   const query = { ...params }

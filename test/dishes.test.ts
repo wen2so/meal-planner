@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createSpace, execute, parseIngredients } from '../src/domain/index.ts'
+import { conflict, createSpace, execute, parseIngredients } from '../src/domain/index.ts'
 const env = { now: 1792483200000, id: () => 'd1', random: () => 0.5 }
 const data = {
   name: '番茄炒蛋',
@@ -12,6 +12,44 @@ const data = {
   allergens: ['蛋类'],
   verified: true,
 }
+test('a simple recipe saves by name and human edits are used in meal snapshots', () => {
+  const space = createSpace('s', '家', 'a', '我')
+  const created = execute(
+    space,
+    'a',
+    'dish.create',
+    { simple: true, name: '番茄炒蛋', category: '家常' },
+    env
+  ).space
+  const draft = created.dishes[0]
+  assert.equal(draft.ingredients.length, 0)
+  assert.equal(
+    conflict(draft, [{ ...space.members[0], allergies: ['蛋类'] }]).includes('蛋类'),
+    true
+  )
+  const patch = {
+    id: draft.id,
+    revision: draft.revision,
+    simple: true,
+    name: draft.name,
+    category: draft.category,
+    photo: '',
+    description: '先把鸡蛋炒出锅。',
+    steps: ['鸡蛋炒熟盛出。'],
+  }
+  const edited = execute(created, 'a', 'dish.update', patch, env).space
+  assert.equal(edited.dishes[0].description, patch.description)
+  assert.deepEqual(edited.dishes[0].steps, patch.steps)
+  const opened = execute(
+    edited,
+    'a',
+    'meal.open',
+    { dishIds: [draft.id] },
+    { ...env, id: () => 'meal' }
+  ).space
+  const ready = execute(opened, 'a', 'meal.confirm', { mealId: 'meal', revision: 1 }, env).space
+  assert.equal(ready.meals[0].dishes[0].description, patch.description)
+})
 test('recipes normalize compatible units without converting count to mass', () => {
   const s = execute(createSpace('s', '家', 'a', '我'), 'a', 'dish.create', data, env).space
   assert.deepEqual(s.dishes[0].ingredients, [

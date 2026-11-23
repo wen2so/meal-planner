@@ -13,13 +13,11 @@ export type Screen =
   | 'home'
   | 'menu'
   | 'detail'
-  | 'capture'
   | 'recommend'
   | 'meal'
   | 'cooking'
   | 'wheel'
   | 'inventory'
-  | 'shopping'
   | 'complete'
   | 'space'
   | 'history'
@@ -37,6 +35,7 @@ export interface PlannerContext {
   goTab: (screen: Screen) => void
   refresh: () => void
   reload: () => Promise<void>
+  sync: () => Promise<void>
   goBack: () => void
   goBackTo: (screen: Screen) => void
   setMealTarget: (id: string) => void

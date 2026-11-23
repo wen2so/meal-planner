@@ -100,7 +100,13 @@ function ReadyPageFrame({
     const valid = (i: { remaining: number; expiresAt: number }) =>
       i.remaining > 0 && i.expiresAt > Date.now()
     const invite =
-      s.invites.find((i) => i.token === parent.shareInvite && valid(i)) || s.invites.find(valid)
+      screen === 'settings'
+        ? s.invites.find((i) => i.token === parent.shareInvite && valid(i))
+        : undefined
+    const sharingMeal =
+      !!meal &&
+      (['meal', 'cooking', 'menu', 'recommend'].includes(screen) ||
+        (screen === 'settings' && params.form === 'invite' && params.mealId && invite))
     const query: Record<string, string> = {}
     if (invite) {
       query.spaceId = s.id
@@ -113,7 +119,7 @@ function ReadyPageFrame({
         query.mealId = meal.id
         query.origin = 'meal'
       } else query.origin = 'library'
-    } else if (meal && ['meal', 'cooking', 'menu', 'recommend'].includes(screen)) {
+    } else if (meal && sharingMeal) {
       query.spaceId = s.id
       query.mealId = meal.id
     }
@@ -121,7 +127,7 @@ function ReadyPageFrame({
       title:
         screen === 'detail' && dish
           ? dish.name + ' · ' + APP_NAME
-          : meal && ['meal', 'cooking', 'menu', 'recommend'].includes(screen)
+          : meal && sharingMeal
             ? '一起来挑「' + meal.name + '」的菜'
             : invite
               ? `邀请你加入「${s.name}」`

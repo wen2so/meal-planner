@@ -226,37 +226,3 @@ test('generated recipes cannot bypass dietary restrictions and application is at
   )
   assert.equal(JSON.stringify(s), before)
 })
-test('batch inbound validates all rows, tracks inventory versions, and reuses matching requests', () => {
-  const { s, actor } = setup()
-  const data = {
-    requestId: 'inbound-1',
-    inventoryRevision: 0,
-    items: [
-      { name: '番茄', qty: 500, unit: 'g', place: '常温' },
-      { name: '鸡蛋', qty: 6, unit: '个', place: '冷藏' },
-    ],
-  }
-  const out = execute(s, actor, 'stock.addMany', data, env())
-  assert.equal(out.space.batches.length, s.batches.length + 2)
-  assert.equal(out.space.inventoryRevision, 1)
-  const replay = execute(out.space, actor, 'stock.addMany', data, env()).space
-  assert.deepEqual(replay.batches, out.space.batches)
-  assert.deepEqual(replay.movements, out.space.movements)
-  assert.equal(replay.inventoryRevision, 1)
-  assert.throws(
-    () => execute(out.space, actor, 'stock.addMany', { ...data, requestId: 'stale' }, env()),
-    /库存刚有变化/
-  )
-  assert.throws(
-    () =>
-      execute(
-        s,
-        actor,
-        'stock.addMany',
-        { ...data, items: [...data.items, { name: '盐', qty: 0, unit: 'g', place: '常温' }] },
-        env()
-      ),
-    /正数/
-  )
-  assert.equal(s.batches.length, 8)
-})

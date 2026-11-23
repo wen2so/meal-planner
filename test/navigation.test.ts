@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { ROUTES, TAB_SCREENS, routeUrl } from '../src/services/navigation.ts'
 test('every native route has a page and configuration, and recipe and meal ids stay separate', () => {
-  assert.equal(TAB_SCREENS.length, 4)
+  assert.deepEqual(TAB_SCREENS, ['home', 'menu', 'inventory'])
   for (const route of Object.values(ROUTES)) {
     assert.ok(existsSync('src' + route + '.tsx'), route)
     assert.ok(existsSync('src' + route + '.config.ts'), route)

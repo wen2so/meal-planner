@@ -8,6 +8,17 @@ import { setRemotePhotoUrls } from './photos'
 import { stableJson } from '../domain/commands'
 import type { ReviewInput, MealReview } from '../domain/meal-review'
 import type { AssistantInput, AssistantTask } from '../domain/assistant'
+import type {
+  AgentCard,
+  AgentConversation,
+  AgentConversationDetail,
+  AgentMessage,
+  AgentRun,
+  AgentRunInput,
+  AgentStartResult,
+  AgentStreamHandlers,
+} from '../domain/agent'
+import { AgentSseError, openAgentSse } from './agentSse'
 
 export class ApiError extends Error {
   constructor(
@@ -35,6 +46,11 @@ interface Response<T> {
   invite?: { spaceName: string; expiresAt: number }
   review?: MealReview
   task?: AssistantTask
+  conversations?: AgentConversation[]
+  conversation?: AgentConversation
+  messages?: AgentMessage[]
+  run?: AgentRun
+  card?: AgentCard
   protocolVersion?: number
   revision?: number
   inventoryRevision?: number
@@ -202,19 +218,6 @@ export class RemoteClient implements PlannerClient {
       throw new Error('餐桌服务尚未更新，输入已保留，请更新服务后继续')
     const payload = { ...data }
     const spaceId = this.session.activeSpaceId
-    if (
-      [
-        'purchase.confirm',
-        'stock.update',
-        'stock.adjust',
-        'stock.delete',
-        'meal.complete',
-        'stock.addMany',
-      ].includes(command) &&
-      payload.inventoryRevision === undefined
-    )
-      payload.inventoryRevision =
-        this.session.spaces.find((s) => s.id === spaceId)?.inventoryRevision || 0
     const operationKey = `meiwei-yuni.pending:${this.session.actorId}:${this.session.activeSpaceId}`
     const pending: Record<string, string> = Taro.getStorageSync(operationKey) || {}
     const fingerprint = stableJson({ command, data })
@@ -222,10 +225,12 @@ export class RemoteClient implements PlannerClient {
       [
         'dish.create',
         'meal.create',
+        'meal.open',
         'meal.applyPlan',
         'meal.repeat',
         'dish.collect',
         'dish.delete',
+        'pantry.set',
         'diet.save',
         'diet.delete',
         'tag.save',
@@ -375,5 +380,192 @@ export class RemoteClient implements PlannerClient {
     })
     if (!result.task) throw new Error('找不到这次建议')
     return result.task
+  }
+  private agentSpace() {
+    if (this.protocolVersion !== 2)
+      throw new ApiError('服务尚未更新，输入已保留，请稍后重试', 'SERVICE_UPDATE_REQUIRED')
+    return this.session.activeSpaceId
+  }
+  private ensureAgentSpace(spaceId: string) {
+    if (this.session.activeSpaceId !== spaceId) throw new Error('餐桌已切换，请重新操作')
+  }
+  async listAgentConversations(): Promise<AgentConversation[]> {
+    const spaceId = this.agentSpace()
+    const result = await this.call<Response<unknown>>('/api/agent/conversations/list', {
+      spaceId,
+      data: {},
+    })
+    this.ensureAgentSpace(spaceId)
+    return result.conversations || []
+  }
+  async getAgentConversation(id: string): Promise<AgentConversationDetail> {
+    const spaceId = this.agentSpace()
+    const result = await this.call<Response<unknown>>('/api/agent/conversations/get', {
+      spaceId,
+      data: { conversationId: id },
+    })
+    this.ensureAgentSpace(spaceId)
+    if (!result.conversation || !result.messages) throw new Error('找不到这次对话')
+    return { conversation: result.conversation, messages: result.messages, run: result.run }
+  }
+  async startAgentRun(input: AgentRunInput): Promise<AgentStartResult> {
+    const spaceId = this.agentSpace()
+    const data = { ...input }
+    if (data.photo) data.photo = await this.upload(data.photo)
+    this.ensureAgentSpace(spaceId)
+    const result = await this.call<Response<unknown>>('/api/agent/runs/start', { spaceId, data })
+    this.ensureAgentSpace(spaceId)
+    if (!result.run || !result.conversation) throw new Error('助手暂时不可用，请稍后重试')
+    return { run: result.run, conversation: result.conversation }
+  }
+  async getAgentRun(id: string): Promise<AgentRun> {
+    const spaceId = this.agentSpace()
+    const result = await this.call<Response<unknown>>('/api/agent/runs/get', {
+      spaceId,
+      data: { runId: id },
+    })
+    this.ensureAgentSpace(spaceId)
+    if (!result.run) throw new Error('找不到这次操作')
+    return result.run
+  }
+  async quickAgent(action: string, conversationId?: string): Promise<{ card: AgentCard }> {
+    const spaceId = this.agentSpace()
+    const result = await this.call<Response<unknown>>('/api/agent/quick', {
+      spaceId,
+      data: { action, ...(conversationId ? { conversationId } : {}) },
+    })
+    this.ensureAgentSpace(spaceId)
+    if (!result.card) throw new Error('暂时没有可展示的内容')
+    return { card: result.card }
+  }
+  async decideAgentApproval(
+    runId: string,
+    approvalId: string,
+    decisions: Record<string, boolean>
+  ): Promise<AgentRun> {
+    const spaceId = this.agentSpace()
+    const result = await this.call<Response<unknown>>('/api/agent/runs/approve', {
+      spaceId,
+      data: { runId, approvalId, decisions },
+    })
+    this.ensureAgentSpace(spaceId)
+    if (!result.run) throw new Error('找不到这次操作')
+    return result.run
+  }
+  async cancelAgentRun(id: string): Promise<AgentRun> {
+    const spaceId = this.agentSpace()
+    const result = await this.call<Response<unknown>>('/api/agent/runs/cancel', {
+      spaceId,
+      data: { runId: id },
+    })
+    this.ensureAgentSpace(spaceId)
+    if (!result.run) throw new Error('找不到这次操作')
+    return result.run
+  }
+  async applyAgentProposal(proposalId: string, dishIds: string[]): Promise<Outcome> {
+    const spaceId = this.agentSpace()
+    const result = await this.call<Response<unknown>>('/api/agent/proposals/apply', {
+      spaceId,
+      data: { proposalId, dishIds },
+    })
+    this.ensureAgentSpace(spaceId)
+    if (!result.space) throw new Error('方案应用失败，请稍后重试')
+    this.replace(result.space)
+    return {
+      space: this.session.spaces.find((s) => s.id === this.session.activeSpaceId)!,
+      result: result.result,
+    }
+  }
+  async startAgentIntake(input: {
+    conversationId?: string
+    photo: string
+    photoKind?: 'stock' | 'recipe'
+    text?: string
+    clientRequestId: string
+    newConversation?: boolean
+  }): Promise<AgentStartResult> {
+    const spaceId = this.agentSpace()
+    const photo = await this.upload(input.photo)
+    this.ensureAgentSpace(spaceId)
+    const result = await this.call<Response<unknown>>('/api/agent/intake', {
+      spaceId,
+      data: {
+        photo,
+        photoKind: input.photoKind,
+        conversationId: input.conversationId,
+        text: input.text,
+        clientRequestId: input.clientRequestId,
+        ...(input.newConversation ? { newConversation: true } : {}),
+      },
+    })
+    this.ensureAgentSpace(spaceId)
+    if (!result.run || !result.conversation) throw new Error('助手暂时不可用，请稍后重试')
+    return { run: result.run, conversation: result.conversation }
+  }
+  async openAgentEventStream(
+    runId: string,
+    afterSeq: number,
+    handlers: AgentStreamHandlers
+  ): Promise<() => void> {
+    if (this.protocolVersion !== 2)
+      throw new ApiError('服务尚未更新，输入已保留，请稍后重试', 'SERVICE_UPDATE_REQUIRED')
+    await this.ensureToken()
+    const spaceId = this.session.activeSpaceId
+    const url =
+      this.apiBase +
+      '/api/agent/events?runId=' +
+      encodeURIComponent(runId) +
+      '&spaceId=' +
+      encodeURIComponent(spaceId) +
+      '&after=' +
+      encodeURIComponent(String(afterSeq || 0))
+    let closed = false
+    let retried = false
+    let retryPending = false
+    let abort: (() => void) | null = null
+    const open = () => {
+      abort = openAgentSse({
+        url,
+        token: this.token,
+        lastEventId: afterSeq,
+        handlers: {
+          onEvent: handlers.onEvent,
+          onClose: () => {
+            if (retryPending) {
+              retryPending = false
+              return
+            }
+            if (!closed) handlers.onClose?.()
+          },
+          onError: (error) => {
+            const status = error instanceof AgentSseError ? error.statusCode : 0
+            if (status !== 401 || retried || closed) {
+              handlers.onError?.(error)
+              return
+            }
+            // 令牌失效：清除后重新登录并重开一次事件流。
+            retried = true
+            retryPending = true
+            this.token = ''
+            Taro.removeStorageSync(TOKEN_KEY)
+            this.ensureToken()
+              .then(() => {
+                if (!closed) open()
+              })
+              .catch((e) => {
+                retryPending = false
+                if (closed) return
+                handlers.onError?.(e instanceof Error ? e : new Error('登录状态已失效'))
+                handlers.onClose?.()
+              })
+          },
+        },
+      })
+    }
+    open()
+    return () => {
+      closed = true
+      abort?.()
+    }
   }
 }

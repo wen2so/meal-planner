@@ -6,7 +6,7 @@
     "skipLibCheck": true,
     "rootDir": "src/domain",
     "outDir": "server/lib",
-    "declaration": false,
+    "declaration": true,
     "rewriteRelativeImportExtensions": true
   },
   "include": ["src/domain/**/*.ts"]

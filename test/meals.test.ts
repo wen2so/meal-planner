@@ -1,8 +1,43 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { sampleSpace } from './fixture.ts'
-import { execute } from '../src/domain/index.ts'
+import { execute, selectedIds } from '../src/domain/index.ts'
 const env = { now: 1792483200000, id: () => 'meal', random: () => 0.2 }
+test('opening the same dinner converges on one meal and a newly invited member can choose', () => {
+  const space = sampleSpace()
+  const opened = execute(space, 'sample-me', 'meal.open', { name: '晚餐' }, env)
+  const second = execute(opened.space, 'sample-yuan', 'meal.open', { name: '晚餐' }, env)
+  assert.equal(second.result, opened.result)
+  assert.equal(second.space.meals.length, 1)
+  const mealId = String(opened.result)
+  const late = { ...space.members[1], id: 'late', name: '家人' }
+  second.space.members.push(late)
+  const joined = execute(second.space, late.id, 'meal.join', { mealId }, env).space
+  const selected = execute(
+    joined,
+    late.id,
+    'meal.choose',
+    { mealId, dishId: 'fish', selected: true },
+    env
+  ).space
+  const both = execute(
+    selected,
+    'sample-me',
+    'meal.choose',
+    { mealId, dishId: 'fish', selected: true },
+    env
+  ).space
+  const withdrawn = execute(
+    both,
+    late.id,
+    'meal.choose',
+    { mealId, dishId: 'fish', selected: false },
+    env
+  ).space
+  assert.deepEqual(selectedIds(both.meals[0]), ['fish'])
+  assert.deepEqual(selectedIds(withdrawn.meals[0]), ['fish'])
+  assert.deepEqual(withdrawn.meals[0].selections[late.id], [])
+})
 test('members maintain independent selections; confirmation rejects stale votes and snapshots recipes', () => {
   let s = sampleSpace()
   s = execute(

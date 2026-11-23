@@ -5,7 +5,7 @@ const { memberOf, DomainError } = require('./lib/index.js')
 const { FileStore } = require('./store.js')
 const { createStorage } = require('./storage.js')
 const { exchangeCode, signSession, verifySession } = require('./auth.js')
-const { createHandler } = require('./handler.js')
+const { createHandler, publicSpace } = require('./handler.js')
 const { makeMealReviewModel } = require('./meal-review-model.js')
 const { createMealReviewer } = require('./meal-review.js')
 const { makeAssistantModel } = require('./assistant-model.js')
@@ -86,6 +86,7 @@ function statusFor(code) {
   if (code === 'NOT_FOUND') return 404
   if (code === 'CONFLICT' || code === 'PROCESSING') return 409
   if (code === 'INSUFFICIENT_STOCK' || code === 'QUOTA') return 422
+  if (code === 'AGENT_DISABLED') return 503
   if (code === 'CAPACITY') return 413
   if (code === 'SERVER_ERROR' || code === 'DB_SETUP') return 500
   return 400
@@ -127,16 +128,28 @@ function createServer(options = {}) {
       { dailyLimit: env.AI_ASSISTANT_DAILY_LIMIT }
     ),
     weather = createWeather(options.fetcher || fetch),
-    handler = createHandler(
+    makeEnv = () => ({
+      now: Date.now(),
+      id: () => crypto.randomUUID(),
+      random: () => crypto.randomInt(0, 0x100000000) / 0x100000000,
+    }),
+    handler = createHandler(store, makeEnv, reviewer, assistant)
+  let agent = null
+  try {
+    const { createRuntime } = require('./agent-lib/src/index.js')
+    agent = createRuntime({
       store,
-      () => ({
-        now: Date.now(),
-        id: () => crypto.randomUUID(),
-        random: () => crypto.randomInt(0, 0x100000000) / 0x100000000,
-      }),
-      reviewer,
-      assistant
-    )
+      storage,
+      weather,
+      env,
+      makeEnv,
+      dataDir,
+      models: options.agentModels,
+    })
+  } catch (error) {
+    if (env.AGENT_ENABLED === '1')
+      console.error(new Date().toISOString(), 'agent unavailable', error.message)
+  }
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -156,7 +169,14 @@ function createServer(options = {}) {
           ok: true,
           service: 'meiwei-yuni',
           apiVersion: 2,
-          features: ['assistant.tasks', 'assistant.images', 'inventory.batch'],
+          features: [
+            'assistant.tasks',
+            'assistant.images',
+            'pantry.presence',
+            'recipes.simple',
+            'meal.shared-menu',
+            ...(agent?.enabled ? ['agent.v1'] : []),
+          ],
         })
         return
       }
@@ -186,6 +206,14 @@ function createServer(options = {}) {
           'Access-Control-Allow-Origin': '*',
         })
         res.end(buffer)
+        return
+      }
+      if (req.method === 'GET' && pathname === '/api/agent/events') {
+        const actorId = verifySession(bearer(req), secret)
+        if (!actorId) throw new DomainError('UNAUTHENTICATED', '登录已过期，请重新打开小程序')
+        if (!agent?.enabled)
+          throw new DomainError('AGENT_DISABLED', '对话服务暂不可用，可以先用页面里的功能')
+        await agent.stream(req, res, url, actorId)
         return
       }
       if (req.method !== 'POST') throw new DomainError('METHOD_NOT_ALLOWED', '只支持 POST 请求')
@@ -222,6 +250,28 @@ function createServer(options = {}) {
         return
       }
 
+      if (action.startsWith('agent.')) {
+        if (!agent?.enabled)
+          throw new DomainError('AGENT_DISABLED', '对话服务暂不可用，可以先用页面里的功能')
+        const out = await agent.handle(action, body, actorId),
+          payload = { ok: true, ...out }
+        if (out.space) {
+          const photos = collectPhotoUrls(out.space)
+          payload.space = publicSpace(
+            out.space,
+            actorId,
+            Date.now(),
+            reviewer?.limit || 0,
+            assistant?.limit ?? 20
+          )
+          payload.urls = Object.fromEntries(
+            photos.map((photo) => [photo, storage.url(photo, baseUrl(env, req))])
+          )
+        }
+        json(res, 200, payload)
+        return
+      }
+
       const event = {
         action,
         spaceId: body.spaceId,
@@ -252,7 +302,7 @@ function createServer(options = {}) {
       })
     }
   })
-  return { server, store, storage, reviewer, assistant, weather }
+  return { server, store, storage, reviewer, assistant, weather, agent }
 }
 
 if (require.main === module) {

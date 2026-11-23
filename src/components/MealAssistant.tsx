@@ -470,7 +470,7 @@ export function MealAssistant({ meal, auto = false }: { meal?: Meal; auto?: bool
             <Text className="muted">
               家里还没有菜谱。先记下一道常做的菜，之后的搭配会更合口味。
             </Text>
-            <Primary className="assistant-plan-action" onClick={() => p.go('capture')}>
+            <Primary className="assistant-plan-action" onClick={() => p.go('edit')}>
               添加第一道菜
             </Primary>
           </View>

@@ -11,6 +11,7 @@ const {
 
 const SAMPLE_PHOTOS = ['salad', 'bowl', 'soup', 'greens']
 const { defaultDietOptions } = require('./lib/diet.js')
+const { pantryItems } = require('./lib/pantry.js')
 const PHOTO_PATH = /^spaces\/([\w-]+)\/([\w-]+)\/[\w.-]+\.(?:jpg|jpeg|png|webp)$/i
 
 function publicSpace(space, actorId, now, reviewLimit, assistantLimit = 20) {
@@ -18,6 +19,7 @@ function publicSpace(space, actorId, now, reviewLimit, assistantLimit = 20) {
     me = memberOf(s, actorId),
     today = day(now)
   s.dietOptions ||= defaultDietOptions()
+  s.pantry = pantryItems(s, now)
   if (me.role === 'member') s.invites = []
   // Receipts contain quota and job state; clients only receive today's counters.
   s.limits = {
@@ -233,3 +235,4 @@ exports.createHandler = function createHandler(store, makeEnv, reviewer, assista
     throw new DomainError('UNKNOWN_ACTION', '不支持的接口')
   }
 }
+exports.publicSpace = publicSpace

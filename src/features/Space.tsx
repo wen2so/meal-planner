@@ -111,7 +111,6 @@ export default function SpacePage() {
         )
       })}
       <Link onClick={() => setForm('diet')}>饮食选项管理</Link>
-      <Link onClick={() => setForm('tags')}>菜谱标签管理</Link>
       <Link onClick={() => setAdvanced(!advanced)}>
         {advanced ? '收起餐桌设置' : '餐桌的小设置'}
       </Link>

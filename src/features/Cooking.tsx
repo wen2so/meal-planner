@@ -4,9 +4,8 @@ import Taro, { useDidShow, useDidHide } from '@tarojs/taro'
 import { usePlanner, useSpace } from '../services/context'
 import { useScopedState } from '../services/useScopedState'
 import { useAssistant } from '../services/useAssistant'
-import { requirements } from '../domain/recommend'
 import { canManageMeal } from '../domain'
-import { Primary, Link, Empty, Tag } from '../components/ui'
+import { Primary, Link, Empty, ErrorBanner, Tag } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { FoodMotion } from '../components/FoodMotion'
 export function CookingPage() {
@@ -19,6 +18,7 @@ export function CookingPage() {
   )
   const [dishId, setDishId] = useScopedState('cooking-current:' + m?.id, '')
   const [guideOpen, setGuideOpen] = useState(false)
+  const [error, setError] = useState('')
   const a = useAssistant({ kind: 'cooking.guide', mealId: m?.id })
   useEffect(() => {
     if (m?.status === 'cooking') void Taro.setKeepScreenOn({ keepScreenOn: true }).catch(() => {})
@@ -74,12 +74,7 @@ export function CookingPage() {
       </View>
       <View className="cooking-ingredients-box">
         <Text className="section-title">{d.name}</Text>
-        <Text className="muted">
-          {requirements([d], m.servings)
-            .map((i) => `${i.name} ${i.qty}${i.unit}`)
-            .join('、')}
-        </Text>
-        <Text className="small-muted">按本餐份数换算；步骤里写了数量的，也一起核对。</Text>
+        {!!d.description && <Text className="muted">{d.description}</Text>}
       </View>
       {d.steps.map((step, i) => (
         <Button
@@ -124,11 +119,24 @@ export function CookingPage() {
           </View>
         )}
       </View>
+      <ErrorBanner message={error} />
       <View className="sticky-actions">
-        <Primary onClick={() => p.go('complete', m.id)}>
-          {canFinish ? '做完了，核对消耗' : '查看本餐用量'}
-        </Primary>
-        {!canFinish && <Text className="small-muted">消耗和完成记录要发起人或管理员来核对。</Text>}
+        {canFinish && (
+          <Primary
+            disabled={p.busy}
+            onClick={async () => {
+              try {
+                setError('')
+                await p.run('meal.complete', { mealId: m.id, revision: m.revision })
+                p.go('complete', m.id)
+              } catch (e) {
+                setError((e as Error).message)
+              }
+            }}
+          >
+            吃过了
+          </Primary>
+        )}
         <Link onClick={() => p.goBackTo('meal')}>返回这餐菜单</Link>
       </View>
     </View>

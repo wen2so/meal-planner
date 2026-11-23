@@ -1,257 +1,77 @@
 import { useState } from 'react'
-import { View, Text, Button, Image, Input } from '@tarojs/components'
-import Taro from '@tarojs/taro'
-import { useScopedState } from '../services/useScopedState'
+import { View, Text, Button, Image } from '@tarojs/components'
 import { usePlanner, useSpace } from '../services/context'
 import { MealReviewCard } from '../components/MealReviewCard'
-import { Primary, Link, NavLink, Empty, Tag, confirm, notify, ErrorBanner } from '../components/ui'
+import { Primary, Link, NavLink, Empty, Tag, confirm, ErrorBanner } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { canManageMeal } from '../domain'
-import { requirements, available, ingredientKey } from '../domain/recommend'
 import { photoUrl } from '../services/photos'
 import { dateWithWeek, monthLabel } from '../services/format'
 import { usePageTitle } from '../services/pageTitle'
 import { FoodMotion } from '../components/FoodMotion'
+
 export function CompletePage() {
-  const p = usePlanner(),
-    s = useSpace(),
-    m = s.meals.find((m) => m.id === p.mealId)
-  const [actual, setActual, clearActual, stale] = useScopedState<Record<string, string>>(
-    'actual:' + m?.id,
-    {},
-    m?.revision
-  )
-  const [rating, setRating, clearRating] = useScopedState('rating:' + m?.id, '')
-  const [skip, setSkip, clearSkip] = useScopedState('skipStock:' + m?.id, false)
-  const [expanded, setExpanded] = useState(false),
-    [error, setError] = useState('')
-  usePageTitle(m?.status === 'completed' ? '用餐记录' : '完成用餐')
-  if (!m || !['cooking', 'completed'].includes(m.status))
+  const p = usePlanner()
+  const s = useSpace()
+  const meal = s.meals.find((item) => item.id === p.mealId)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const completed = meal?.status === 'completed'
+  usePageTitle(completed ? '用餐记录' : '吃过了')
+  if (!meal || !['cooking', 'completed'].includes(meal.status))
     return (
       <Empty
-        title="先确认这餐菜单"
-        action={{ label: '返回这一餐', onClick: () => p.go('meal', m?.id) }}
+        title="菜单还没定好"
+        action={{ label: '返回本餐菜单', onClick: () => p.goBackTo('meal') }}
       />
     )
-  const done = m.status === 'completed',
-    base = done ? m.consumed || [] : requirements(m.dishes, m.servings),
-    stock = available(s, Date.now())
-  const closers = s.members
-    .filter((member) => member.role !== 'member' || member.id === m.creatorId)
-    .map((member) => member.name)
-  const closerNames = closers.join('、') || '发起人或管理员'
-  function remind() {
-    if (!m) return
-    const message = `${dateWithWeek(m.date)} 的「${m.name}」做完啦，记得核对用量、把这一餐记下来～`
-    void Taro.setClipboardData({ data: message }).then(() => notify('提醒语已复制，粘贴给家人即可'))
-  }
-  const currentAmount = (i: (typeof base)[number]) =>
-    actual[ingredientKey(i)] === undefined ? i.qty : Number(actual[ingredientKey(i)])
-  const insufficient =
-    !done && !skip ? base.filter((i) => currentAmount(i) > (stock.get(ingredientKey(i)) || 0)) : []
-  async function complete() {
-    if (!m) return
-    const consumed = skip ? [] : base.map((i) => ({ ...i, qty: currentAmount(i) }))
-    if (
-      consumed.some(
-        (i) =>
-          !Number.isFinite(i.qty) || i.qty < 0 || i.qty > 100000 || actual[ingredientKey(i)] === ''
-      )
-    ) {
-      setError('请核对实际用量，未使用的食材填 0')
-      setExpanded(true)
-      return
-    }
+
+  async function finish() {
+    if (!meal || saving) return
+    setSaving(true)
+    setError('')
     try {
-      await p.run(
-        'meal.complete',
-        {
-          mealId: m.id,
-          revision: m.revision,
-          inventoryRevision: s.inventoryRevision || 0,
-          consumed,
-          feedback: rating,
-        },
-        '这一餐已记录'
-      )
-      clearActual()
-      clearRating()
-      clearSkip()
-      setError('')
+      await p.run('meal.complete', { mealId: meal.id, revision: meal.revision })
     } catch (e) {
       setError((e as Error).message)
-      setExpanded(true)
+    } finally {
+      setSaving(false)
     }
   }
   return (
     <View className="page-content has-sticky-actions">
       <View className="completion-heading">
-        {done ? <FoodMotion kind="success" /> : <Icon name="utensils" />}
-        <Text className="page-title">{done ? '这一餐，记下来了' : '做完了，记个账'}</Text>
+        {completed && <FoodMotion kind="success" />}
+        <Text className="page-title">{completed ? '这顿饭记下了' : '记下这顿饭'}</Text>
         <Text className="muted">
-          {dateWithWeek(m.date)} · {m.name} · {m.servings} 人份
+          {dateWithWeek(meal.date)} · {meal.name}
         </Text>
       </View>
       <View className="confirmed-menu">
-        {m.dishes.map((d) => (
+        {meal.dishes.map((dish) => (
           <Button
             className="menu-summary-row"
-            key={d.id}
-            onClick={() => p.go('detail', d.id, { origin: 'meal', mealId: m.id })}
+            key={dish.id}
+            onClick={() => p.go('detail', dish.id, { origin: 'meal', mealId: meal.id })}
           >
-            <Text>{d.name}</Text>
+            <Text className="menu-summary-name">{dish.name}</Text>
             <Icon name="chevron-right" />
           </Button>
         ))}
       </View>
-      <View className="consumption-summary">
-        <Text className="section-title">
-          {done
-            ? m.consumed?.length
-              ? '已记下实际用量'
-              : '本次未扣库存'
-            : skip
-              ? '只记录这次用餐'
-              : `核对 ${base.length} 项食材用量`}
-        </Text>
-        <Text className="muted">
-          {done
-            ? '菜谱和用量保留这一餐的版本。'
-            : skip
-              ? '本次食材余量保持原样，之后可盘点。'
-              : '已按份数填好。实际用量不一样就展开改。'}
-        </Text>
-      </View>
-      {stale && !done && (
-        <View className="inline-warning">
-          <Text>菜单改过了，按新配方核对已填的用量。</Text>
-          <Link onClick={clearActual}>按当前配方重填</Link>
-        </View>
-      )}
-      {!skip && (
-        <View>
-          <Link onClick={() => setExpanded(!expanded)}>
-            {done || expanded || insufficient.length ? '收起或展开' : '展开'}用量明细
-            {insufficient.length ? `（${insufficient.length} 项库存不足）` : ''}
-          </Link>
-          {(done || expanded || !!insufficient.length) &&
-            base.map((i) => (
-              <View
-                className={
-                  'consumption-row ' +
-                  (!done && currentAmount(i) > (stock.get(ingredientKey(i)) || 0)
-                    ? 'needs-stock'
-                    : '')
-                }
-                key={ingredientKey(i)}
-              >
-                <View className="stock-copy">
-                  <Text className="item-title">{i.name}</Text>
-                  {!done && (
-                    <Text className="small-muted">
-                      可用 {Math.round((stock.get(ingredientKey(i)) || 0) * 1000) / 1000} {i.unit} ·
-                      配方 {i.qty}
-                    </Text>
-                  )}
-                </View>
-                {done ? (
-                  <Text>
-                    {i.qty} {i.unit}
-                  </Text>
-                ) : (
-                  <View className="quantity-line">
-                    <Input
-                      className="inline-amount"
-                      type="digit"
-                      cursorSpacing={24}
-                      adjustPosition
-                      value={
-                        actual[ingredientKey(i)] === undefined
-                          ? String(i.qty)
-                          : String(actual[ingredientKey(i)])
-                      }
-                      onInput={(e) => setActual({ ...actual, [ingredientKey(i)]: e.detail.value })}
-                    />
-                    <Text>{i.unit}</Text>
-                  </View>
-                )}
-              </View>
-            ))}
-        </View>
-      )}
-      {!done && !!insufficient.length && (
-        <View className="inline-warning">
-          <Text>有些食材库存不够。补记采购，或改小用量，再完成这一餐。</Text>
-          <Link onClick={() => p.go('shopping', m.id)}>去补记采购</Link>
-        </View>
-      )}
-      {done ? (
-        <View className="card">
-          <Text className="section-title">这餐的感受</Text>
-          <Text className="muted">{m.feedback || '没有留下评价'}</Text>
-        </View>
-      ) : (
-        <View>
-          <Text className="section-title spaced">合不合心意？可以跳过</Text>
-          <View className="rating-row">
-            {['很喜欢', '还不错', '想换口味'].map((r) => (
-              <Button
-                key={r}
-                className={'rating-button ' + (rating === r ? 'selected' : '')}
-                onClick={() => setRating(rating === r ? '' : r)}
-              >
-                {r}
-              </Button>
-            ))}
-          </View>
-          <Link onClick={() => setSkip(!skip)}>
-            {skip ? '恢复记录实际用量' : '这次只记录用餐，食材之后盘点'}
-          </Link>
-        </View>
-      )}
-      {done && <MealReviewCard input={{ mealId: m.id, revision: m.revision }} />}
-      {done && canManageMeal(s, p.session.actorId, m) && (
-        <Link
-          className="danger-link"
-          onClick={async () => {
-            if (
-              await confirm(
-                '删除这条历史菜单？',
-                '只删用餐记录，当前库存不会退回，也不会再扣一次。'
-              )
-            ) {
-              await p.run('meal.delete', { mealId: m.id, revision: m.revision }, '用餐记录已删除')
-              p.go('history')
-            }
-          }}
-        >
-          删除这条记录
-        </Link>
-      )}
-      <ErrorBanner message={error} actionLabel="重试" onAction={() => void complete()} />
+      {!!meal.feedback && <Text className="muted">{meal.feedback}</Text>}
+      <ErrorBanner message={error} />
       <View className="sticky-actions">
-        {done ? (
-          <View>
-            <Primary
-              onClick={() =>
-                p.go('recommend', undefined, { fromMealId: m.id, newMeal: 'yes', mealId: '' })
-              }
-            >
-              再安排这一餐
-            </Primary>
-            <Link onClick={() => p.goTab('home')}>回到今天</Link>
-          </View>
-        ) : canManageMeal(s, p.session.actorId, m) ? (
-          <Primary disabled={p.busy || !!insufficient.length} onClick={() => void complete()}>
-            {skip ? '确认只记录用餐' : '确认消耗，完成这一餐'}
-          </Primary>
+        {completed ? (
+          <Primary onClick={() => p.goTab('home')}>回到今天</Primary>
         ) : (
-          <View>
-            <Text className="muted">要等 {closerNames} 核对用量，才能记下这一餐。</Text>
-            <Primary onClick={remind}>提醒 TA 核对用量</Primary>
-          </View>
+          canManageMeal(s, p.session.actorId, meal) && (
+            <Primary disabled={saving} onClick={() => void finish()}>
+              吃过了
+            </Primary>
+          )
         )}
-        <Link onClick={() => p.goBackTo('meal')}>返回这餐菜单</Link>
+        <Link onClick={() => p.goBackTo('meal')}>返回本餐菜单</Link>
       </View>
     </View>
   )
