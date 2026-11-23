@@ -20,9 +20,14 @@ export const PlanSchema = z.object({
         id: z.string().max(100).nullish(),
         name: z.string().trim().max(24).nullish(),
         reason: z.string().trim().max(100).nullish(),
-        recipe: SimpleRecipeSchema.extend({
-          category: SimpleRecipeSchema.shape.category.nullable(),
-        }).nullish(),
+        recipe: z
+          .object({
+            name: z.string().nullish(),
+            category: z.string().nullish(),
+            description: z.string().nullish(),
+            steps: z.array(z.string()).nullish(),
+          })
+          .nullish(),
       })
     )
     .min(1)

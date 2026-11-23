@@ -397,8 +397,22 @@ test('meal preferences follow the displayed meal and carry through a revision un
             summary: null,
             checks: null,
             dishes: [
-              { id: 'tofu', name: null, reason: null, recipe: null },
+              {
+                id: 'tofu',
+                name: null,
+                reason: null,
+                recipe: {
+                  name: '豆腐',
+                  category: null,
+                  description: null,
+                  steps: ['切块。', '蒸熟。'],
+                },
+              },
               { id: 'soup', name: '南瓜汤', reason: null, recipe: null },
+              {
+                id: null,
+                recipe: { name: '新菜', description: '没有写完的做法', steps: ['备料。'] },
+              },
             ],
           },
           { callId: 'plan-revise' }
@@ -461,6 +475,10 @@ test('meal preferences follow the displayed meal and carry through a revision un
     const revised = cardFor(await runFor(runtime, '汤换成南瓜汤', 'meal-2', { mealId: 'm1' }))
     assert.equal(revised.meal.preference, light)
     assert.equal(revised.meal.servings, 3)
+    assert.deepEqual(
+      revised.dishes.map((dish: { id: string }) => dish.id),
+      ['tofu', 'soup']
+    )
     assert.equal(contextAt(1).maxMinutes, 30)
     assert.deepEqual(contextAt(1).temporaryAvoids, ['花生'])
     assert.deepEqual(

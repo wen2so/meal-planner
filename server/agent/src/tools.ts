@@ -34,7 +34,6 @@ export interface PlannerOutput {
   checks: string[]
   dishes: {
     id?: string
-    name?: string
     reason?: string
     recipe?: Record<string, unknown>
   }[]

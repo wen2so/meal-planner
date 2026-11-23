@@ -7,7 +7,7 @@ import { assistantContext, intentAvoids } from '../../lib/assistant.js'
 import { stableJson } from '../../lib/commands.js'
 import { activeMeal, day, execute, mealOf, mealSlot, memberOf } from '../../lib/index.js'
 import { pantryItems } from '../../lib/pantry.js'
-import { PlanSchema, PhotoSchema, RecipePhotoSchema } from './agents'
+import { PlanSchema, PhotoSchema, RecipePhotoSchema, SimpleRecipeSchema } from './agents'
 import type { PlanOutput, PhotoOutput, RecipePhotoOutput } from './agents'
 import type { AgentStore, ApprovalRow, MessageRow, RunEventRow, RunRow, RunStatus } from './db'
 import type { RunEventHub } from './events'
@@ -1258,15 +1258,23 @@ export function createRuntime(options: RuntimeOptions): AgentRuntime {
     await auxRunner.run(plannerAgent, JSON.stringify(contextData), { maxTurns: 2, signal })
     const { plan } = captured
     if (!plan) throw agentError('AI_FORMAT', '模型没有提交方案，请再试一次')
+    const dishes: PlannerOutput['dishes'] = []
+    for (const draft of plan.dishes) {
+      const reason = draft.reason || undefined
+      if (draft.id) {
+        dishes.push({ id: draft.id, reason })
+        continue
+      }
+      const recipe = SimpleRecipeSchema.safeParse({
+        ...draft.recipe,
+        category: draft.recipe?.category?.trim() || undefined,
+      })
+      if (recipe.success) dishes.push({ recipe: recipe.data, reason })
+    }
     return {
       summary: plan.summary || '这样搭一桌',
       checks: plan.checks ?? [],
-      dishes: plan.dishes.map((dish) => ({
-        id: dish.id ?? undefined,
-        name: dish.name ?? undefined,
-        reason: dish.reason ?? undefined,
-        recipe: dish.recipe ?? undefined,
-      })),
+      dishes,
     }
   }
 
