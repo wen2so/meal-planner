@@ -217,7 +217,8 @@ export function createAgentService(deps: AgentServiceDeps) {
     const cards = messages
       .map((message) => parseJson<AgentCard | undefined>(message.cardJson, undefined))
       .filter((card): card is AgentCard => !!card)
-    const approvalRows = deps.db.listPendingApprovals(row.id)
+    const approvalRows =
+      row.status === 'waiting_approval' ? deps.db.listPendingApprovals(row.id) : []
     const approval = approvalCard(approvalRows)
     const approvals = approval
       ? [
@@ -697,12 +698,38 @@ export function createAgentService(deps: AgentServiceDeps) {
     }
   }
 
+  function expireApproval(run: RunRow): RunRow {
+    if (run.status !== 'waiting_approval') return run
+    const pending = deps.db.listPendingApprovals(run.id)
+    const nowValue = now()
+    const expired = pending.length
+      ? pending.some((row) => row.expiresAt <= nowValue)
+      : nowValue - run.updatedAt >= 10 * 60000
+    if (!expired) return run
+    const update = {
+      status: 'interrupted' as const,
+      stateJson: null,
+      errorCode: 'APPROVAL_EXPIRED',
+      errorMessage: '这次确认过期了，想继续可以再说一次',
+      updatedAt: nowValue,
+    }
+    deps.db.updateRun(run.id, update)
+    deps.hub.append(
+      run.id,
+      'failed',
+      { code: update.errorCode, message: update.errorMessage },
+      nowValue
+    )
+    return { ...run, ...update }
+  }
+
   async function approve(actorId: string, spaceId: string, data: Record<string, unknown>) {
     const runId = String(data.runId || '')
-    const run = deps.db.getRun(runId, spaceId, actorId)
-    if (!run) throw agentError('NOT_FOUND', '找不到这次对话')
+    const stored = deps.db.getRun(runId, spaceId, actorId)
+    if (!stored) throw agentError('NOT_FOUND', '找不到这次对话')
+    const run = expireApproval(stored)
     if (run.status !== 'waiting_approval' || !run.stateJson)
-      throw agentError('APPROVAL_EXPIRED', '这个确认已经处理过了')
+      throw agentError('APPROVAL_EXPIRED', run.errorMessage || '这个确认已经处理过了')
     if (run.agentVersion !== deps.agentVersion) {
       deps.db.updateRun(run.id, {
         status: 'failed',
@@ -714,8 +741,6 @@ export function createAgentService(deps: AgentServiceDeps) {
     }
     const pending = deps.db.listPendingApprovals(runId)
     if (!pending.length) throw agentError('APPROVAL_EXPIRED', '这个确认已经过期了')
-    if (pending.some((row) => row.expiresAt <= now()))
-      throw agentError('APPROVAL_EXPIRED', '这个确认已经过期了')
     const decisions = data.decisions as Record<string, unknown> | undefined
     if (!decisions || typeof decisions !== 'object') throw agentError('INVALID', '请确认每一项操作')
     for (const row of pending) {
@@ -988,7 +1013,7 @@ export function createAgentService(deps: AgentServiceDeps) {
       })
       run = deps.db.getRun(run.id, spaceId, actorId) as RunRow
     }
-    return { run: publicRun(run) }
+    return { run: publicRun(expireApproval(run)) }
   }
 
   async function getConversation(actorId: string, spaceId: string, data: Record<string, unknown>) {
@@ -998,7 +1023,7 @@ export function createAgentService(deps: AgentServiceDeps) {
       actorId
     )
     const messages = deps.db.listMessages(conversation.id, 100).map(messageWire)
-    const runs = deps.db.listRuns(conversation.id).slice().reverse()
+    const runs = deps.db.listRuns(conversation.id).reverse().map(expireApproval)
     const activeRun = runs.find((run) => ['running', 'waiting_approval'].includes(run.status))
     return {
       conversation: publicConversation(conversation),

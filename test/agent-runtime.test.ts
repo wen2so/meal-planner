@@ -92,7 +92,8 @@ async function setup(
   steps: unknown[],
   status: 'collecting' | 'cooking' = 'collecting',
   plannerSteps: unknown[] = [],
-  photoSteps: unknown[] = []
+  photoSteps: unknown[] = [],
+  now = Date.now
 ) {
   const dir = await mkdtemp(path.join(tmpdir(), 'agent-runtime-'))
   const store = new FileStore(path.join(dir, 'spaces'))
@@ -107,7 +108,8 @@ async function setup(
       AGENT_MAX_TURNS: '4',
       AGENT_VERSION: 'test',
     },
-    makeEnv: () => ({ now: Date.now(), id: () => crypto.randomUUID(), random: () => 0.5 }),
+    now,
+    makeEnv: () => ({ now: now(), id: () => crypto.randomUUID(), random: () => 0.5 }),
     dataDir: dir,
     models: {
       concierge: model,
@@ -317,6 +319,43 @@ test('agent creates a plan proposal and applies it', async () => {
     assert.deepEqual(space.meals[0].selections.other, ['d1'])
     assert.equal(space.meals[0].candidates?.length || 0, 0)
     assert.equal(space.meals[0].revision, 3)
+  } finally {
+    runtime.close()
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('a reopened chat drops expired approval requests and accepts a new message', async () => {
+  let now = NOW
+  const { dir, runtime, store } = await setup(
+    [
+      [functionCall('complete_meal', { mealId: 'm1' }, { callId: 'approval' })],
+      [assistantMessage('收到，继续说。')],
+    ],
+    'cooking',
+    [],
+    [],
+    () => now
+  )
+  try {
+    const paused = await runFor(runtime, '吃过了', 'pause')
+    assert.equal(paused.run.status, 'waiting_approval')
+    now = paused.run.approvals[0].expiresAt + 1000
+    const detail = await runtime.handle(
+      'agent.conversations.get',
+      { spaceId: 'home', data: { conversationId: paused.run.conversationId } },
+      ACTOR
+    )
+    assert.equal(detail.run, undefined)
+    const expired = await runtime.handle(
+      'agent.runs.get',
+      { spaceId: 'home', data: { runId: paused.run.id } },
+      ACTOR
+    )
+    assert.equal(expired.run.error.code, 'APPROVAL_EXPIRED')
+    assert.deepEqual(expired.run.approvals, [])
+    assert.equal((await runFor(runtime, '再聊聊', 'after-expiry')).run.status, 'completed')
+    assert.equal((await store.get('home')).meals[0].status, 'cooking')
   } finally {
     runtime.close()
     await rm(dir, { recursive: true, force: true })

@@ -804,7 +804,24 @@ export function useAgentChat() {
     } catch (e) {
       setError(errorMessage(e))
       setSending(false)
+      if ((e as { code?: string }).code === 'APPROVAL_EXPIRED') void refreshApproval(runId)
       return false
+    }
+  }
+  async function refreshApproval(runId: string) {
+    const requestedScope = scopeRef.current
+    try {
+      const next = await p.client.getAgentRun(runId)
+      if (
+        !mounted.current ||
+        scopeRef.current !== requestedScope ||
+        runRef.current?.id !== runId ||
+        runRef.current.status !== 'waiting_approval'
+      )
+        return
+      if (isTerminal(next.status)) finishFromRun(next)
+    } catch {
+      /* 回到首页时会再检查，也可以主动结束这次操作。 */
     }
   }
   async function cancel() {
@@ -901,16 +918,24 @@ export function useAgentChat() {
       stopFlush()
     }
   }, [scope, p.client])
+  const approvalExpiry =
+    run?.status === 'waiting_approval' ? run.approvals[0]?.expiresAt : undefined
+  useEffect(() => {
+    if (!run || !approvalExpiry) return
+    const timer = setTimeout(
+      () => void refreshApproval(run.id),
+      Math.max(0, approvalExpiry - Date.now() + 500)
+    )
+    return () => clearTimeout(timer)
+  }, [run?.id, approvalExpiry])
   useDidShow(() => {
     visible.current = true
     const current = runRef.current
-    if (
-      current &&
-      !isTerminal(current.status) &&
-      current.status !== 'waiting_approval' &&
-      !pollTimerRef.current &&
-      !streamRunRef.current
-    ) {
+    if (current?.status === 'waiting_approval') {
+      void refreshApproval(current.id)
+      return
+    }
+    if (current && !isTerminal(current.status) && !pollTimerRef.current && !streamRunRef.current) {
       if (failuresRef.current >= 2) startPolling(current.id)
       else subscribe(current.id, lastSeqRef.current, true)
     }

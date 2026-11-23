@@ -148,19 +148,21 @@ export function AgentChat() {
               />
             ))
           )}
-          {status === 'running' && (
+          {status === 'running' || status === 'waiting_approval' ? (
             <View className="agent-status">
               <View className="agent-status-dots">
                 <View />
                 <View />
                 <View />
               </View>
-              <Text>{chat.statusText || '正在想…'}</Text>
+              <Text>
+                {status === 'waiting_approval' ? '等你确认这一步' : chat.statusText || '正在想…'}
+              </Text>
               <Button className="link-button" onClick={() => void chat.cancel()}>
-                停下
+                {status === 'waiting_approval' ? '结束这次操作' : '停下'}
               </Button>
             </View>
-          )}
+          ) : null}
         </View>
       </ScrollView>
       <ErrorBanner
