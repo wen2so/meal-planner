@@ -1,14 +1,16 @@
+import { Button, Heading, Text } from './ui'
 import { Component, PropsWithChildren } from 'react'
-import { View, Text, Button } from '@tarojs/components'
+import { View } from '@tarojs/components'
+
 import { APP_NAME } from '../brand'
 
 export function RecoveryPanel({ onRetry }: { error?: Error; onRetry: () => void }) {
   return (
     <View className="app-shell page-content recovery">
-      <Text className="page-title">{APP_NAME}</Text>
-      <Text className="section-title">页面没能打开</Text>
-      <Text className="muted">看看网络通不通，再试一次。</Text>
-      <Button className="primary" onClick={onRetry}>
+      <Heading level={1}>{APP_NAME}</Heading>
+      <Heading level={3}>页面没能打开</Heading>
+      <Text tone="secondary">看看网络通不通，再试一次。</Text>
+      <Button variant="primary" block onClick={onRetry}>
         重新打开
       </Button>
     </View>

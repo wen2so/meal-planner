@@ -1,4 +1,5 @@
 import { Image } from '@tarojs/components'
+
 import { icons } from '../assets/icons'
 import type { IconName } from '../assets/icons'
 export type { IconName }

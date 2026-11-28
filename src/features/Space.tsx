@@ -1,16 +1,28 @@
 import { INPUT_LIMITS as L } from '../domain/validation'
 import { useRef, useState } from 'react'
-import { View, Text, Button, Switch } from '@tarojs/components'
+import { View } from '@tarojs/components'
 import Taro, { useRouter } from '@tarojs/taro'
 import { APP_NAME, APP_DESCRIPTION } from '../brand'
 import { usePlanner, useSpace } from '../services/context'
-import { Primary, Link, NavLink, FormSheet, Tag, confirm, notify } from '../components/ui'
 import { Icon } from '../components/Icon'
-import { COMMON_ALLERGENS, COMMON_PREFERENCES, splitTags } from '../services/constants'
+import { COMMON_PREFERENCES, splitTags } from '../services/constants'
 import { memberConstraints } from '../domain/foods'
 import { day } from '../domain'
 import { DietLibrary, TagLibrary } from '../components/DietLibrary'
 import { defaultDietOptions } from '../domain/diet'
+import {
+  Avatar,
+  Button,
+  FormSheet,
+  Heading,
+  List,
+  ListItem,
+  Section,
+  Text,
+  Token,
+  confirm,
+  notify,
+} from '../components/ui'
 
 export default function SpacePage() {
   const p = usePlanner(),
@@ -42,8 +54,7 @@ export default function SpacePage() {
     }
   }
   const canManage = me.role !== 'member'
-  const reviewStatus = s.aiReviewEnabled ? '自动点评已开启' : '自动点评还没开，可以在搭配页手动查看'
-  const reviewNote = `${reviewStatus}。饮食偏好你可以自己改；邀请和自动点评要管理员设置。`
+  const solo = s.members.length === 1
   const historyBefore = day(Date.now() - 365 * 86400000)
   const oldHistory = s.meals.filter(
     (m) => m.status === 'completed' && m.date < historyBefore
@@ -58,193 +69,200 @@ export default function SpacePage() {
   }
   return (
     <View className="page-content">
-      <Text className="page-title">我们的餐桌</Text>
-      <Text className="muted">一个小家，装下大家的拿手菜</Text>
-      <View className="card pale">
-        <Text className="section-title">{s.name}</Text>
-        <Text className="muted">
-          {s.dishes.filter((d) => !d.archived).length} 道菜品 · {s.members.length} 位成员 · 共同打理
-        </Text>
-        {canManage && <NavLink onClick={() => setForm('rename')}>编辑餐桌名称</NavLink>}
+      <View className="page-header">
+        <View className="page-header-copy">
+          <Heading level={1}>{s.name}</Heading>
+          <Text type="supporting">
+            {solo
+              ? `${s.dishes.filter((d) => !d.archived).length} 道家常菜`
+              : `一个小家，装下大家的拿手菜 · ${s.dishes.filter((d) => !d.archived).length} 道菜品 · ${s.members.length} 位成员`}
+          </Text>
+        </View>
       </View>
-      <View className="row between">
-        <Text className="section-title">一起吃饭的人</Text>
-        {canManage && (
-          <Link onClick={makeInvite}>
-            <Icon name="user-plus" className="inline-icon" />
-            {inviting ? '正在生成…' : '邀请成员'}
-          </Link>
-        )}
-      </View>
-      {s.members.map((m) => {
-        const constraints = memberConstraints(m),
-          labels = constraints.map((item) => item.label),
-          preferences = m.preferences.filter((item) => !item.startsWith('不吃')),
-          unknown = constraints.filter((item) => item.status === 'needs_review')
-        return (
-          <View key={m.id} className="card row between member-card">
-            <View className="row">
-              <Text className="avatar">{m.name.slice(0, 1)}</Text>
-              <View>
-                <View className="row">
-                  <Text className="item-title">
+      {canManage && (
+        <List>
+          <ListItem title="编辑餐桌名称" onClick={() => setForm('rename')} />
+        </List>
+      )}
+      <Section>
+        <View className="section-head">
+          <View className="section-copy">
+            <Heading level={3}>{solo ? '我的饮食偏好' : '一起吃饭的人'}</Heading>
+          </View>
+          {!solo && canManage && (
+            <Button
+              variant="ghost"
+              size="sm"
+              icon="user-plus"
+              isDisabled={inviting}
+              onClick={makeInvite}
+            >
+              {inviting ? '正在生成…' : '邀请成员'}
+            </Button>
+          )}
+        </View>
+        {s.members.map((m) => {
+          const constraints = memberConstraints(m),
+            labels = constraints.map((item) => item.label),
+            preferences = m.preferences.filter((item) => !item.startsWith('不吃')),
+            unknown = constraints.filter((item) => item.status === 'needs_review')
+          return (
+            <View key={m.id} className="member-row">
+              <Avatar name={m.name} />
+              <View className="member-copy">
+                <View className="member-line">
+                  <Heading level={4}>
                     {m.name}
-                    {m.id === me.id ? '（当前）' : ''}
-                  </Text>
-                  <Tag>
-                    {m.role === 'owner' ? '创建者' : m.role === 'admin' ? '管理员' : '成员'}
-                  </Tag>
+                    {solo ? '' : m.id === me.id ? '（当前）' : ''}
+                  </Heading>
+                  {!solo && (
+                    <Token>
+                      {m.role === 'owner' ? '创建者' : m.role === 'admin' ? '管理员' : '成员'}
+                    </Token>
+                  )}
                 </View>
-                <Text className="muted">{preferences.join(' · ') || '无特殊口味偏好'}</Text>
+                <Text className="member-meta">{preferences.join(' · ') || '无特殊口味偏好'}</Text>
                 {labels.length > 0 && (
-                  <Text className="small-muted block">禁忌：{labels.join('、')}</Text>
+                  <Text className="member-meta">禁忌：{labels.join('、')}</Text>
                 )}
                 {unknown.length > 0 && (
-                  <Text className="warning-text">
+                  <Text type="supporting" tone="warning">
                     有 {unknown.length} 项饮食限制无法识别，会影响点菜和推荐。
                   </Text>
                 )}
+                {m.id === me.id && (
+                  <View className="member-actions">
+                    <Button variant="ghost" onClick={() => setForm('profile')}>
+                      编辑我的偏好
+                    </Button>
+                  </View>
+                )}
               </View>
             </View>
-            {m.id === me.id && <NavLink onClick={() => setForm('profile')}>编辑我的偏好</NavLink>}
+          )
+        })}
+        <View className="member-actions">
+          <Button variant="ghost" onClick={() => setForm('diet')}>
+            饮食选项管理
+          </Button>
+        </View>
+      </Section>
+      <Section>
+        <View className="section-head">
+          <View className="section-copy">
+            <Heading level={3}>餐桌的小设置</Heading>
           </View>
-        )
-      })}
-      <Link onClick={() => setForm('diet')}>饮食选项管理</Link>
-      <Link onClick={() => setAdvanced(!advanced)}>
-        {advanced ? '收起餐桌设置' : '餐桌的小设置'}
-      </Link>
-      {advanced && (
-        <View>
-          {me.role !== 'owner' ? (
-            <Link
-              className="danger-link"
-              onClick={async () => {
-                if (
-                  await confirm(
-                    '退出餐桌',
-                    `退出「${s.name}」后，需要新的邀请才能再次加入。你在未确认餐次中的选择会一并移除；已记录的历史会保留在这张餐桌中。`
-                  )
-                ) {
-                  await p.run('member.remove', { id: me.id }, '已退出餐桌')
-                  p.goTab('home')
-                }
-              }}
-            >
-              <Icon name="log-out" className="inline-icon" />
-              退出这张餐桌
-            </Link>
-          ) : (
-            <Text className="local-note">先把创建者转让给其他成员，才能退出餐桌。</Text>
-          )}
-          <View className="card">
-            <Text className="section-title">这一餐的 AI 点评</Text>
-            <Text className="muted">
-              点评会看这餐的菜单、大家的饮食偏好、库存和最近吃过的饭。开启后，确认菜单时自动生成；也可以在搭配页手动查看。
-            </Text>
-            {me.role !== 'member' ? (
-              <View className="switch-row">
-                <View>
-                  <Text className="item-title">
-                    {s.aiReviewEnabled ? '自动点评已开启' : '自动点评已关闭'}
-                  </Text>
-                  <Text className="muted">确认菜单时自动生成；也可以在搭配页手动查看。</Text>
+          <Button variant="ghost" size="sm" onClick={() => setAdvanced(!advanced)}>
+            {advanced ? '收起' : '展开'}
+          </Button>
+        </View>
+        {advanced && (
+          <View>
+            {!solo &&
+              (me.role !== 'owner' ? (
+                <View className="member-actions">
+                  <Button
+                    variant="ghost"
+                    className="danger-link"
+                    onClick={async () => {
+                      if (
+                        await confirm(
+                          '退出餐桌',
+                          `退出「${s.name}」后，需要新的邀请才能再次加入。你在未确认餐次中的选择会一并移除；已记录的历史会保留在这张餐桌中。`
+                        )
+                      ) {
+                        await p.run('member.remove', { id: me.id }, '已退出餐桌')
+                        p.goTab('home')
+                      }
+                    }}
+                  >
+                    <Icon name="log-out" className="inline-icon" />
+                    退出这张餐桌
+                  </Button>
                 </View>
-                <Switch
-                  color="#b05b40"
-                  checked={!!s.aiReviewEnabled}
-                  onChange={(e) =>
-                    p.run(
-                      'space.aiReview',
-                      { enabled: e.detail.value },
-                      e.detail.value ? '已开启自动点评' : '已关闭自动点评'
-                    )
-                  }
-                />
-              </View>
-            ) : (
-              <Text className="small-muted">{reviewNote}</Text>
-            )}
-          </View>
-          <View className="card">
-            <Text className="section-title">我的餐桌</Text>
-            {p.session.spaces
-              .filter((x) => x.members.some((m) => m.id === me.id))
-              .map((x) => (
-                <Link
-                  key={x.id}
-                  onClick={async () => {
-                    await p.client.switchSpace(x.id)
-                    p.refresh()
-                    setInvite('')
-                    p.goTab('home')
-                    void notify('已切换到「' + x.name + '」')
-                  }}
-                >
-                  {x.id === s.id && <Icon name="check" className="inline-icon" />}
-                  {x.name}
-                </Link>
+              ) : (
+                <Text type="supporting">先把创建者转让给其他成员，才能退出餐桌。</Text>
               ))}
-            <Link onClick={() => setForm('create')}>
-              <Icon name="plus" className="inline-icon" />
-              创建另一张餐桌
-            </Link>
-            <Link onClick={() => setForm('join')}>
-              <Icon name="user-plus" className="inline-icon" />
-              使用邀请码加入
-            </Link>
-            {canManage && (
-              <Link
-                onClick={async () => {
-                  if (
-                    await confirm(
-                      '整理较旧的记录',
-                      '会清理较早的重复提交记录、库存变动和转盘记录，只保留最近一部分；菜谱、餐次和历史不会删除。'
-                    )
-                  )
-                    await p.run('space.compact', {}, '已整理较旧的记录')
-                }}
-              >
-                <Icon name="archive" className="inline-icon" />
-                整理较旧的记录
-              </Link>
+            {!solo && (
+              <View className="settings-block">
+                <Heading level={4}>我的餐桌</Heading>
+                {p.session.spaces
+                  .filter((x) => x.members.some((member) => member.id === me.id))
+                  .map((x) => (
+                    <ListItem
+                      key={x.id}
+                      title={x.name}
+                      onClick={async () => {
+                        await p.client.switchSpace(x.id)
+                        p.refresh()
+                        setInvite('')
+                        p.goTab('home')
+                        void notify('已切换到「' + x.name + '」')
+                      }}
+                      endContent={
+                        x.id === s.id ? (
+                          <Icon name="check" className="list-row-chevron" />
+                        ) : (
+                          <Icon name="chevron-right" className="list-row-chevron" />
+                        )
+                      }
+                    />
+                  ))}
+                <ListItem title="创建另一张餐桌" icon="plus" onClick={() => setForm('create')} />
+                <ListItem title="使用邀请码加入" icon="user-plus" onClick={() => setForm('join')} />
+              </View>
             )}
-            {canManage && oldHistory > 0 && (
-              <Link
-                className="danger-link"
-                onClick={async () => {
-                  if (
-                    await confirm(
-                      '清理一年前的用餐记录',
-                      `会删除 ${oldHistory} 条一年前的已完成用餐记录，无法恢复；菜谱、库存和最近一年的历史不受影响。`
+            <View className="settings-block">
+              <Heading level={4}>整理数据</Heading>
+              {canManage && (
+                <ListItem
+                  title="整理较旧的记录"
+                  icon="archive"
+                  onClick={async () => {
+                    if (
+                      await confirm(
+                        '整理较旧的记录',
+                        '会清理较早的重复提交记录、库存变动和转盘记录，只保留最近一部分；菜谱、餐次和历史不会删除。'
+                      )
                     )
-                  )
-                    await p.run(
-                      'meal.pruneHistory',
-                      { before: historyBefore },
-                      '已清理较早的用餐记录'
+                      await p.run('space.compact', {}, '已整理较旧的记录')
+                  }}
+                />
+              )}
+              {canManage && oldHistory > 0 && (
+                <ListItem
+                  title={`清理一年前的用餐记录（${oldHistory}）`}
+                  icon="history"
+                  onClick={async () => {
+                    if (
+                      await confirm(
+                        '清理一年前的用餐记录',
+                        `会删除 ${oldHistory} 条一年前的已完成用餐记录，无法恢复；菜谱、库存和最近一年的历史不受影响。`
+                      )
                     )
-                }}
-              >
-                <Icon name="history" className="inline-icon" />
-                清理一年前的用餐记录（{oldHistory}）
-              </Link>
-            )}
-          </View>
-          {me.role === 'owner' && (
-            <View className="card">
-              <Text className="section-title">成员权限管理</Text>
-              <Text className="field-help">
-                移除成员会清空 TA 在未确认餐次中的选择；如果没有人就餐，该餐次会取消。
-              </Text>
-              {s.members
-                .filter((m) => m.id !== me.id)
-                .map((m) => (
-                  <View key={m.id} className="member-admin-row">
-                    <View className="row between">
+                      await p.run(
+                        'meal.pruneHistory',
+                        { before: historyBefore },
+                        '已清理较早的用餐记录'
+                      )
+                  }}
+                />
+              )}
+            </View>
+            {!solo && me.role === 'owner' && (
+              <View className="settings-block">
+                <Heading level={4}>成员权限管理</Heading>
+                <Text type="supporting">
+                  移除成员会清空 TA 在未确认餐次中的选择；如果没有人就餐，该餐次会取消。
+                </Text>
+                {s.members
+                  .filter((m) => m.id !== me.id)
+                  .map((m) => (
+                    <View key={m.id} className="admin-row">
                       <Text>{m.name}</Text>
                       <View className="row">
-                        <Link
+                        <Button
+                          variant="ghost"
                           onClick={() =>
                             p.run(
                               'member.update',
@@ -257,8 +275,9 @@ export default function SpacePage() {
                           }
                         >
                           {m.role === 'admin' ? '取消管理员' : '设为管理员'}
-                        </Link>
-                        <Link
+                        </Button>
+                        <Button
+                          variant="ghost"
                           className="danger-link"
                           onClick={async () => {
                             if (
@@ -271,34 +290,35 @@ export default function SpacePage() {
                           }}
                         >
                           移除
-                        </Link>
+                        </Button>
                       </View>
-                    </View>
-                    <Link
-                      className="danger-link"
-                      onClick={async () => {
-                        if (
-                          await confirm(
-                            '转让创建者',
-                            `确认把创建者转让给 ${m.name}？你会变为管理员，之后不能再直接移除成员。`
+                      <Button
+                        variant="ghost"
+                        className="danger-link"
+                        onClick={async () => {
+                          if (
+                            await confirm(
+                              '转让创建者',
+                              `确认把创建者转让给 ${m.name}？你会变为管理员，之后不能再直接移除成员。`
+                            )
                           )
-                        )
-                          await p.run('space.transfer', { id: m.id }, '已转让创建者')
-                      }}
-                    >
-                      <Icon name="move-right" className="inline-icon" />
-                      转让创建者
-                    </Link>
-                  </View>
-                ))}
-            </View>
-          )}
-        </View>
-      )}
+                            await p.run('space.transfer', { id: m.id }, '已转让创建者')
+                        }}
+                      >
+                        <Icon name="move-right" className="inline-icon" />
+                        转让创建者
+                      </Button>
+                    </View>
+                  ))}
+              </View>
+            )}
+          </View>
+        )}
+      </Section>
       {invite && (
-        <View className="card pale">
-          <Text className="section-title">邀请码已生成</Text>
-          <Text className="muted">
+        <View className="invite-card">
+          <Heading level={3}>邀请码已生成</Heading>
+          <Text type="supporting">
             24 小时内有效，只能用一次。
             {inviteInfo
               ? inviteHours > 0
@@ -312,21 +332,23 @@ export default function SpacePage() {
           <Text className="invite-code">
             {s.id}|{invite}
           </Text>
-          <Primary
+          <Button
+            variant="primary"
+            block
+            icon="copy-white"
             onClick={() =>
               Taro.setClipboardData({ data: s.id + '|' + invite }).then(() =>
                 notify('邀请码已复制')
               )
             }
           >
-            <Icon name="copy-white" className="button-icon" />
             复制邀请码
-          </Primary>
-          <Button className="primary share-button" openType="share">
-            <Icon name="share-2" className="button-icon" />
+          </Button>
+          <Button variant="secondary" block icon="share-2-green" openType="share">
             通过微信分享邀请
           </Button>
-          <Link
+          <Button
+            variant="ghost"
             onClick={async () => {
               if (await confirm('撤销邀请', '所有未使用的邀请码会立即失效。')) {
                 await p.run('space.revokeInvites', {}, '已撤销未使用的邀请')
@@ -335,17 +357,19 @@ export default function SpacePage() {
             }}
           >
             撤销所有未使用的邀请
-          </Link>
+          </Button>
         </View>
       )}
-      <View className="card">
-        <Text className="section-title">关于 {APP_NAME}</Text>
-        <Text className="muted">{APP_DESCRIPTION}</Text>
-        <Text className="small-muted block spaced-small">
+      <Section>
+        <Heading level={3}>关于 {APP_NAME}</Heading>
+        <Text type="body" tone="secondary" className="spaced-small">
+          {APP_DESCRIPTION}
+        </Text>
+        <Text type="supporting" className="spaced-small">
           天气数据来自 Open-Meteo；推荐仅作参考，特殊饮食以医生建议为准。
         </Text>
-      </View>
-      <Text className="local-note">家人加入后，可以一起维护菜单、库存和用餐记录。</Text>
+      </Section>
+      {!solo && <Text type="supporting">家人加入后，可以一起维护菜单、库存和用餐记录。</Text>}
       {form === 'rename' && (
         <FormSheet
           title="餐桌名称"

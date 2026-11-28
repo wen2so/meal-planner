@@ -1,0 +1,483 @@
+/*
+ * Astryx 组件样式补充：Text / Heading / Badge / List / ToggleButton / TextInput 等。
+ * 组件实现见 src/components/ui.tsx。
+ */
+
+/* ---------- Text / Heading ---------- */
+.text {
+  display: block;
+  color: inherit;
+  font-size: var(--text-body-size);
+  font-weight: var(--text-body-weight);
+  line-height: var(--text-body-leading);
+}
+
+.text-large {
+  font-size: var(--text-large-size);
+  font-weight: var(--text-large-weight);
+  line-height: var(--text-large-leading);
+}
+
+.text-label {
+  font-size: var(--text-label-size);
+  font-weight: var(--text-label-weight);
+  line-height: var(--text-label-leading);
+}
+
+.text-supporting {
+  font-size: var(--text-supporting-size);
+  font-weight: var(--text-supporting-weight);
+  line-height: var(--text-supporting-leading);
+}
+
+.text-display-2 {
+  font-size: var(--text-display-2-size);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--text-display-2-leading);
+}
+
+.text-display-3 {
+  font-size: var(--text-display-3-size);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--text-display-3-leading);
+}
+
+.text-tone-primary {
+  color: var(--color-text-primary);
+}
+
+.text-tone-secondary {
+  color: var(--color-text-secondary);
+}
+
+.text-tone-disabled {
+  color: var(--color-text-disabled);
+}
+
+.text-tone-accent {
+  color: var(--color-text-accent);
+}
+
+.text-tone-success {
+  color: var(--color-text-success);
+}
+
+.text-tone-warning {
+  color: var(--color-text-warning);
+}
+
+.text-tone-error {
+  color: var(--color-text-error);
+}
+
+.text-weight-normal {
+  font-weight: var(--font-weight-normal);
+}
+
+.text-weight-medium {
+  font-weight: var(--font-weight-medium);
+}
+
+.text-weight-semibold {
+  font-weight: var(--font-weight-semibold);
+}
+
+.text-weight-bold {
+  font-weight: var(--font-weight-bold);
+}
+
+.heading {
+  display: block;
+  margin: 0;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-heading);
+  font-weight: var(--font-weight-semibold);
+}
+
+.heading-1 {
+  font-size: var(--text-heading-1-size);
+  line-height: var(--text-heading-1-leading);
+}
+
+.heading-2 {
+  font-size: var(--text-heading-2-size);
+  line-height: var(--text-heading-2-leading);
+}
+
+.heading-3 {
+  font-size: var(--text-heading-3-size);
+  line-height: var(--text-heading-3-leading);
+}
+
+.heading-4 {
+  font-size: var(--text-heading-4-size);
+  line-height: var(--text-heading-4-leading);
+}
+
+.heading-5 {
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+}
+
+.heading-6 {
+  font-size: var(--font-size-xs);
+  line-height: 1.6;
+}
+
+.heading-display-1 {
+  font-size: var(--font-size-5xl);
+  font-weight: var(--font-weight-normal);
+  line-height: 1.2459;
+}
+
+.heading-display-2 {
+  font-size: var(--font-size-4xl);
+  font-weight: var(--font-weight-normal);
+  line-height: 1.2245;
+}
+
+.heading-display-3 {
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-weight-normal);
+  line-height: 1.2308;
+}
+
+/* ---------- Badge ---------- */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  padding: 1px var(--spacing-2);
+  border-radius: var(--radius-full);
+  background: var(--color-background-muted);
+  color: var(--color-text-secondary);
+}
+
+.badge-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.badge-label {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  line-height: 1.6;
+}
+
+.badge-info {
+  background: var(--color-accent-muted);
+  color: var(--color-text-accent);
+}
+
+.badge-success {
+  background: var(--color-success-muted);
+  color: var(--color-text-success);
+}
+
+.badge-warning {
+  background: var(--color-warning-muted);
+  color: var(--color-text-warning);
+}
+
+.badge-error {
+  background: var(--color-error-muted);
+  color: var(--color-text-error);
+}
+
+/* ---------- List / ListItem ---------- */
+.list {
+  display: block;
+}
+
+.list-item {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--spacing-3) 0;
+  text-align: left;
+}
+
+.list-dividers .list-item {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.list-dividers .list-item:last-child {
+  border-bottom: 0;
+}
+
+.list-item-button:active {
+  background: var(--color-overlay-hover);
+}
+
+.list-item-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.list-item-copy {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--spacing-0-5);
+}
+
+.list-item-title {
+  font-size: var(--text-body-size);
+  font-weight: var(--font-weight-medium);
+  line-height: 1.4286;
+}
+
+.list-item-description {
+  color: var(--color-text-secondary);
+  font-size: var(--text-supporting-size);
+  line-height: 1.55;
+}
+
+.list-item-chevron {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+/* ---------- ToggleButton / ToggleButtonGroup ---------- */
+.toggle {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-1);
+  min-height: 40px;
+  padding: 0 var(--spacing-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-background-surface);
+  color: var(--color-text-secondary);
+  font-size: var(--text-supporting-size);
+  font-weight: var(--font-weight-medium);
+}
+
+.toggle.selected {
+  border-color: var(--color-accent);
+  background: var(--color-accent-muted);
+  color: var(--color-text-accent);
+}
+
+.toggle-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.toggle-group {
+  display: flex;
+  gap: var(--spacing-1);
+  padding: var(--spacing-1);
+  border-radius: var(--radius-container);
+  background: var(--color-background-muted);
+}
+
+.toggle-group .toggle {
+  flex: 1;
+  border-color: transparent;
+  border-radius: var(--radius-element);
+  background: transparent;
+}
+
+.toggle-group .toggle.selected {
+  border-color: transparent;
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-low);
+}
+
+/* ---------- TextInput / TextArea ---------- */
+.text-input {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--spacing-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-element);
+  background: var(--color-background-surface);
+}
+
+.text-input-control {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: var(--text-body-size);
+}
+
+.text-input-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.text-input-clear {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+}
+
+.text-input-error {
+  border-color: var(--color-error);
+  box-shadow: var(--shadow-inset-error);
+}
+
+.text-input-warning {
+  border-color: var(--color-warning);
+}
+
+.text-input-disabled {
+  background: var(--color-background-muted);
+  color: var(--color-text-disabled);
+}
+
+.textarea-input {
+  display: block;
+  padding: var(--spacing-2) var(--spacing-3);
+  line-height: 1.6;
+}
+
+.picker-field {
+  justify-content: space-between;
+}
+
+.field-label {
+  display: block;
+  margin-bottom: var(--spacing-2);
+  font-size: var(--text-label-size);
+  font-weight: var(--text-label-weight);
+  line-height: 1.4286;
+}
+
+.field-description {
+  display: block;
+  margin-bottom: var(--spacing-1-5);
+  color: var(--color-text-secondary);
+  font-size: var(--text-supporting-size);
+  line-height: 1.55;
+}
+
+.field-error,
+.field-warning,
+.field-success {
+  display: block;
+  margin-top: var(--spacing-1-5);
+  font-size: var(--text-supporting-size);
+  line-height: 1.55;
+}
+
+.field-error {
+  color: var(--color-text-error);
+}
+
+.field-warning {
+  color: var(--color-text-warning);
+}
+
+.field-success {
+  color: var(--color-text-success);
+}
+
+.empty-state-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2);
+  margin-top: var(--spacing-5);
+}
+
+.empty-state-compact {
+  padding: var(--spacing-6) var(--spacing-4);
+}
+
+.banner-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  width: 100%;
+}
+
+.banner-body {
+  display: block;
+  margin-top: var(--spacing-2);
+}
+/* 补充：图标按钮危险变体与行内图标 */
+.icon-btn-destructive {
+  color: var(--color-text-error);
+}
+
+.inline-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.recovery {
+  padding-top: var(--spacing-12);
+}
+
+.form-sheet {
+  display: flex;
+}
+
+.pantry-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.pantry-field .field {
+  margin: 0;
+}
+
+.text-supporting {
+  color: var(--color-text-secondary);
+}
+
+.catalog-tools .field {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.banner .btn-ghost {
+  color: inherit;
+}
+
+.assistant-input-row .field {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.chat-status .text {
+  color: inherit;
+}
+
+.section > .heading {
+  margin-bottom: var(--spacing-2);
+}
+
+.card-muted {
+  background: var(--color-background-muted);
+  border-color: transparent;
+}
+
+/* 图标基础尺寸：具体容器可以再覆盖。 */
+.ui-icon {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  vertical-align: middle;
+}

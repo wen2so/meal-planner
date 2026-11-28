@@ -49,7 +49,7 @@
 - `src/pages/` / `services/navigation.ts`：原生路由、页面标题与参数；`components/PageFrame.tsx` 提供启动、分享、餐次上下文及浮动菜单。
 - `src/services/provider.tsx`：唯一会话、前台轮询、资源操作状态与餐桌隔离；原生页面始终挂载，启动等待放在页面内。
 - `src/components/DishCatalog.tsx` / `MealBasket.tsx`：共享分类列表与餐次选择，角标始终表示去重菜数，批量动作只影响本人。
-- `src/styles/`：基础、表单、分类与业务流程样式。字体使用 px，避免小屏按比例缩小触控和字号。
+- `src/styles/`：`tokens.css` 是唯一设计令牌来源，`ui.css` / `astryx.css` 放组件样式，`pages.css` / `chat.css` 放页面样式。字体使用 px，避免小屏按比例缩小触控和字号。界面遵循 Astryx，见 `docs/astryx-ui.md`。
 - `src/services/client.ts`：`PlannerClient` 接口，由 `RemoteClient` 实现。
 - `src/services/remote.ts`：`RemoteClient`，负责微信登录、Bearer 令牌、HTTPS API、base64 图片上传和会话缓存；不得直接访问服务器数据目录。
 - `src/services/session.ts`：客户端会话类型（当前空间、成员身份、空间列表）。
@@ -123,8 +123,8 @@
 - 界面图标统一使用 Lucide，禁止再用 `♥ / ✓ / ＋ / ›` 等文字符号或 emoji 当按钮图标。
 - 新图标：在 `scripts/generate-icons.cjs` 的清单中加入 Lucide 名称和颜色 → `npm run icons` → 在组件中使用 `IconName`。提交生成的 PNG 与 `src/assets/icons.ts`。
 - 微信小程序对 SVG / Data URI 支持不稳定，Taro 配置使用 `imageUrlLoaderOption.limit: -1` 强制输出 PNG 文件；不要改成内联。
-- 共享 UI 原语在 `src/components/ui.tsx`：`Primary`、`Link`（支持 `disabled`）、`NavLink`、`Tag`、`Empty`、`FormSheet`、`ErrorBanner`（失败常驻页面并带重试动作）。优先复用，保持一致。
-- 做饭和完成页的主操作放在 `.sticky-actions`。写操作失败用 `ErrorBanner` 保留提示。
+- 共享 UI 组件在 `src/components/ui.tsx`，按 Astryx 组件集原生实现：`Button`、`IconButton`、`Badge`、`Token`、`Banner`、`EmptyState`、`Heading`、`Text`、`Section`、`List` / `ListItem`、`Field`、`TextInput`、`TextArea`、`BottomSheet`、`ToggleButton` / `ToggleButtonGroup`，以及由它们组合的 `FormSheet`。不要新增 `Primary`、`Tag`、`Empty` 这类旧封装。
+- 做饭和完成页的主操作放在 `.sticky-bar`。写操作失败用 `Banner status="error"` 保留提示与下一步。
 - 主链路的「返回这一餐」用 `p.goBackTo('meal')` 回退到页面栈中最近的餐次页，不要用 `p.go('meal')` 反复压栈。
 - 不要在 `<Text>` 中嵌套 `<Icon>`、`<View>`、`<Tag>` 或 `<Button>`（微信 WXML 不支持）；用 `View` / `icon-text` 包一层。
 
@@ -162,4 +162,5 @@
 - `docs/copywriting.md`：界面文案「说人话」原则与 AI 腔黑名单。
 - `docs/deployment.md`：本机微信开发、配置与交互验收。
 - `docs/validation.md`：最近一次本地验证记录。
+- `docs/astryx-ui.md`：Astryx 组件映射、样式令牌与页面结构约定。
 - `docs/assets.md`、`THIRD_PARTY_NOTICES.md`：素材与 Lucide 许可。

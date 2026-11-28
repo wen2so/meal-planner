@@ -87,6 +87,13 @@ export interface AgentMessage {
   createdAt: number
 }
 
+export interface AgentToolCall {
+  id: string
+  tool: string
+  title: string
+  phase: 'start' | 'done'
+}
+
 export interface AgentApproval {
   id: string
   items: { decisionId: string; title: string; detail: string }[]

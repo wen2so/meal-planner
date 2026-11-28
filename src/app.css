@@ -1,7 +1,5 @@
-@import './styles/base.css';
-@import './styles/forms.css';
-@import './styles/catalog.css';
-@import './styles/flows.css';
-
-@import './styles/basket.css';
-@import './styles/peach.css';
+@import './styles/tokens.css';
+@import './styles/ui.css';
+@import './styles/astryx.css';
+@import './styles/pages.css';
+@import './styles/chat.css';

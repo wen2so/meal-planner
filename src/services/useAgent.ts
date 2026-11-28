@@ -9,6 +9,7 @@ import type {
   AgentMessage,
   AgentRun,
   AgentRunInput,
+  AgentToolCall,
   AgentStreamHandlers,
 } from '../domain/agent'
 import { newId } from './ids'
@@ -47,6 +48,14 @@ function errorMessage(error: unknown) {
   const message = (error as Error)?.message
   return typeof message === 'string' && message ? message : '网络不太顺，稍后再试'
 }
+function toolCallOf(data: unknown): AgentToolCall | null {
+  const row = record(data)
+  const tool = text(row.tool)
+  const phase = row.phase === 'done' ? 'done' : row.phase === 'start' ? 'start' : ''
+  if (!tool || !phase) return null
+  return { id: tool + ':' + phase, tool, title: text(row.title) || tool, phase }
+}
+
 function stepText(data: unknown) {
   if (typeof data === 'string') return data
   const row = record(data)
@@ -147,6 +156,7 @@ export function useAgentChat() {
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const [statusText, setStatusText] = useState('')
+  const [toolCalls, setToolCalls] = useState<AgentToolCall[]>([])
   const [streamingId, setStreamingId] = useState('')
   const [photos, setPhotos] = useState<Record<string, string>>({})
   const [applied, setApplied] = useState<Record<string, string>>({})
@@ -238,6 +248,7 @@ export function useAgentChat() {
     setSending(false)
     setError('')
     setStatusText('')
+    setToolCalls([])
     setStreamingId('')
     setPhotos({})
     setApplied({})
@@ -258,6 +269,20 @@ export function useAgentChat() {
     } catch {
       /* 列表刷新失败不打断当前对话 */
     }
+  }
+  function applyToolCall(call: AgentToolCall) {
+    setToolCalls((old) => {
+      const next = [...old]
+      const index = [...next]
+        .reverse()
+        .findIndex((item) => item.tool === call.tool && item.phase === 'start')
+      if (call.phase === 'done' && index >= 0) {
+        const at = next.length - 1 - index
+        next[at] = { ...next[at], phase: 'done', title: call.title || next[at].title }
+        return next
+      }
+      return [...next, { ...call, id: call.id + ':' + next.length }].slice(-30)
+    })
   }
   function appendCard(card: AgentCard, runId?: string) {
     const key = cardKey(card)
@@ -500,6 +525,8 @@ export function useAgentChat() {
     if (event.type === 'step') {
       const value = stepText(event.data)
       if (value) setStatusText(value)
+      const call = toolCallOf(event.data)
+      if (call) applyToolCall(call)
       return
     }
     if (event.type === 'token') {
@@ -593,7 +620,26 @@ export function useAgentChat() {
     const next = runOf(event.data)
     if (next) syncRun(next)
   }
+  async function restoreToolCalls(runId: string, seq: number) {
+    const requestedScope = scopeRef.current
+    let close: (() => void) | null = null
+    try {
+      close = await p.client.openAgentEventStream(runId, 0, {
+        onEvent(event) {
+          if (event.type !== 'step' || !alive(seq, requestedScope)) return
+          const call = toolCallOf(event.data)
+          if (call) applyToolCall(call)
+        },
+        onError() {},
+        onClose() {},
+      })
+      setTimeout(() => close?.(), 2000)
+    } catch {
+      /* 旧运行事件可能已被清理 */
+    }
+  }
   async function openConversation(id: string, seq: number) {
+    setToolCalls([])
     const requestedScope = scopeRef.current
     detailSeq.current++
     const detail = await p.client.getAgentConversation(id)
@@ -612,12 +658,14 @@ export function useAgentChat() {
     lastSeqRef.current = 0
     const active = detail.run && !isTerminal(detail.run.status)
     const waiting = detail.run?.status === 'waiting_approval'
+    const lastRunId = [...detail.messages].reverse().find((message) => message.runId)?.runId
     terminalRef.current = !active || waiting
     setSending(!!active && !waiting)
     if (active && !waiting) {
       failuresRef.current = 0
       subscribe(detail.run!.id, 0)
     } else {
+      if (lastRunId) void restoreToolCalls(lastRunId, seq)
       if (waiting)
         detail.run!.approvals?.forEach((approval) =>
           ensureApprovalMessage(approval, detail.run!.id)
@@ -688,6 +736,7 @@ export function useAgentChat() {
     subscribe(result.run.id, 0)
   }
   async function send(value: string, context: TextContext = {}) {
+    setToolCalls([])
     const trimmed = value.trim()
     if (!trimmed || sending || isActive(runRef.current?.status)) return false
     detailSeq.current++
@@ -735,6 +784,7 @@ export function useAgentChat() {
     }
   }
   async function sendPhoto(photo: string, photoKind: 'stock' | 'recipe' = 'stock') {
+    setToolCalls([])
     if (!photo || sending || isActive(runRef.current?.status)) return false
     detailSeq.current++
     const localIdValue = localId('user')
@@ -892,6 +942,7 @@ export function useAgentChat() {
     setSending(false)
     setError('')
     setStatusText('')
+    setToolCalls([])
     setStreamingId('')
     setPhotos({})
     setApplied({})
@@ -968,6 +1019,7 @@ export function useAgentChat() {
     sending,
     error,
     statusText,
+    toolCalls,
     streamingId,
     photos,
     applied,

@@ -1,20 +1,25 @@
-import { Button, Text, View } from '@tarojs/components'
+import { View } from '@tarojs/components'
 import { usePlanner, useSpace } from '../services/context'
-import { Icon } from '../components/Icon'
+import { Avatar, Heading, List, ListItem, Section, Text, Token } from '../components/ui'
 
 export function ProfilePage() {
   const p = usePlanner()
   const space = useSpace()
   const me = space.members.find((member) => member.id === p.session.actorId)!
+  const solo = space.members.length === 1
   const rows = [
+    ...(solo
+      ? []
+      : [
+          {
+            title: '我们的餐桌',
+            description: space.members.length + ' 位家人，一起选菜',
+            icon: 'people' as const,
+            click: () => p.go('settings'),
+          },
+        ]),
     {
-      title: '我们的餐桌',
-      description: space.members.length + ' 位家人，一起选菜',
-      icon: 'people' as const,
-      click: () => p.go('settings'),
-    },
-    {
-      title: '一起吃过的饭',
+      title: '吃过的饭',
       description: '做过的菜，和当时的评价',
       icon: 'history' as const,
       click: () => p.go('history'),
@@ -32,45 +37,48 @@ export function ProfilePage() {
       click: () => p.go('settings', undefined, { form: 'diet' }),
     },
   ]
+  const taste = me.preferences.filter((item) => !item.startsWith('不吃'))
   return (
-    <View className="page-content profile-page">
-      <View className="profile-v3-heading">
-        <Text className="avatar">{me.name.slice(0, 1)}</Text>
-        <View className="profile-copy">
-          <Text className="page-title">{me.name}</Text>
+    <View className="page-content">
+      <View className="profile-header">
+        <Avatar name={me.name} className="profile-avatar" />
+        <View className="profile-name">
+          <Heading level={1}>{me.name}</Heading>
+          <Text type="supporting">这顿饭，从记住你的口味开始</Text>
         </View>
-        <View className="profile-mini-peach">
-          <View className="mini-peach-leaf" />
-          <View className="mini-peach-face" />
+        <View className="profile-mascot">
+          <View className="mascot-leaf" />
+          <View className="mascot-face" />
         </View>
       </View>
-      <View className="profile-taste">
+      <View className="taste-card">
         <View className="row between">
-          <Text className="section-title">记住你喜欢的</Text>
-          <Button
-            className="link-button"
-            onClick={() => p.go('settings', undefined, { form: 'profile' })}
-          >
-            去设置
-          </Button>
+          <Heading level={3}>记住你喜欢的</Heading>
+          <View className="row">
+            <Token icon="heart">{taste.length} 项</Token>
+          </View>
         </View>
-        <Text className="muted">
-          {me.preferences.filter((item) => !item.startsWith('不吃')).join(' · ') ||
-            '告诉小桃你的口味'}
-        </Text>
+        <Text tone="secondary">{taste.join(' · ') || '告诉小桃你的口味'}</Text>
       </View>
-      <View className="profile-v3-menu">
-        {rows.map((item) => (
-          <Button className="profile-v3-row" key={item.title} onClick={item.click}>
-            <Icon name={item.icon} />
-            <View className="profile-copy">
-              <Text>{item.title}</Text>
-              {!!item.description && <Text className="small-muted">{item.description}</Text>}
-            </View>
-            <Icon name="chevron-right" />
-          </Button>
+      <List>
+        {rows.map((row) => (
+          <ListItem
+            key={row.title}
+            icon={row.icon}
+            title={row.title}
+            description={row.description}
+            onClick={row.click}
+          />
         ))}
-      </View>
+      </List>
+      <Section>
+        <Heading level={3}>关于</Heading>
+        <Text type="supporting" className="spaced-small">
+          {solo
+            ? '天气与推荐只作参考，特殊饮食请以医生建议为准。'
+            : '家人加入后，可以一起维护菜单、库存和用餐记录。天气与推荐只作参考，特殊饮食请以医生建议为准。'}
+        </Text>
+      </Section>
     </View>
   )
 }

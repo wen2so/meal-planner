@@ -1,9 +1,8 @@
 import { useState } from 'react'
-import { Button, Image, Text, View } from '@tarojs/components'
+import { Button, Image, View } from '@tarojs/components'
 import Taro, { useRouter } from '@tarojs/taro'
 import { DishCatalog } from '../components/DishCatalog'
 import { useMealSelection } from '../components/MealBasket'
-import { Empty, ErrorBanner, FormSheet, Link, Primary, confirm, notify } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { canManageMeal, mealDish } from '../domain'
 import type { Dish } from '../domain'
@@ -16,6 +15,17 @@ import { photoUrl, pickPhoto } from '../services/photos'
 import { usePageTitle } from '../services/pageTitle'
 import { useAssistant } from '../services/useAssistant'
 import { useScopedState } from '../services/useScopedState'
+import {
+  Banner,
+  Button as UiButton,
+  EmptyState,
+  FormSheet,
+  IconButton,
+  confirm,
+  notify,
+  Text,
+  Heading,
+} from '../components/ui'
 
 function RecipeSuggestion({
   input,
@@ -29,26 +39,34 @@ function RecipeSuggestion({
   const task = useAssistant({ kind: 'recipe.simple', ...input }, true)
   const recipe = task.task?.status === 'done' && !task.stale ? task.task.output?.recipe : undefined
   return (
-    <View className="recipe-suggestion">
-      {task.loading && <Text className="muted">小桃正在写做法…</Text>}
-      <ErrorBanner
-        message={task.error}
-        actionLabel="再试一次"
-        onAction={() => void task.refresh()}
+    <View className="recipe-preview">
+      {task.loading && <Text type="supporting">小桃正在写做法…</Text>}
+      <Banner
+        status="error"
+        title={task.error}
+        endContent={
+          <UiButton variant="ghost" size="sm" onClick={() => void task.refresh()}>
+            再试一次
+          </UiButton>
+        }
       />
       {recipe && (
         <View>
-          <Text className="item-title">{recipe.name}</Text>
-          <Text className="muted">{recipe.description}</Text>
+          <Heading level={4}>{recipe.name}</Heading>
+          <Text tone="secondary">{recipe.description}</Text>
           {(recipe.steps || []).map((step, index) => (
-            <Text className="muted" key={index}>
+            <Text type="supporting" key={index}>
               {index + 1}. {step}
             </Text>
           ))}
-          <Primary onClick={() => onUse(recipe)}>用这份草稿</Primary>
+          <UiButton variant="primary" block onClick={() => onUse(recipe)}>
+            用这份草稿
+          </UiButton>
         </View>
       )}
-      <Link onClick={onClose}>收起草稿</Link>
+      <UiButton variant="ghost" onClick={onClose}>
+        收起草稿
+      </UiButton>
     </View>
   )
 }
@@ -96,9 +114,10 @@ export function DishForm({
       baseRevision={dish?.revision}
       dirty={photo !== (source?.photo || '')}
       header={
-        <View className="row form-photo">
+        <View className="photo-row">
           {photo && <Image className="photo-thumb" mode="aspectFill" src={photoUrl(photo)} />}
-          <Link
+          <UiButton
+            variant="ghost"
             onClick={async () => {
               try {
                 setPhoto(await pickPhoto())
@@ -109,8 +128,12 @@ export function DishForm({
           >
             <Icon name="camera" />
             {photo ? '换图片' : '添加图片'}
-          </Link>
-          {photo && <Link onClick={() => setPhoto('')}>移除</Link>}
+          </UiButton>
+          {photo && (
+            <UiButton variant="ghost" onClick={() => setPhoto('')}>
+              移除
+            </UiButton>
+          )}
         </View>
       }
       fields={[
@@ -140,7 +163,7 @@ export function DishForm({
       ]}
       render={(values, setValues) => (
         <View>
-          <ErrorBanner message={error} />
+          <Banner status="error" title={error} />
           {suggestion ? (
             <RecipeSuggestion
               input={suggestion}
@@ -160,7 +183,9 @@ export function DishForm({
               }}
             />
           ) : (
-            <Link
+            <UiButton
+              variant="ghost"
+              className="recipe-assist"
               onClick={() => {
                 if (!values.name.trim() && !photo) {
                   setError('先填菜名或添加图片')
@@ -175,7 +200,7 @@ export function DishForm({
             >
               <Icon name="sparkles" />
               让小桃写描述和做法
-            </Link>
+            </UiButton>
           )}
         </View>
       )}
@@ -232,19 +257,28 @@ export function MenuPage() {
   const p = usePlanner()
   const space = useSpace()
   return (
-    <View className="page-content catalog-screen">
-      <View className="row between catalog-page-heading">
-        <Text className="page-title">家里的菜谱</Text>
-        <Button
-          className="catalog-add"
-          onClick={() => {
-            p.setDraft(null)
-            p.go('edit')
-          }}
-        >
-          <Icon name="plus" />
-          <Text>添加菜谱</Text>
-        </Button>
+    <View className="page-content catalog-page">
+      <View className="page-header">
+        <View className="page-header-copy">
+          <Heading level={1}>家里的菜谱</Heading>
+          <Text type="supporting">
+            {space.dishes.filter((dish) => !dish.archived).length} 道菜，点菜和搭配都从这里来
+          </Text>
+        </View>
+        <View className="page-actions">
+          <UiButton
+            variant="primary"
+            size="sm"
+            icon="plus-white"
+            className="catalog-add"
+            onClick={() => {
+              p.setDraft(null)
+              p.go('edit')
+            }}
+          >
+            添加菜谱
+          </UiButton>
+        </View>
       </View>
       <DishCatalog dishes={space.dishes.filter((dish) => !dish.archived)} />
     </View>
@@ -266,10 +300,16 @@ export function DetailPage() {
   usePageTitle(dish?.name || '菜谱')
   if (!dish)
     return (
-      <Empty
-        title="没有找到这道菜"
-        action={{ label: '返回菜谱', onClick: () => p.goTab('menu') }}
-      />
+      <View className="page-content">
+        <EmptyState
+          title="没有找到这道菜"
+          actions={
+            <UiButton variant="primary" onClick={() => p.goTab('menu')}>
+              返回菜谱
+            </UiButton>
+          }
+        />
+      </View>
     )
   const historical = origin !== 'library' && !!meal && meal.status !== 'collecting'
   const temporary = !s.dishes.some((item) => item.id === dish.id)
@@ -314,25 +354,23 @@ export function DetailPage() {
   return (
     <View className="page-content detail-page">
       {dish.photo && (
-        <Image className="recipe-cover" src={photoUrl(dish.photo)} mode="aspectFill" />
+        <Image className="detail-cover" src={photoUrl(dish.photo)} mode="aspectFill" />
       )}
-      <View className="row between">
-        <Text className="page-title">{dish.name}</Text>
-        {editable && (
-          <Button className="icon-button" onClick={() => void more()} aria-label="菜谱操作">
-            <Icon name="ellipsis" />
-          </Button>
-        )}
+      <View className="detail-head">
+        <View>
+          <Heading level={1}>{dish.name}</Heading>
+          <Text className="detail-category">{dish.category}</Text>
+        </View>
+        {editable && <IconButton icon="ellipsis" label="菜谱操作" onClick={() => void more()} />}
       </View>
-      <Text className="small-muted">{dish.category}</Text>
-      {!!dish.description && <Text className="recipe-description">{dish.description}</Text>}
-      <View className="row detail-toolbar">
-        <Button className="link-button" openType="share">
-          <Icon name="share-2-green" />
-          <Text>分享菜谱</Text>
-        </Button>
+      {!!dish.description && <Text className="detail-description">{dish.description}</Text>}
+      <View className="detail-toolbar">
+        <UiButton variant="ghost" size="sm" icon="share-2-green" openType="share">
+          分享菜谱
+        </UiButton>
         {temporary && meal && (
-          <Link
+          <UiButton
+            variant="ghost"
             onClick={() =>
               void p
                 .run('dish.collect', { mealId: meal.id, dishId: dish.id }, '已保存到菜谱')
@@ -340,34 +378,40 @@ export function DetailPage() {
             }
           >
             存到家里菜谱
-          </Link>
+          </UiButton>
         )}
       </View>
-      <Text className="section-title spaced">做法</Text>
+      <Heading level={3} className="spaced">
+        做法
+      </Heading>
       {dish.steps.length ? (
-        dish.steps.map((step, index) => (
-          <View className="step-row" key={index}>
-            <Text className="step-no">{index + 1}</Text>
-            <Text>{step}</Text>
-          </View>
-        ))
+        <View className="step-list">
+          {dish.steps.map((step, index) => (
+            <View className="step-item" key={index}>
+              <Text className="step-number">{index + 1}</Text>
+              <Text className="step-text">{step}</Text>
+            </View>
+          ))}
+        </View>
       ) : (
-        <Text className="muted">还没写做法</Text>
+        <Text tone="secondary">还没写做法</Text>
       )}
-      <ErrorBanner message={error} />
+      <Banner status="error" title={error} />
       {!historical && (
         <View className="detail-actions">
           {selection.meal?.status === 'collecting' && (
-            <Text className="small-muted">
+            <Text type="supporting">
               {friendlyDate(selection.meal.date)} · {selection.meal.name}
             </Text>
           )}
-          <Primary
+          <UiButton
+            variant="primary"
+            block
             disabled={adding || selection.pending.includes(dish.id)}
             onClick={() => void choose()}
           >
             {selection.mine.includes(dish.id) ? '撤回我点的菜' : '点这道菜'}
-          </Primary>
+          </UiButton>
         </View>
       )}
     </View>

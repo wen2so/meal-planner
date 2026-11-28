@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Input, ScrollView, Text, View } from '@tarojs/components'
+import { Button, ScrollView, View } from '@tarojs/components'
 import type { DietOption } from '../domain/diet'
 import { splitFoodTags } from '../domain/foods'
 import { Icon } from './Icon'
+import { Button as UiButton, BottomSheet, TextInput, Text } from './ui'
 
 /** 只从餐桌共享的选项库中选择；输入框仅用于搜索。 */
 export function MultiChoice({
@@ -51,103 +52,89 @@ export function MultiChoice({
         <Icon name="chevron-right" />
       </Button>
       {open && (
-        <View className="sheet-mask choice-mask" onClick={() => setOpen(false)}>
-          <View className="sheet choice-sheet" onClick={(event) => event.stopPropagation()}>
-            <View className="sheet-body">
-              <View className="sheet-handle" />
-              <View className="row between">
-                <Text className="sheet-title">{label}</Text>
-                <Button
-                  className="icon-button"
-                  onClick={() => setOpen(false)}
-                  aria-label="关闭选择"
-                >
-                  <Icon name="x" />
-                </Button>
-              </View>
-              <View className="search-box">
-                <Icon name="search" />
-                <Input
-                  value={query}
-                  placeholder="搜索名称或别名"
-                  onInput={(event) => setQuery(event.detail.value)}
-                />
-              </View>
-              <View className="row between choice-heading">
-                <Text className="small-muted">已选 {selected.length} 项，可多选</Text>
-                {onManage && (
-                  <Button className="link-button" onClick={onManage}>
-                    管理选项
-                  </Button>
-                )}
-              </View>
-              <ScrollView scrollY className="choice-list">
-                <View className="choice-grid">
-                  {unlisted.map((name) => (
-                    <Button
-                      key={'unlisted:' + name}
-                      className="choice-item selected"
-                      aria-label={name + '，未在选项库中，点击移除'}
-                      onClick={() => onChange(selected.filter((item) => item !== name).join('、'))}
-                    >
-                      <Icon name="circle-alert" />
-                      <View className="choice-copy">
-                        <Text>{name}</Text>
-                        <Text className="small-muted">未在选项库中，点击移除</Text>
-                      </View>
-                      <View className="choice-check checked">
-                        <Icon name="check-white" />
-                      </View>
-                    </Button>
-                  ))}
-                  {visible.map((item) => {
-                    const checked = selected.includes(item.name)
-                    return (
-                      <Button
-                        key={item.id}
-                        className={'choice-item ' + (checked ? 'selected' : '')}
-                        aria-label={item.name + (checked ? '，已选择' : '，未选择')}
-                        onClick={() =>
-                          onChange(
-                            (checked
-                              ? selected.filter((name) => name !== item.name)
-                              : [...selected, item.name]
-                            ).join('、')
-                          )
-                        }
-                      >
-                        <Icon name={item.kind === 'allergen' ? 'leaf' : 'carrot'} />
-                        <View className="choice-copy">
-                          <Text>{item.name}</Text>
-                          <Text className="small-muted">
-                            {item.aliases.join('、') || '自定义选项'}
-                          </Text>
-                        </View>
-                        <View className={'choice-check ' + (checked ? 'checked' : '')}>
-                          {checked && <Icon name="check-white" />}
-                        </View>
-                      </Button>
-                    )
-                  })}
-                </View>
-                {!visible.length && !unlisted.length && (
-                  <Text className="muted">没有找到，可以到选项库新增。</Text>
-                )}
-              </ScrollView>
-              {onManage && (
-                <Button className="link-button" onClick={onManage}>
-                  没有想选的？新增一项
-                </Button>
-              )}
-            </View>
-            <View className="sheet-footer">
-              <Button className="primary" onClick={() => setOpen(false)}>
-                <View className="primary-face">选好了</View>
-              </Button>
-              <View className="safe-bottom" />
-            </View>
+        <BottomSheet
+          title={label}
+          onClose={() => setOpen(false)}
+          footer={
+            <UiButton variant="primary" block onClick={() => setOpen(false)}>
+              选好了
+            </UiButton>
+          }
+        >
+          <TextInput
+            label="搜索选项"
+            isLabelHidden
+            startIcon="search"
+            hasClear
+            value={query}
+            onChange={setQuery}
+            placeholder="搜索名称或别名"
+          />
+          <View className="row between choice-heading">
+            <Text type="supporting">已选 {selected.length} 项，可多选</Text>
+            {onManage && (
+              <UiButton variant="ghost" onClick={onManage}>
+                管理选项
+              </UiButton>
+            )}
           </View>
-        </View>
+          <ScrollView scrollY className="choice-list">
+            <View className="choice-grid">
+              {unlisted.map((name) => (
+                <Button
+                  key={'unlisted:' + name}
+                  className="choice-card selected"
+                  aria-label={name + '，未在选项库中，点击移除'}
+                  onClick={() => onChange(selected.filter((item) => item !== name).join('、'))}
+                >
+                  <Icon name="circle-alert" />
+                  <View className="choice-copy">
+                    <Text>{name}</Text>
+                    <Text className="choice-meta">未在选项库中，点击移除</Text>
+                  </View>
+                  <View className="choice-check checked">
+                    <Icon name="check-white" />
+                  </View>
+                </Button>
+              ))}
+              {visible.map((item) => {
+                const checked = selected.includes(item.name)
+                return (
+                  <Button
+                    key={item.id}
+                    className={'choice-card ' + (checked ? 'selected' : '')}
+                    aria-label={item.name + (checked ? '，已选择' : '，未选择')}
+                    onClick={() =>
+                      onChange(
+                        (checked
+                          ? selected.filter((name) => name !== item.name)
+                          : [...selected, item.name]
+                        ).join('、')
+                      )
+                    }
+                  >
+                    <Icon name={item.kind === 'allergen' ? 'leaf' : 'carrot'} />
+                    <View className="choice-copy">
+                      <Text>{item.name}</Text>
+                      <Text className="choice-meta">{item.aliases.join('、') || '自定义选项'}</Text>
+                    </View>
+                    <View className={'choice-check ' + (checked ? 'checked' : '')}>
+                      {checked && <Icon name="check-white" />}
+                    </View>
+                  </Button>
+                )
+              })}
+            </View>
+            {!visible.length && !unlisted.length && (
+              <Text tone="secondary">没有找到，可以到选项库新增。</Text>
+            )}
+          </ScrollView>
+          {onManage && (
+            <UiButton variant="ghost" onClick={onManage}>
+              没有想选的？新增一项
+            </UiButton>
+          )}
+        </BottomSheet>
       )}
     </View>
   )

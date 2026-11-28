@@ -1,11 +1,13 @@
 import { PropsWithChildren, useEffect, useState } from 'react'
-import { View, Text } from '@tarojs/components'
+import { View } from '@tarojs/components'
+import { Banner, Button, EmptyState, FormSheet, Heading, notify, Text } from './ui'
+
 import Taro, { useRouter, useShareAppMessage, usePullDownRefresh } from '@tarojs/taro'
 import { Planner, usePlanner } from '../services/context'
 import type { Screen } from '../services/context'
-import { FormSheet, Empty, notify, Link } from './ui'
+
 import { usePlannerBoot } from '../services/provider'
-import { Primary } from './ui'
+
 import { routeUrl } from '../services/navigation'
 import { APP_NAME, APP_TAGLINE } from '../brand'
 import { MealSelectionProvider, MealBasket } from './MealBasket'
@@ -20,10 +22,14 @@ export function PageFrame(props: PropsWithChildren<{ screen: Screen }>) {
   if (!boot.ready)
     return (
       <View className={'page-content startup motion-' + mode}>
-        <Text className="page-title">美味予你</Text>
+        <Heading level={1}>美味予你</Heading>
         {!boot.error && <FoodMotion kind="table" label="正在准备你的小餐桌" />}
-        <Text className="muted">{boot.error || '正在打开你的餐桌…'}</Text>
-        {boot.error && <Primary onClick={() => void boot.reload()}>重新打开</Primary>}
+        <Text tone="secondary">{boot.error || '正在打开你的餐桌…'}</Text>
+        {boot.error && (
+          <Button variant="primary" onClick={() => void boot.reload()}>
+            重新打开
+          </Button>
+        )}
       </View>
     )
   return <ReadyPageFrame {...props} params={params} />
@@ -105,7 +111,7 @@ function ReadyPageFrame({
         : undefined
     const sharingMeal =
       !!meal &&
-      (['meal', 'cooking', 'menu', 'recommend'].includes(screen) ||
+      (['meal', 'cooking', 'menu'].includes(screen) ||
         (screen === 'settings' && params.form === 'invite' && params.mealId && invite))
     const query: Record<string, string> = {}
     if (invite) {
@@ -165,25 +171,38 @@ function ReadyPageFrame({
       <MealSelectionProvider>
         <View className={'app-shell native-page screen-' + screen + ' motion-' + mode}>
           {boot.error && (
-            <View className="sync-banner row between">
-              <Text>网络暂时不可用，已保留上次内容</Text>
-              <Link onClick={() => void parent.reload()}>重试</Link>
+            <View className="page-content">
+              <Banner
+                status="warning"
+                title="网络暂时不可用，已保留上次内容"
+                endContent={
+                  <Button variant="ghost" size="sm" onClick={() => void parent.reload()}>
+                    重试
+                  </Button>
+                }
+              />
             </View>
           )}
           {accessError ? (
-            <Empty
+            <EmptyState
               title={/尚未加入/.test(accessError) ? '需要先加入这张餐桌' : '暂时无法打开分享内容'}
               description={
                 /尚未加入/.test(accessError)
                   ? '让家人发一条带邀请的分享给你；加入后就能一起选菜、看菜单。'
                   : accessError
               }
-              action={{ label: '返回今天', onClick: () => parent.goTab('home') }}
+              actions={
+                <Button variant="primary" onClick={() => parent.goTab('home')}>
+                  返回今天
+                </Button>
+              }
             />
           ) : !params.spaceId || params.spaceId === s.id ? (
             children
           ) : (
-            <Text className="muted page-content">正在打开分享的餐桌…</Text>
+            <Text type="body" tone="secondary" className="page-content">
+              正在打开分享的餐桌…
+            </Text>
           )}
           {invitation && (
             <FormSheet

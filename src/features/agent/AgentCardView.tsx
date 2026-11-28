@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { View, Text, Button, Textarea } from '@tarojs/components'
+import { View, Textarea } from '@tarojs/components'
 import { usePlanner } from '../../services/context'
 import { Icon } from '../../components/Icon'
 import type { IconName } from '../../components/Icon'
-import { ErrorBanner, Link, Primary, notify } from '../../components/ui'
 import { useScopedState } from '../../services/useScopedState'
 import { friendlyDate } from '../../services/format'
 import type { AgentCard } from '../../domain/agent'
+import { Banner, Button, notify, Text } from '../../components/ui'
 
 export interface AgentCardActions {
   runId: string
@@ -24,9 +24,9 @@ export interface AgentCardActions {
 
 function CardTitle({ icon, children }: { icon: IconName; children: string }) {
   return (
-    <View className="icon-text agent-card-heading">
+    <View className="chat-card-head">
       <Icon name={icon} />
-      <Text className="agent-card-title">{children}</Text>
+      <Text className="chat-card-title">{children}</Text>
     </View>
   )
 }
@@ -34,9 +34,9 @@ function CardTitle({ icon, children }: { icon: IconName; children: string }) {
 function Checks({ checks }: { checks: string[] }) {
   if (!checks.length) return null
   return (
-    <View className="agent-card-checks">
+    <View className="chat-card-checks">
       {checks.slice(0, 3).map((check) => (
-        <Text className="agent-muted-note" key={check}>
+        <Text className="chat-check" key={check}>
           {check}
         </Text>
       ))}
@@ -47,18 +47,20 @@ function Checks({ checks }: { checks: string[] }) {
 function ContextCard({ card }: { card: Extract<AgentCard, { type: 'context' }> }) {
   const p = usePlanner()
   return (
-    <View className="agent-card">
+    <View className="chat-card">
       <CardTitle icon="clipboard-list">{card.title}</CardTitle>
-      <View className="agent-card-lines">
+      <View className="chat-card-lines">
         {card.lines.map((line, index) => (
-          <Text className="agent-card-line" key={index}>
+          <Text className="chat-card-text" key={index}>
             {line}
           </Text>
         ))}
       </View>
       {card.mealId && (
-        <View className="agent-card-links">
-          <Link onClick={() => p.go('meal', card.mealId!)}>看这一餐</Link>
+        <View className="chat-card-actions">
+          <Button variant="ghost" onClick={() => p.go('meal', card.mealId!)}>
+            看这一餐
+          </Button>
         </View>
       )}
     </View>
@@ -73,15 +75,23 @@ function InventoryCard({
   const p = usePlanner()
   const names = [...new Set(card.items.map((item) => item.name))]
   return (
-    <View className="agent-card">
+    <View className="chat-card">
       <CardTitle icon={card.type === 'inventory' ? 'fridge' : 'shopping-basket'}>
         {card.title}
       </CardTitle>
-      <Text className="agent-card-line">{names.length ? names.join('、') : '这张清单是空的'}</Text>
-      {card.type === 'inventory' && <Link onClick={() => p.goTab('inventory')}>打开食材清单</Link>}
-      {card.type === 'shortages' && card.mealId && (
-        <Link onClick={() => p.go('meal', card.mealId)}>查看本餐菜单</Link>
-      )}
+      <Text className="chat-card-text">{names.length ? names.join('、') : '这张清单是空的'}</Text>
+      <View className="chat-card-actions">
+        {card.type === 'inventory' && (
+          <Button variant="ghost" onClick={() => p.goTab('inventory')}>
+            打开食材清单
+          </Button>
+        )}
+        {card.type === 'shortages' && card.mealId && (
+          <Button variant="ghost" onClick={() => p.go('meal', card.mealId)}>
+            查看本餐菜单
+          </Button>
+        )}
+      </View>
     </View>
   )
 }
@@ -97,39 +107,39 @@ function PlanCard({
   const [excluded, setExcluded] = useState<string[]>([])
   const selected = card.dishes.filter((dish) => !excluded.includes(dish.id)).map((dish) => dish.id)
   return (
-    <View className="agent-card">
+    <View className="chat-card">
       <CardTitle icon="utensils">{card.title}</CardTitle>
       {card.meal && (
-        <View className="agent-plan-context">
-          <Text className="agent-plan-target">
+        <View className="chat-plan-context">
+          <Text className="chat-plan-target">
             {friendlyDate(card.meal.date)} · {card.meal.name} · {card.meal.servings} 人份
           </Text>
           {!!card.meal.preference && (
-            <Text className="agent-plan-preference">本餐偏好 · {card.meal.preference}</Text>
+            <Text className="chat-plan-preference">本餐偏好 · {card.meal.preference}</Text>
           )}
         </View>
       )}
-      <View className="agent-plan-list">
+      <View className="chat-plan-list">
         {card.dishes.map((dish) => {
           const picked = selected.includes(dish.id)
           return (
-            <View className="pantry-row" key={dish.id}>
-              <View className="agent-plan-dish">
-                <Text className="agent-plan-name">{dish.name}</Text>
-                {!!dish.reason && <Text className="agent-plan-reason">{dish.reason}</Text>}
+            <View className="chat-plan-row" key={dish.id}>
+              <View className="chat-plan-dish">
+                <Text className="chat-plan-name">{dish.name}</Text>
+                {!!dish.reason && <Text className="chat-plan-reason">{dish.reason}</Text>}
               </View>
               {!actions.appliedMealId && (
                 <Button
-                  className={'choose-button ' + (picked ? 'selected' : '')}
+                  className={'dish-pick ' + (picked ? 'selected' : '')}
                   disabled={actions.busy}
-                  aria-label={(picked ? '取消' : '选中') + dish.name}
+                  ariaLabel={(picked ? '取消' : '选中') + dish.name}
                   onClick={() =>
                     setExcluded((old) =>
                       picked ? [...old, dish.id] : old.filter((id) => id !== dish.id)
                     )
                   }
                 >
-                  <View className="choose-button-face">
+                  <View className="dish-pick-face">
                     <Icon name={picked ? 'check-white' : 'plus'} />
                   </View>
                 </Button>
@@ -140,18 +150,28 @@ function PlanCard({
       </View>
       <Checks checks={card.checks} />
       {actions.appliedMealId ? (
-        <Link onClick={() => p.go('meal', actions.appliedMealId)}>已加入 · 查看本餐菜单</Link>
+        <View className="chat-card-actions">
+          <Button variant="ghost" onClick={() => p.go('meal', actions.appliedMealId!)}>
+            已加入 · 查看本餐菜单
+          </Button>
+        </View>
       ) : (
-        <View className="agent-card-actions">
-          <Primary
+        <View className="chat-card-actions">
+          <Button
+            variant="primary"
+            size="sm"
             disabled={actions.busy || !selected.length}
             onClick={() => actions.onApplyProposal(card.proposalId, selected)}
           >
             加入本餐（{selected.length} 道）
-          </Primary>
-          <Link disabled={actions.busy} onClick={() => actions.onSwap(card.proposalId)}>
+          </Button>
+          <Button
+            variant="ghost"
+            disabled={actions.busy}
+            onClick={() => actions.onSwap(card.proposalId)}
+          >
             换一批
-          </Link>
+          </Button>
         </View>
       )}
     </View>
@@ -186,16 +206,16 @@ function StockDraftCard({ card }: { card: Extract<AgentCard, { type: 'stockDraft
     }
   }
   return (
-    <View className="agent-card">
+    <View className="chat-card">
       <CardTitle icon="fridge">{card.title}</CardTitle>
       {saved ? (
-        <Text className="agent-applied">
+        <Text className="chat-applied">
           {names.join('、')} · {present ? '家里有' : '已用完'}
         </Text>
       ) : (
         <>
           <Textarea
-            className="form-input pantry-draft-input"
+            className="text-field textarea-field"
             value={value}
             disabled={saving}
             autoHeight
@@ -204,10 +224,15 @@ function StockDraftCard({ card }: { card: Extract<AgentCard, { type: 'stockDraft
             onInput={(e) => setValue(e.detail.value)}
           />
           <Checks checks={card.checks} />
-          <ErrorBanner message={error} />
-          <Primary disabled={saving || !names.length} onClick={() => void save()}>
+          <Banner status="error" title={error} />
+          <Button
+            variant="primary"
+            block
+            disabled={saving || !names.length}
+            onClick={() => void save()}
+          >
             {present ? '记为家里有' : '记为已用完'}
-          </Primary>
+          </Button>
         </>
       )}
     </View>
@@ -222,19 +247,23 @@ function RecipeDraftCard({
   actions: AgentCardActions
 }) {
   return (
-    <View className="agent-card">
+    <View className="chat-card">
       <CardTitle icon="book">{card.recipe.name}</CardTitle>
-      <Text className="agent-card-line">{card.recipe.description}</Text>
+      <Text className="chat-card-text">{card.recipe.description}</Text>
       {card.recipe.steps.map((step, index) => (
-        <Text className="agent-card-line" key={index}>
+        <Text className="chat-card-text" key={index}>
           {index + 1}. {step}
         </Text>
       ))}
       <Checks checks={card.checks} />
       {actions.recipeSaved ? (
-        <Text className="agent-applied">已保存到菜谱</Text>
+        <Text className="chat-applied">已保存到菜谱</Text>
       ) : (
-        <Primary onClick={() => actions.onEditRecipe(card)}>编辑并保存</Primary>
+        <View className="chat-card-actions">
+          <Button variant="primary" size="sm" onClick={() => actions.onEditRecipe(card)}>
+            编辑并保存
+          </Button>
+        </View>
       )}
     </View>
   )
@@ -265,21 +294,21 @@ function ReceiptCard({ card }: { card: Extract<AgentCard, { type: 'receipt' }> }
     }
   }
   return (
-    <View className="agent-card">
+    <View className="chat-card">
       <CardTitle icon="receipt">{card.title}</CardTitle>
       {card.lines.map((line, index) => (
-        <Text className="agent-card-line" key={index}>
+        <Text className="chat-card-text" key={index}>
           {line}
         </Text>
       ))}
       {card.undo && (
-        <View className="agent-card-actions">
+        <View className="chat-card-actions">
           {undone ? (
-            <Text className="agent-applied">已撤回</Text>
+            <Text className="chat-applied">已撤回</Text>
           ) : (
-            <Link onClick={() => void undo()} disabled={undoing}>
+            <Button variant="ghost" onClick={() => void undo()} disabled={undoing}>
               {undoing ? '正在撤回…' : '撤销这次加菜'}
-            </Link>
+            </Button>
           )}
         </View>
       )}
@@ -302,33 +331,37 @@ function ApprovalCard({
     return map
   }
   return (
-    <View className="agent-card agent-approval-card">
+    <View className="chat-card approval-card">
       <CardTitle icon="triangle-alert">有件事要你点头</CardTitle>
-      <View className="agent-approval-items">
+      <View className="approval-items">
         {items.map((item) => (
-          <View className="agent-approval-item" key={item.decisionId}>
-            <View className="agent-approval-dot" />
-            <View className="agent-approval-copy">
-              <Text className="agent-approval-title">{item.title}</Text>
-              <Text className="agent-approval-detail">{item.detail}</Text>
+          <View className="approval-item" key={item.decisionId}>
+            <View className="approval-dot" />
+            <View className="approval-copy">
+              <Text className="approval-title">{item.title}</Text>
+              <Text className="approval-detail">{item.detail}</Text>
             </View>
           </View>
         ))}
       </View>
       {actions.approvalActive && !expired ? (
-        <View className="agent-card-actions agent-approval-actions">
-          <Primary
-            className="agent-approval-confirm"
+        <View className="chat-card-actions">
+          <Button
+            variant="primary"
+            size="sm"
             onClick={() => actions.onApprove(card.approvalId, decisions(true))}
           >
             {card.confirmLabel}
-          </Primary>
-          <Link onClick={() => actions.onReject(card.approvalId, decisions(false))}>
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={() => actions.onReject(card.approvalId, decisions(false))}
+          >
             {card.cancelLabel}
-          </Link>
+          </Button>
         </View>
       ) : (
-        <Text className="agent-approval-done">
+        <Text className="approval-done">
           {expired ? '这次确认已经过期，重新说一次就行' : '已经处理过了'}
         </Text>
       )}
@@ -344,12 +377,14 @@ function ErrorCard({
   actions: AgentCardActions
 }) {
   return (
-    <View className="agent-card agent-error-card">
+    <View className="chat-card error-card">
       <CardTitle icon="circle-alert">{card.title}</CardTitle>
-      <Text className="agent-error-text">{card.message}</Text>
+      <Text className="chat-card-text">{card.message}</Text>
       {card.retryable && (
-        <View className="agent-card-actions">
-          <Primary onClick={actions.onRetry}>再试一次</Primary>
+        <View className="chat-card-actions">
+          <Button variant="primary" size="sm" onClick={actions.onRetry}>
+            再试一次
+          </Button>
         </View>
       )}
     </View>

@@ -1,8 +1,7 @@
 import { useState } from 'react'
-import { View, Textarea, Button } from '@tarojs/components'
+import { View, Textarea } from '@tarojs/components'
 import Taro from '@tarojs/taro'
-import { Icon } from '../../components/Icon'
-import { SrOnly, notify } from '../../components/ui'
+import { IconButton, notify } from '../../components/ui'
 
 export async function pickAgentPhoto(): Promise<string> {
   const result = await Taro.chooseMedia({
@@ -57,10 +56,10 @@ export function AgentComposer({
     }
   }
   return (
-    <View className="agent-composer">
-      <View className="agent-composer-inner">
+    <View className="composer">
+      <View className="composer-shell">
         <Textarea
-          className="agent-composer-input"
+          className="composer-input"
           value={text}
           maxlength={2000}
           autoHeight
@@ -73,24 +72,23 @@ export function AgentComposer({
           onInput={(e) => onChange(e.detail.value)}
           onConfirm={submit}
         />
-        <Button
-          className="agent-composer-camera"
-          disabled={busy || picking}
-          onClick={() => void pick()}
-          aria-label="拍照或选图片"
-        >
-          <Icon name="camera" />
-          <SrOnly>拍照或选图片</SrOnly>
-        </Button>
-        <Button
-          className="agent-composer-send"
-          disabled={busy || !text.trim()}
-          onClick={submit}
-          aria-label="发送"
-        >
-          <Icon name="arrow" />
-          <SrOnly>发送</SrOnly>
-        </Button>
+        <View className="composer-actions">
+          <IconButton
+            icon="camera"
+            label="拍照或选图片"
+            className="composer-attach"
+            disabled={busy || picking}
+            onClick={() => void pick()}
+          />
+          <IconButton
+            icon="arrow"
+            label="发送"
+            variant="primary"
+            className="composer-send"
+            disabled={busy || !text.trim()}
+            onClick={submit}
+          />
+        </View>
       </View>
     </View>
   )

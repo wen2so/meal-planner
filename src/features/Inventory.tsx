@@ -1,12 +1,21 @@
 import { useState } from 'react'
-import { Button, Input, Text, View } from '@tarojs/components'
-import { Empty, ErrorBanner, Link } from '../components/ui'
-import { Icon } from '../components/Icon'
+import { View } from '@tarojs/components'
 import { pantryItems } from '../domain/pantry'
 import type { PantryItem } from '../domain/pantry'
 import { INPUT_LIMITS } from '../domain/validation'
 import { usePlanner, useSpace } from '../services/context'
 import { useScopedState } from '../services/useScopedState'
+import {
+  Banner,
+  Button,
+  EmptyState,
+  Heading,
+  List,
+  ListItem,
+  Section,
+  Text,
+  TextInput,
+} from '../components/ui'
 
 export function InventoryPage() {
   const p = usePlanner()
@@ -32,54 +41,92 @@ export function InventoryPage() {
 
   function row(item: PantryItem) {
     return (
-      <View className="pantry-row" key={item.name}>
-        <Text className="item-title">{item.name}</Text>
-        <Link disabled={saving} onClick={() => void change(item.name, !item.present)}>
-          {item.present ? '用完了' : '又买了'}
-        </Link>
-      </View>
+      <ListItem
+        key={item.name}
+        title={item.name}
+        endContent={
+          <Button
+            variant="ghost"
+            disabled={saving}
+            onClick={() => void change(item.name, !item.present)}
+          >
+            {item.present ? '用完了' : '又买了'}
+          </Button>
+        }
+      />
     )
   }
   return (
-    <View className="page-content pantry-page">
-      <Text className="page-title">家里的食材</Text>
-      <View className="pantry-entry">
-        <Input
-          className="form-input"
-          value={name}
-          disabled={saving}
-          placeholder="输入食材名"
-          maxlength={INPUT_LIMITS.ingredient}
-          confirmType="done"
-          onInput={(event) => setName(event.detail.value)}
-          onConfirm={() => void change(name, true, true)}
-        />
+    <View className="page-content">
+      <View className="page-header">
+        <View className="page-header-copy">
+          <Heading level={1}>家里的食材</Heading>
+          <Text type="supporting">记下家里有什么，搭配时先用现有的。</Text>
+        </View>
+      </View>
+      <View className="pantry-form">
+        <View className="pantry-field">
+          <TextInput
+            label="食材名"
+            isLabelHidden
+            value={name}
+            onChange={setName}
+            placeholder="输入食材名"
+            maxLength={INPUT_LIMITS.ingredient}
+            isDisabled={saving}
+            onEnter={() => void change(name, true, true)}
+          />
+        </View>
         <Button
-          className="catalog-add"
+          variant="primary"
+          icon="plus-white"
           disabled={!name.trim() || saving}
           onClick={() => void change(name, true, true)}
         >
-          <Icon name="plus" />
-          <Text>添加</Text>
+          添加
         </Button>
       </View>
-      <ErrorBanner message={error} />
+      <Banner status="error" title={error} />
       {present.length ? (
-        <View>
-          <Text className="section-title">家里有</Text>
-          {present.map(row)}
-        </View>
+        <Section>
+          <View className="section-head">
+            <View className="section-copy">
+              <Heading level={3}>家里有</Heading>
+              <Text type="supporting" tone="secondary">
+                {present.length} 样可用
+              </Text>
+            </View>
+          </View>
+          <List>{present.map(row)}</List>
+        </Section>
       ) : (
-        <Empty title="还没记食材" description="在上面输入一个食材名就能添加。" />
+        <EmptyState
+          title={used.length ? '家里暂时没有可用的食材' : '还没记食材'}
+          description={
+            used.length
+              ? '点下面的「展开」，把又买了的食材恢复回来。'
+              : '在上面输入一个食材名就能添加。'
+          }
+        />
       )}
       {!!used.length && (
-        <View>
-          <Button className="pantry-used" onClick={() => setShowUsed(!showUsed)}>
-            <Text>已用完（{used.length}）</Text>
-            <Icon name={showUsed ? 'minus' : 'chevron-down'} />
-          </Button>
-          {showUsed && used.map(row)}
-        </View>
+        <Section>
+          <View className="section-head">
+            <View className="section-copy">
+              <Heading level={3}>已用完（{used.length}）</Heading>
+            </View>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="pantry-used-toggle"
+              onClick={() => setShowUsed(!showUsed)}
+            >
+              {showUsed ? '收起' : '展开'}
+            </Button>
+          </View>
+          {showUsed && <List>{used.map(row)}</List>}
+          {!showUsed && <Text type="supporting">用过的食材收在这里，再买时点「又买了」。</Text>}
+        </Section>
       )}
     </View>
   )

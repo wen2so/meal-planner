@@ -1,4 +1,5 @@
-import { View, Text, Input, Button } from '@tarojs/components'
+import { Text } from './ui'
+import { View, Input, Button } from '@tarojs/components'
 import { useState } from 'react'
 import { Icon } from './Icon'
 import { inputTags, memberConstraints } from '../domain/foods'
@@ -62,31 +63,32 @@ export function TagInput({
   const available = options.filter((tag) => !values.includes(tag))
   return (
     <View className="tag-input">
-      <View className="tag-editor">
-        <View className="tag-input-values">
+      <View className="token-input">
+        <View className="token-input-values">
           {values.map((tag) => (
             <View
-              className={'tag-input-chip ' + (review.includes(tag) ? 'needs-review' : '')}
+              className={'token-input-chip' + (review.includes(tag) ? ' needs-review' : '')}
               key={tag}
             >
               <Text>{tag}</Text>
               <Button
-                className="icon-button"
+                className="icon-btn"
                 aria-label={'删除标签' + tag}
                 onClick={() => {
                   setError('')
                   onChange(values.filter((s) => s !== tag))
                 }}
               >
-                <Icon name="x" className="inline-icon" />
+                <Icon name="x" />
               </Button>
             </View>
           ))}
-          <View className="tag-input-entry">
+          <View className="token-input-entry">
             <Input
-              className="form-input"
+              className="text-field"
               value={draft}
               placeholder={placeholder || '输入一项'}
+              placeholderClass="input-placeholder"
               maxlength={100}
               confirmType="done"
               focus={focus}
@@ -99,7 +101,7 @@ export function TagInput({
               onConfirm={(e) => add(e.detail.value)}
             />
             <Button
-              className="icon-button tag-add"
+              className="icon-btn icon-btn-secondary"
               aria-label="添加标签"
               disabled={!draft.trim()}
               onClick={() => add()}
@@ -108,23 +110,27 @@ export function TagInput({
             </Button>
           </View>
         </View>
-        <Text className="tag-editor-hint">
+        <Text className="token-input-hint">
           已添加 {values.length} 项 · 按完成键或点 + 添加；保存时，输入框里还没添加的文字也算进去。
         </Text>
       </View>
       {review.length > 0 && (
-        <Text className="tag-review-warning">
+        <Text type="supporting" tone="warning">
           有 {review.length}{' '}
           项认不出来，会影响带禁忌家人的推荐和点菜。换成常见的食材或过敏原名称就行。
         </Text>
       )}
-      {error && <Text className="field-error">{error}</Text>}
+      {!!error && (
+        <Text type="supporting" tone="error">
+          {error}
+        </Text>
+      )}
       {available.length > 0 && (
-        <View className="tag-suggest">
-          <Text className="tag-suggest-label">常用</Text>
-          <View className="tag-suggest-list">
+        <View className="token-suggest">
+          <Text type="supporting">常用</Text>
+          <View className="token-suggest-list">
             {available.map((tag) => (
-              <Button key={tag} className="tag-suggest-chip" onClick={() => add(tag)}>
+              <Button key={tag} className="token-suggest-chip" onClick={() => add(tag)}>
                 <Icon name="plus" />
                 <Text>{tag}</Text>
               </Button>

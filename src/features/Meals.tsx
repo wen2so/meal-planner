@@ -1,14 +1,23 @@
 import { useEffect, useState } from 'react'
-import { Button, Image, Text, View } from '@tarojs/components'
-import Taro, { useDidHide, useDidShow } from '@tarojs/taro'
+import { Button, Image, View } from '@tarojs/components'
+import Taro from '@tarojs/taro'
 import { DishCatalog } from '../components/DishCatalog'
-import { Empty, ErrorBanner, FormSheet, Link, Primary, confirm } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { canManageMeal, day, mealSlot } from '../domain'
 import { usePlanner, useSpace } from '../services/context'
 import { friendlyDate } from '../services/format'
 import { photoUrl } from '../services/photos'
 import { usePageTitle } from '../services/pageTitle'
+import {
+  Banner,
+  Button as UiButton,
+  EmptyState,
+  FormSheet,
+  IconButton,
+  confirm,
+  Text,
+  Heading,
+} from '../components/ui'
 
 export function MealPage() {
   const p = usePlanner()
@@ -17,19 +26,9 @@ export function MealPage() {
   const meal = p.mealId
     ? s.meals.find((item) => item.id === p.mealId)
     : s.meals.find((item) => item.date === today && ['collecting', 'cooking'].includes(item.status))
-  const [visible, setVisible] = useState(true)
   const [editing, setEditing] = useState(false)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
-  useDidShow(() => setVisible(true))
-  useDidHide(() => setVisible(false))
-  useEffect(() => {
-    if (!visible || meal?.status !== 'collecting') return
-    const refresh = () => void p.sync()
-    refresh()
-    const timer = setInterval(refresh, 2500)
-    return () => clearInterval(timer)
-  }, [visible, s.id, meal?.id, meal?.status])
   useEffect(() => {
     if (meal && meal.id !== p.mealId) p.setMealTarget(meal.id)
     setError('')
@@ -52,21 +51,27 @@ export function MealPage() {
   if (!meal) {
     return (
       <View className="page-content">
-        <Empty
+        <EmptyState
           title={p.mealId ? '找不到这顿饭' : '今天还没开餐'}
-          action={
-            p.mealId
-              ? { label: '返回今天', onClick: () => p.goTab('home') }
-              : {
-                  label: '发起' + mealSlot(),
-                  onClick: async () => {
-                    const id = await write('meal.open', {})
-                    if (id) p.setMealTarget(String(id))
-                  },
-                }
+          actions={
+            p.mealId ? (
+              <UiButton variant="primary" onClick={() => p.goTab('home')}>
+                返回今天
+              </UiButton>
+            ) : (
+              <UiButton
+                variant="primary"
+                onClick={async () => {
+                  const id = await write('meal.open', {})
+                  if (id) p.setMealTarget(String(id))
+                }}
+              >
+                发起{mealSlot()}
+              </UiButton>
+            )
           }
         />
-        <ErrorBanner message={error} />
+        <Banner status="error" title={error} />
       </View>
     )
   }
@@ -87,7 +92,8 @@ export function MealPage() {
       ...(collecting
         ? [{ label: '调整日期和餐名', action: () => setEditing(true) }]
         : [{ label: '重新点菜', action: () => write('meal.reopen', { mealId: currentMeal.id }) }]),
-      ...(s.members.find((member) => member.id === p.session.actorId)?.role !== 'member'
+      ...(s.members.length > 1 &&
+      s.members.find((member) => member.id === p.session.actorId)?.role !== 'member'
         ? [
             {
               label: '邀请新家人',
@@ -109,79 +115,87 @@ export function MealPage() {
   }
 
   return (
-    <View className={'page-content catalog-screen' + (collecting ? ' has-meal-basket' : '')}>
-      <View className="row between catalog-page-heading">
-        <View>
-          <Text className="small-muted">
+    <View className={'page-content catalog-page' + (collecting ? ' has-basket' : '')}>
+      <View className="page-header">
+        <View className="page-header-copy">
+          <Text type="supporting">
             {friendlyDate(meal.date)} · {meal.name}
           </Text>
-          <Text className="page-title">{title}</Text>
+          <Heading level={1}>{title}</Heading>
         </View>
-        <View className="row">
-          {(collecting || meal.status === 'cooking') && (
-            <Button className="catalog-add" openType="share">
-              <Icon name="share-2" />
-              <Text>分享本餐</Text>
-            </Button>
+        <View className="page-actions">
+          {s.members.length > 1 && (collecting || meal.status === 'cooking') && (
+            <UiButton variant="secondary" size="sm" icon="share-2-green" openType="share">
+              分享本餐
+            </UiButton>
           )}
           {manager && (collecting || meal.status === 'cooking') && (
-            <Button className="icon-button" aria-label="本餐设置" onClick={tools}>
-              <Icon name="ellipsis" />
-            </Button>
+            <IconButton icon="ellipsis" label="本餐设置" onClick={tools} />
           )}
         </View>
       </View>
-      {!!meal.preference && (
-        <Text className="muted block meal-preference">本餐偏好 · {meal.preference}</Text>
-      )}
-      <ErrorBanner message={error} />
+      {!!meal.preference && <Text className="meal-preference">本餐偏好 · {meal.preference}</Text>}
+      <Banner status="error" title={error} />
       {collecting ? (
         <>
           {!canChoose && (
-            <Primary disabled={saving} onClick={() => void write('meal.join', { mealId: meal.id })}>
+            <UiButton
+              variant="primary"
+              block
+              disabled={saving}
+              onClick={() => void write('meal.join', { mealId: meal.id })}
+            >
               加入点菜
-            </Primary>
+            </UiButton>
           )}
           <DishCatalog dishes={dishes} selecting />
         </>
       ) : (
-        <View className="confirmed-menu">
-          {meal.dishes.map((dish) => (
-            <Button
-              key={dish.id}
-              className="menu-summary-row"
-              onClick={() => p.go('detail', dish.id, { origin: 'meal', mealId: meal.id })}
-            >
-              <View className="menu-thumb">
-                {dish.photo ? (
-                  <Image src={photoUrl(dish.photo)} mode="aspectFill" />
-                ) : (
-                  <Icon name="utensils" />
-                )}
-              </View>
-              <Text className="menu-summary-name">{dish.name}</Text>
-              <Icon name="chevron-right" />
-            </Button>
-          ))}
+        <>
+          <View className="menu-list">
+            {meal.dishes.map((dish) => (
+              <Button
+                key={dish.id}
+                className="menu-row"
+                onClick={() => p.go('detail', dish.id, { origin: 'meal', mealId: meal.id })}
+              >
+                <View className="menu-thumb">
+                  {dish.photo ? (
+                    <Image src={photoUrl(dish.photo)} mode="aspectFill" />
+                  ) : (
+                    <Icon name="utensils" />
+                  )}
+                </View>
+                <Text className="menu-name">{dish.name}</Text>
+                <Icon name="chevron-right" />
+              </Button>
+            ))}
+          </View>
           {meal.status === 'cooking' && (
-            <View className="meal-next-step">
-              <Primary onClick={() => p.go('cooking', meal.id)}>看做法</Primary>
+            <View className="meal-next">
+              <UiButton variant="primary" block onClick={() => p.go('cooking', meal.id)}>
+                看做法
+              </UiButton>
               {manager && (
-                <Link
-                  disabled={saving}
+                <UiButton
+                  variant="ghost"
+                  block
+                  isDisabled={saving}
                   onClick={() =>
                     void write('meal.complete', { mealId: meal.id, revision: meal.revision })
                   }
                 >
                   吃过了
-                </Link>
+                </UiButton>
               )}
             </View>
           )}
           {meal.status === 'completed' && (
-            <Link onClick={() => p.go('complete', meal.id)}>查看用餐记录</Link>
+            <UiButton variant="ghost" onClick={() => p.go('complete', meal.id)}>
+              查看用餐记录
+            </UiButton>
           )}
-        </View>
+        </>
       )}
       {editing && (
         <FormSheet

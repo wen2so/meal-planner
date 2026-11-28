@@ -3,6 +3,7 @@ import icon_leaf from './icons/leaf.png'
 import icon_home from './icons/home.png'
 import icon_book from './icons/book.png'
 import icon_people from './icons/people.png'
+import icon_people_base from './icons/people-base.png'
 import icon_fridge from './icons/fridge.png'
 import icon_home_muted from './icons/home-muted.png'
 import icon_book_muted from './icons/book-muted.png'
@@ -66,6 +67,7 @@ import icon_book_heart from './icons/book-heart.png'
 import icon_calendar_check from './icons/calendar-check.png'
 import icon_circle_help from './icons/circle-help.png'
 import icon_ellipsis from './icons/ellipsis.png'
+import icon_message_plus from './icons/message-plus.png'
 import icon_salad from './icons/salad.png'
 import icon_fish from './icons/fish.png'
 import icon_egg from './icons/egg.png'
@@ -92,6 +94,7 @@ export const icons = {
   home: icon_home,
   book: icon_book,
   people: icon_people,
+  'people-base': icon_people_base,
   fridge: icon_fridge,
   'home-muted': icon_home_muted,
   'book-muted': icon_book_muted,
@@ -155,6 +158,7 @@ export const icons = {
   'calendar-check': icon_calendar_check,
   'circle-help': icon_circle_help,
   ellipsis: icon_ellipsis,
+  'message-plus': icon_message_plus,
   salad: icon_salad,
   fish: icon_fish,
   egg: icon_egg,

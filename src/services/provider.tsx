@@ -125,7 +125,7 @@ export function PlannerProvider({ children }: PropsWithChildren) {
         ? ''
         : Object.prototype.hasOwnProperty.call(params, 'mealId')
           ? params.mealId
-          : ['meal', 'complete', 'cooking', 'wheel'].includes(next)
+          : ['meal', 'complete', 'cooking'].includes(next)
             ? id
             : mealId
     if (target) setMealTarget(target)

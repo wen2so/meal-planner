@@ -14,7 +14,7 @@ const { sampleDishes } = require('../server/lib/fixtures.js')
 const { actorIdFromOpenId } = require('../server/auth.js')
 const root = path.resolve(__dirname, '..')
 const requireServer = createRequire(path.join(root, 'server/package.json'))
-const { ScriptedModel, assistantMessage } = requireServer('@openai/agents/testing')
+const { ScriptedModel, assistantMessage, functionCall } = requireServer('@openai/agents/testing')
 const fixtureRoot = process.env.UX_FIXTURE_DIR || path.join(os.tmpdir(), 'meiwei-ux-' + Date.now())
 const output = process.env.UX_OUTPUT_DIR || path.join(os.tmpdir(), 'meiwei-ux-evidence')
 const cliCandidates = [
@@ -85,7 +85,10 @@ async function main() {
       AGENT_ENABLED: '1',
     },
     agentModels: {
-      concierge: new ScriptedModel([[assistantMessage('这顿饭可以一起选。')]]),
+      concierge: new ScriptedModel([
+        [functionCall('get_inventory', {}, { callId: 'ux-call-1' })],
+        [assistantMessage('这顿饭可以一起选。')],
+      ]),
       planner: new ScriptedModel([]),
       photo: new ScriptedModel([]),
     },
@@ -244,98 +247,101 @@ async function main() {
   await bounded(mini.callWxMethod('clearStorageSync'), '清理隔离草稿')
   await bounded(mini.reLaunch('/pages/index/index'), '打开首页')
   console.log('正在检查小桃对话')
-  await waitFor(async () => (await mini.currentPage())?.$('.agent-composer'), '小桃首页')
+  await waitFor(async () => (await mini.currentPage())?.$('.composer'), '小桃首页')
   let page = await mini.currentPage()
-  await (await page.$('.agent-composer-input')).input('今天一起吃饭')
-  await (await page.$('.agent-composer-send')).tap()
+  await (await page.$('.composer-input')).input('今天一起吃饭')
+  await (await page.$('.composer-send')).tap()
   await waitFor(
     async () => {
-      const list = await page.$('.agent-message-list')
+      const list = await page.$('.chat-message-list')
       return list && (await list.text()).includes('这顿饭可以一起选')
     },
     '对话回复',
     20000
   )
+  await page.waitFor('.tool-calls')
+  assert.ok((await (await page.$('.tool-calls-title')).text()).includes('工具调用'))
   await mini.screenshot({ path: path.join(output, '01-home.png') })
 
   console.log('检查共同点菜、单人撤回和确认')
-  await (await page.$('.agent-context-main')).tap()
+  await (await page.$('.chat-context-btn')).tap()
   await waitFor(async () => (await mini.currentPage()).path === 'pages/meal/index', '进入本餐')
   page = await mini.currentPage()
-  await page.waitFor('.peach-dish-row')
-  const pick = async (index) => (await page.$$('.peach-dish-row .choose-button'))[index].tap()
+  await page.waitFor('.dish-row')
+  const pick = async (index) => (await page.$$('.dish-row .dish-pick'))[index].tap()
   await pick(0)
   await waitFor(
     async () => (await app.store.get(s.id)).meals[0].selections[actor]?.includes(s.dishes[0].id),
     '两人点同一道菜'
   )
-  assert.equal(await (await page.$('.basket-badge')).text(), '1')
+  assert.equal(await (await page.$('.basket-count')).text(), '1')
   await pick(1)
-  await waitFor(async () => (await (await page.$('.basket-badge')).text()) === '2', '菜单菜数')
-  await (await page.$('.meal-basket-fab')).tap()
+  await waitFor(async () => (await (await page.$('.basket-count')).text()) === '2', '菜单菜数')
+  await (await page.$('.basket-bar')).tap()
   await page.waitFor('.basket-list')
   const shared = await (await page.$('.basket-list')).text()
   assert.ok(shared.includes('阿远') && shared.includes('我'))
   await mini.screenshot({ path: path.join(output, '02-shared-menu.png') })
-  await (await page.$('.basket-header .icon-button')).tap()
+  await (await page.$('.sheet-head .icon-btn')).tap()
   await pick(0)
   await waitFor(
     async () => (await app.store.get(s.id)).meals[0].selections[actor]?.length === 1,
     '撤回本人选择'
   )
   assert.deepEqual((await app.store.get(s.id)).meals[0].selections[other], [s.dishes[0].id])
-  await (await page.$('.meal-basket-fab')).tap()
-  await (await page.$('.basket-footer .primary')).tap()
+  await (await page.$('.basket-bar')).tap()
+  await (await page.$('.sheet-footer .btn-primary')).tap()
   await waitFor(
     async () => (await app.store.get(s.id)).meals[0].status === 'cooking',
     '确认一次定下菜单'
   )
-  await page.waitFor('.confirmed-menu')
+  await page.waitFor('.menu-list')
   await mini.screenshot({ path: path.join(output, '03-confirmed.png') })
 
   console.log('检查食材的有、用完和恢复')
   await mini.switchTab('/pages/inventory/index')
   page = await mini.currentPage()
-  await page.waitFor('.pantry-entry')
-  await (await page.$('.pantry-entry input')).input('西红柿')
-  await (await page.$('.pantry-entry button')).tap()
+  await page.waitFor('.pantry-form')
+  await (await page.$('.pantry-form input')).input('西红柿')
+  await (await page.$('.pantry-form .btn-primary')).tap()
   const pantryIs = async (present) =>
     (await app.store.get(s.id)).pantry.find((item) => item.name === '番茄')?.present === present
   await waitFor(() => pantryIs(true), '添加食材')
-  await page.waitFor('.pantry-row')
-  await (await page.$('.pantry-row .link-button')).tap()
+  await page.waitFor('.list-item')
+  await (await page.$('.list-item .btn-ghost')).tap()
   await waitFor(() => pantryIs(false), '标记用完')
-  await (await page.$('.pantry-used')).tap()
-  await (await page.$('.pantry-row .link-button')).tap()
+  await page.waitFor('.pantry-used-toggle')
+  await (await page.$('.pantry-used-toggle')).tap()
+  await page.waitFor('.list-item .btn-ghost')
+  await (await page.$('.list-item .btn-ghost')).tap()
   await waitFor(() => pantryIs(true), '恢复食材')
   await mini.screenshot({ path: path.join(output, '04-pantry.png') })
 
   console.log('检查从菜名生成和修改菜谱')
   await mini.switchTab('/pages/menu/index')
   page = await mini.currentPage()
+  await mini.screenshot({ path: path.join(output, '06-menu.png') })
   await (await page.$('.catalog-add')).tap()
   await waitFor(async () => (await mini.currentPage()).path === 'pages/edit/index', '添加菜谱')
   page = await mini.currentPage()
-  await page.waitFor('.form-input')
-  await (await page.$('input.form-input')).input('清炒菠菜')
-  const generate = (await page.$$('.link-button')).filter(Boolean)
-  for (const link of generate) {
-    if ((await link.text()).includes('让小桃写')) {
-      await link.tap()
-      break
-    }
-  }
+  console.log('  填写菜名')
+  await page.waitFor('.text-input-control')
+  await (await page.$('input.text-input-control')).input('清炒菠菜')
+  console.log('  生成草稿')
+  await page.waitFor('.recipe-assist')
+  await (await page.$('.recipe-assist')).tap()
   await waitFor(
     async () => {
-      const draft = await page.$('.recipe-suggestion')
+      const draft = await page.$('.recipe-preview')
       return draft && (await draft.text()).includes('菠菜清炒')
     },
     '菜谱草稿',
     22000
   )
-  await (await page.$('.recipe-suggestion .primary')).tap()
-  await (await page.$('textarea.form-input')).input('家里的清炒做法。')
-  const save = (await page.$$('.primary')).at(-1)
+  console.log('  使用草稿并保存')
+  await (await page.$('.recipe-preview .btn-primary')).tap()
+  await (await page.$('textarea.textarea-input')).input('家里的清炒做法。')
+  const save = (await page.$$('.btn-primary')).at(-1)
   await save.tap()
   await waitFor(
     async () =>
@@ -349,11 +355,21 @@ async function main() {
   )
 
   page = await mini.navigateTo('/pages/complete/index?mealId=ux-meal')
-  await page.waitFor('.completion-heading')
-  await (await page.$('.sticky-actions .primary')).tap()
+  await page.waitFor('.complete-header')
+  await (await page.$('.sticky-bar .btn-primary')).tap()
   await waitFor(async () => (await app.store.get(s.id)).meals[0].status === 'completed', '记录用餐')
   assert.equal(await pantryIs(true), true)
   await mini.screenshot({ path: path.join(output, '05-complete.png') })
+  console.log('检查其余页面布局')
+
+  console.log('检查工具调用历史与新对话')
+  page = await mini.reLaunch('/pages/index/index')
+  await page.waitFor('.chat-new')
+  await page.waitFor('.tool-calls')
+  await mini.screenshot({ path: path.join(output, '07-home-history.png') })
+  await (await page.$('.chat-new')).tap()
+  await waitFor(async () => !(await page.$('.message')), '新对话清空消息')
+  await mini.screenshot({ path: path.join(output, '10-new-chat.png') })
 
   const report = {
     ok: true,
@@ -366,12 +382,14 @@ async function main() {
       '食材标记与恢复',
       '生成并修改菜谱',
       '记录用餐',
+      '工具调用展示',
+      '新对话清空',
     ],
   }
   await fs.writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2))
   console.log(JSON.stringify(report))
 }
-bounded(main(), '微信交互验收', 180000)
+bounded(main(), '微信交互验收', 420000)
   .catch(async (e) => {
     console.error(e.message)
     if (mini)

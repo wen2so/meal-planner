@@ -1,11 +1,21 @@
 import { useState } from 'react'
-import { Button, Input, Text, View } from '@tarojs/components'
+import { Button, View } from '@tarojs/components'
 import { defaultDietOptions } from '../domain/diet'
 import type { DietOption } from '../domain/diet'
 import { splitFoodTags } from '../domain/foods'
 import { usePlanner, useSpace } from '../services/context'
 import { Icon } from './Icon'
-import { Empty, FormSheet, Link, confirm } from './ui'
+import {
+  EmptyState,
+  FormSheet,
+  IconButton,
+  confirm,
+  Button as UiButton,
+  ToggleButtonGroup,
+  TextInput,
+  Text,
+  Heading,
+} from './ui'
 
 export function DietLibrary({
   onClose,
@@ -28,67 +38,65 @@ export function DietLibrary({
   )
   const label = kind === 'allergen' ? '过敏原' : '不吃的食材'
   return (
-    <View className="page-content diet-library">
-      <View className="row between">
-        <View>
-          <Text className="page-title">家里的饮食选项</Text>
-          <Text className="muted">在这里添加或修改，各处都能选到。</Text>
+    <View className="page-content diet-page">
+      <View className="page-header">
+        <View className="page-header-copy">
+          <Heading level={1}>家里的饮食选项</Heading>
+          <Text type="supporting">在这里添加或修改，各处都能选到。</Text>
         </View>
         {role !== 'member' && (
-          <Button
-            className="icon-button"
-            onClick={() => setEditing('new')}
-            aria-label={'新增' + label}
-          >
-            <Icon name="plus" />
-          </Button>
+          <View className="page-actions">
+            <IconButton icon="plus" label={'新增' + label} onClick={() => setEditing('new')} />
+          </View>
         )}
       </View>
-      <View className="diet-tabs">
-        {(['allergen', 'avoid'] as const).map((item) => (
-          <Button
-            key={item}
-            className={'diet-tab ' + (item === kind ? 'selected' : '')}
-            onClick={() => {
-              setKind(item)
-              setQuery('')
-            }}
-          >
-            <Icon name={item === 'allergen' ? 'leaf' : 'carrot'} />
-            {item === 'allergen' ? '过敏原' : '不吃的食材'} ·{' '}
-            {options.filter((option) => option.kind === item).length}
-          </Button>
-        ))}
-      </View>
-      <View className="search-box">
-        <Icon name="search" />
-        <Input
-          value={query}
-          placeholder="找一个名称或别名"
-          onInput={(event) => setQuery(event.detail.value)}
-        />
-      </View>
+      <ToggleButtonGroup
+        options={[
+          {
+            value: 'allergen',
+            label: `过敏原 · ${options.filter((option) => option.kind === 'allergen').length}`,
+            icon: 'leaf',
+          },
+          {
+            value: 'avoid',
+            label: `不吃的食材 · ${options.filter((option) => option.kind === 'avoid').length}`,
+            icon: 'carrot',
+          },
+        ]}
+        value={kind}
+        onChange={(value) => {
+          setKind(value as 'allergen' | 'avoid')
+          setQuery('')
+        }}
+      />
+      <TextInput
+        label="搜索饮食选项"
+        isLabelHidden
+        startIcon="search"
+        hasClear
+        value={query}
+        onChange={setQuery}
+        placeholder="找一个名称或别名"
+      />
       <Text className="diet-hint">
         {kind === 'allergen'
           ? '常见项只是起点，也能添加家里需要的。'
           : '名字和别名写清，选菜时也能认出来。'}
       </Text>
       {visible.map((option) => (
-        <View className="diet-option-row" key={option.id}>
-          <View className="diet-option-icon">
+        <View className="diet-row" key={option.id}>
+          <View className="diet-row-icon">
             <Icon name={kind === 'allergen' ? 'leaf' : 'carrot'} />
           </View>
-          <Button
-            className="diet-option-main"
-            onClick={() => role !== 'member' && setEditing(option)}
-          >
-            <Text className="item-title">{option.name}</Text>
-            <Text className="small-muted">{option.aliases.join('、') || '自定义选项'}</Text>
+          <Button className="diet-row-copy" onClick={() => role !== 'member' && setEditing(option)}>
+            <Heading level={4}>{option.name}</Heading>
+            <Text type="supporting">{option.aliases.join('、') || '自定义选项'}</Text>
           </Button>
           {role !== 'member' && (
-            <Button
-              className="icon-button danger-icon"
-              aria-label={'删除' + option.name}
+            <IconButton
+              icon="trash-2"
+              variant="destructive"
+              label={'删除' + option.name}
               onClick={async () => {
                 if (
                   await confirm(
@@ -107,14 +115,16 @@ export function DietLibrary({
                   }
                 }
               }}
-            >
-              <Icon name="trash-2" />
-            </Button>
+            />
           )}
         </View>
       ))}
-      {!visible.length && <Empty title="没有找到这一项" description="可以添加家里需要的选项。" />}
-      <Link onClick={onClose}>返回</Link>
+      {!visible.length && (
+        <EmptyState title="没有找到这一项" description="可以添加家里需要的选项。" />
+      )}
+      <UiButton variant="ghost" onClick={onClose}>
+        返回
+      </UiButton>
       {editing && (
         <FormSheet
           title={editing === 'new' ? '新增' + label : '编辑' + label}
@@ -164,40 +174,42 @@ export function TagLibrary({ onClose }: { onClose: () => void }) {
   const [editing, setEditing] = useState<string | null>(null)
   const tags = [...new Set([...(s.tags || []), ...s.dishes.flatMap((dish) => dish.tags)])]
   return (
-    <View className="page-content diet-library">
-      <View className="row between">
-        <View>
-          <Text className="page-title">给菜谱的小标签</Text>
-          <Text className="muted">所有标签都在这，选菜时更好找。</Text>
+    <View className="page-content diet-page">
+      <View className="page-header">
+        <View className="page-header-copy">
+          <Heading level={1}>给菜谱的小标签</Heading>
+          <Text type="supporting">所有标签都在这，选菜时更好找。</Text>
         </View>
-        <Button className="icon-button" onClick={() => setEditing('')} aria-label="新增标签">
-          <Icon name="plus" />
-        </Button>
+        <View className="page-actions">
+          <IconButton icon="plus" label="新增标签" onClick={() => setEditing('')} />
+        </View>
       </View>
-      <View className="search-box">
-        <Icon name="search" />
-        <Input
-          value={query}
-          placeholder="找一个标签"
-          onInput={(event) => setQuery(event.detail.value)}
-        />
-      </View>
+      <TextInput
+        label="搜索标签"
+        isLabelHidden
+        startIcon="search"
+        hasClear
+        value={query}
+        onChange={setQuery}
+        placeholder="找一个标签"
+      />
       {tags
         .filter((tag) => tag.includes(query.trim()))
         .map((tag) => (
-          <View className="diet-option-row" key={tag}>
-            <View className="diet-option-icon">
+          <View className="diet-row" key={tag}>
+            <View className="diet-row-icon">
               <Icon name="book-heart" />
             </View>
-            <Button className="diet-option-main" onClick={() => setEditing(tag)}>
-              <Text className="item-title">{tag}</Text>
-              <Text className="small-muted">
+            <Button className="diet-row-copy" onClick={() => setEditing(tag)}>
+              <Heading level={4}>{tag}</Heading>
+              <Text type="supporting">
                 {s.dishes.filter((dish) => dish.tags.includes(tag)).length} 道菜正在使用
               </Text>
             </Button>
-            <Button
-              className="icon-button danger-icon"
-              aria-label={'删除标签' + tag}
+            <IconButton
+              icon="trash-2"
+              variant="destructive"
+              label={'删除标签' + tag}
               onClick={async () => {
                 if (
                   await confirm('删除标签？', '会移除菜谱上的这个标签和筛选条件，菜谱本身保留。')
@@ -209,13 +221,15 @@ export function TagLibrary({ onClose }: { onClose: () => void }) {
                   }
                 }
               }}
-            >
-              <Icon name="trash-2" />
-            </Button>
+            />
           </View>
         ))}
-      {!tags.length && <Empty title="还没有小标签" description="加个标签，按标签找菜更方便。" />}
-      <Link onClick={onClose}>返回</Link>
+      {!tags.length && (
+        <EmptyState title="还没有小标签" description="加个标签，按标签找菜更方便。" />
+      )}
+      <UiButton variant="ghost" onClick={onClose}>
+        返回
+      </UiButton>
       {editing !== null && (
         <FormSheet
           title={editing ? '编辑标签' : '新增标签'}

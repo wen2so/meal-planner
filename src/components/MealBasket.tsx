@@ -1,11 +1,11 @@
 import { createContext, PropsWithChildren, useContext, useEffect, useRef, useState } from 'react'
-import { View, Text, Button, ScrollView } from '@tarojs/components'
+import { View, Button, ScrollView } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { usePlanner, useSpace } from '../services/context'
 import { canManageMeal, conflict, mealDish, mealPeople } from '../domain'
 import { Icon } from './Icon'
-import { Empty, ErrorBanner, Link, Primary } from './ui'
 import { friendlyDate } from '../services/format'
+import { Banner, Button as UiButton, EmptyState, BottomSheet, Text, Heading } from './ui'
 
 function useController() {
   const p = usePlanner(),
@@ -82,7 +82,7 @@ export function useMealSelection() {
   return c
 }
 
-/** The same selection list is visible to everyone. The host can exclude items before confirming. */
+/** 同一份选菜清单对全家人可见；确认前，管理员可以移出个别菜。 */
 export function MealBasket() {
   const p = usePlanner()
   const s = useSpace()
@@ -108,8 +108,7 @@ export function MealBasket() {
     setExcluded([])
     setError('')
   }, [s.id, meal?.id, meal?.status])
-  if (!meal || meal.status !== 'collecting' || !['meal', 'detail', 'recommend'].includes(p.screen))
-    return null
+  if (!meal || meal.status !== 'collecting' || !['meal', 'detail'].includes(p.screen)) return null
   const manager = canManageMeal(s, p.session.actorId, meal)
   const people = mealPeople(s, meal)
   const rows = c.ids.map((id) => {
@@ -148,13 +147,13 @@ export function MealBasket() {
     <View>
       {!open && !keyboard && !overlay && (
         <Button
-          className="meal-basket-fab"
+          className="basket-bar"
           onClick={() => setOpen(true)}
           aria-label={'本餐菜单，共' + c.ids.length + '道菜'}
         >
           <View className="basket-bar-icon">
             <Icon name="shopping-basket" />
-            <Text className="basket-badge">{c.ids.length}</Text>
+            <Text className="basket-count">{c.ids.length}</Text>
           </View>
           <View className="basket-bar-copy">
             <Text className="basket-bar-title">已选 {c.ids.length} 道菜</Text>
@@ -163,83 +162,83 @@ export function MealBasket() {
         </Button>
       )}
       {open && (
-        <View className="sheet-mask basket-mask" onClick={close}>
-          <View className="sheet basket-sheet" onClick={(event) => event.stopPropagation()}>
-            <View className="row between basket-header">
-              <View>
-                <Text className="section-title">本餐菜单</Text>
-                <Text className="small-muted">
-                  {friendlyDate(meal.date)} · {meal.name}
-                </Text>
-              </View>
-              <Button className="icon-button" onClick={close} aria-label="关闭菜单">
-                <Icon name="x" />
-              </Button>
-            </View>
-            <ScrollView scrollY className="basket-list">
-              {rows.map((row) => {
-                const omitted = excluded.includes(row.id)
-                return (
-                  <View
-                    className={'basket-dish pantry-row ' + (omitted ? 'menu-omitted' : '')}
-                    key={row.id}
-                  >
-                    <View className="basket-dish-copy">
-                      <Text className="item-title">{row.dish?.name || '这道菜已经移除'}</Text>
-                      <Text className="small-muted">
-                        {omitted ? '本餐不做' : row.choosers.join('、') + ' 想吃'}
-                      </Text>
-                      {!omitted && !!row.reason && (
-                        <Text className="field-error">{row.reason}</Text>
-                      )}
-                    </View>
-                    {manager ? (
-                      <Link
-                        onClick={() =>
-                          setExcluded((old) =>
-                            omitted ? old.filter((id) => id !== row.id) : [...old, row.id]
-                          )
-                        }
-                      >
-                        {omitted ? '加回来' : '移出本餐'}
-                      </Link>
-                    ) : (
-                      c.mine.includes(row.id) && (
-                        <Link
-                          disabled={c.pending.includes(row.id)}
-                          onClick={() => void c.toggle(row.id)}
-                        >
-                          撤回我点的
-                        </Link>
-                      )
-                    )}
-                  </View>
-                )
-              })}
-              {!rows.length && (
-                <Empty title="还没有人点菜" description="点一下菜名旁的加号，这里就能看到。" />
-              )}
-            </ScrollView>
-            <View className="basket-footer">
-              <ErrorBanner message={error} />
+        <BottomSheet
+          title="本餐菜单"
+          onClose={close}
+          footer={
+            <>
+              <Banner status="error" title={error} />
               {manager ? (
-                <Primary
+                <UiButton
+                  variant="primary"
+                  block
                   disabled={!final.length || blocked || !!c.pending.length || p.busy}
                   onClick={() => void confirmMenu()}
                 >
                   就吃这些（{final.length} 道）
-                </Primary>
+                </UiButton>
               ) : (
-                <Primary onClick={close}>继续点菜</Primary>
+                <UiButton variant="primary" block onClick={close}>
+                  继续点菜
+                </UiButton>
               )}
               {sharing && (
-                <Button className="link-button" openType="share">
+                <UiButton variant="ghost" block openType="share">
                   分享给家人
-                </Button>
+                </UiButton>
               )}
-            </View>
-          </View>
-        </View>
+            </>
+          }
+        >
+          <Text type="supporting">
+            {friendlyDate(meal.date)} · {meal.name}
+          </Text>
+          <ScrollView scrollY className="basket-list">
+            {rows.map((row) => {
+              const omitted = excluded.includes(row.id)
+              return (
+                <View className={'basket-row' + (omitted ? ' basket-omitted' : '')} key={row.id}>
+                  <View className="basket-row-copy">
+                    <Heading level={4}>{row.dish?.name || '这道菜已经移除'}</Heading>
+                    <Text type="supporting">
+                      {omitted ? '本餐不做' : row.choosers.join('、') + ' 想吃'}
+                    </Text>
+                    {!omitted && !!row.reason && (
+                      <Text type="supporting" tone="error">
+                        {row.reason}
+                      </Text>
+                    )}
+                  </View>
+                  {manager ? (
+                    <UiButton
+                      variant="ghost"
+                      onClick={() =>
+                        setExcluded((old) =>
+                          omitted ? old.filter((id) => id !== row.id) : [...old, row.id]
+                        )
+                      }
+                    >
+                      {omitted ? '加回来' : '移出本餐'}
+                    </UiButton>
+                  ) : (
+                    c.mine.includes(row.id) && (
+                      <UiButton
+                        variant="ghost"
+                        disabled={c.pending.includes(row.id)}
+                        onClick={() => void c.toggle(row.id)}
+                      >
+                        撤回我点的
+                      </UiButton>
+                    )
+                  )}
+                </View>
+              )
+            })}
+            {!rows.length && (
+              <EmptyState title="还没有人点菜" description="点一下菜名旁的加号，这里就能看到。" />
+            )}
+          </ScrollView>
+        </BottomSheet>
       )}
     </View>
   )

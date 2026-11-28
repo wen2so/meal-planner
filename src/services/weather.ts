@@ -1,4 +1,5 @@
 import Taro from '@tarojs/taro'
+import { theme } from './theme'
 import type { Weather } from '../domain/recommend'
 import { cityNameCandidates, pickGeocode } from '../domain/geocode'
 import { simplifiedCityText, validLocation } from './city-data'
@@ -82,7 +83,7 @@ export async function locate(interactive = false): Promise<GeoLocation> {
       title: '需要位置权限',
       content: '允许后能知道你所在的城市和天气。也可以手动选省份和城市。',
       confirmText: '去设置',
-      confirmColor: '#365b43',
+      confirmColor: theme.accent,
     })
     if (!modal.confirm) throw new Error('还没开定位，可以手动选省市')
     const opened = await Taro.openSetting().catch(() => null)

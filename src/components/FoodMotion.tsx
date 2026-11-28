@@ -1,5 +1,6 @@
+import { Text } from './ui'
 import { useEffect, useRef, useState } from 'react'
-import { Button, Image, Text, View } from '@tarojs/components'
+import { Button, Image, View } from '@tarojs/components'
 import pot from '../assets/motion/pot.png'
 import scan from '../assets/motion/scan.png'
 import basket from '../assets/motion/basket.png'
