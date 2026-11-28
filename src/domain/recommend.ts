@@ -1,4 +1,5 @@
 import { conflict, day, memberOf, normalizeIngredient, requireThat } from './index.ts'
+import { foodName } from './foods.ts'
 import type { Space, Dish, Ingredient, Member } from './index.ts'
 export interface Weather {
   city: string
@@ -39,12 +40,19 @@ export function available(s: Space, now: number): Map<string, number> {
   }
   return map
 }
+/** 食材页只记录名称与有无，没有数量；同名食材按「家里有」视为够用。 */
+export function pantryNames(s: Space): Set<string> {
+  return new Set((s.pantry || []).filter((item) => item.present).map((item) => foodName(item.name)))
+}
 export function shortages(s: Space, dishes: Dish[], servings: number, now: number): Ingredient[] {
-  const inventory = available(s, now)
+  const inventory = available(s, now),
+    atHome = pantryNames(s)
   return requirements(dishes, servings)
     .map((i) => ({
       ...i,
-      qty: Math.round(Math.max(0, i.qty - (inventory.get(ingredientKey(i)) || 0)) * 1000) / 1000,
+      qty: atHome.has(i.name)
+        ? 0
+        : Math.round(Math.max(0, i.qty - (inventory.get(ingredientKey(i)) || 0)) * 1000) / 1000,
     }))
     .filter((i) => i.qty > 0)
 }
@@ -67,7 +75,8 @@ export function recommend(
 ): Recommendation[] {
   requireThat(options.diners.length > 0, '先选择就餐成员')
   const diners = options.diners.map((id) => memberOf(s, id)),
-    stock = available(s, options.now)
+    stock = available(s, options.now),
+    atHome = pantryNames(s)
   if (options.avoids?.length || options.allergies?.length)
     diners.push({
       id: 'meal-only',
@@ -100,7 +109,9 @@ export function recommend(
         reasons.push(votes + ' 位家人最近想吃')
       }
       const needs = requirements([d], options.servings),
-        covered = needs.filter((i) => (stock.get(ingredientKey(i)) || 0) >= i.qty).length
+        covered = needs.filter(
+          (i) => atHome.has(i.name) || (stock.get(ingredientKey(i)) || 0) >= i.qty
+        ).length
       score += (covered / Math.max(needs.length, 1)) * 22
       if (covered) reasons.push(covered + ' 项食材家中已有')
       const expiring = s.batches.filter(

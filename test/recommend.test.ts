@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { recommend, shortages } from '../src/domain/recommend.ts'
+import { foodName } from '../src/domain/foods.ts'
 import { sampleSpace } from './fixture.ts'
 const options = {
   diners: ['sample-me', 'sample-yuan', 'sample-mom'],
@@ -47,6 +48,17 @@ test('requirements combine duplicate ingredients and ignore expired batches', ()
     200
   )
 })
+test('pantry-only homes use recorded ingredients for shortages and inventory filter', () => {
+  const s = sampleSpace()
+  s.batches = []
+  const dish = s.dishes[0]
+  const onlyIngredient = foodName(dish.ingredients[0].name)
+  s.pantry = [{ name: onlyIngredient, present: true }]
+  assert.ok(!shortages(s, [dish], 1, options.now).some((i) => i.name === onlyIngredient))
+  s.pantry = []
+  assert.ok(shortages(s, [dish], 1, options.now).some((i) => i.name === onlyIngredient))
+})
+
 test('excluded dishes are not offered again in the next recommendation', () => {
   const s = sampleSpace(),
     first = recommend(s, options)
